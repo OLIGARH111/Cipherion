@@ -15,7 +15,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../../..');
 const args = process.argv.slice(2);
 const flag = name => args.find(a => a.startsWith(`--${name}=`))?.split('=')[1];
-const out = path.resolve(args.find(a => !a.startsWith('--')) || path.join(here, 'cipherion-newyear-2026.mp4'));
+// По умолчанию — туда, откуда сервер берёт ролик для историй официального аккаунта (server/updates.js).
+// Заменив файл, поднимите video.version у события newyear-2026, чтобы история обновилась.
+const out = path.resolve(args.find(a => !a.startsWith('--')) || path.join(root, 'server/assets/promo/cipherion-newyear-2026.mp4'));
 const FPS = Number(flag('fps') || 30), song = flag('audio') && path.resolve(flag('audio')), songStart = Number(flag('audio-start') || 0);
 
 const types = { '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };

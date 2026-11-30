@@ -199,10 +199,11 @@ pacer.every(5000,IDLE_PERIOD,()=>{try{halloween.sweep();chatFeatures.sweep();}ca
 const delivery=createDelivery({db,one,all,run,fail,now,id,membership,emit,broadcast,family,projectMessage:message,messageExtras});
 migrate(db);
 const official=createOfficial({db,one,all,run,fail,now,id,broadcast,isAdmin:adminAccess.isAdmin});
-const updates=createUpdates({db,one,all,run,now,id,official});
-try{updates.publish();}catch(error){logFailure('official_release_failed',error);}
+const updates=createUpdates({db,one,all,run,now,id,official,storage,data});
 // Seasonal events start on their own date, so look for one that has just opened every hour.
-setInterval(()=>{try{updates.publish();}catch(error){logFailure('official_release_failed',error);}},3600_000).unref();
+const publishUpdates=()=>{try{updates.publish();}catch(error){logFailure('official_release_failed',error);}updates.publishVideos().catch(error=>logFailure('official_video_failed',error));};
+publishUpdates();
+setInterval(publishUpdates,3600_000).unref();
 const newYear=createNewYear({db,one,all,now,profile:(u,viewer)=>publicUser(u,viewer),isBot:uid=>official.isBot(uid)||bots.isBot(uid),isOfficialChat:chatId=>official.isOfficialChat(chatId)});
 const accounts=createAccounts({one,all,run,now,fail,clean,publicUser,privacy,streams});
 const emailAuth=createEmailAuth({db,one,all,run,fail,now,id,rate,accounts,publicUser,security,emit,family});
