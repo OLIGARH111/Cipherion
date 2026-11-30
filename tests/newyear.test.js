@@ -191,3 +191,20 @@ test('the official account opens the New Year event with the promo video, once p
     assert.equal(all("SELECT * FROM stories WHERE kind='video' AND deleted=0").length, 1);
   } finally { event.video.version--; await rm(data, { recursive: true, force: true }); await rm(assets, { recursive: true, force: true }); }
 });
+
+test('on 1 December the official account writes to everyone once about the New Year update', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec("CREATE TABLE stories(id TEXT PRIMARY KEY,user_id TEXT,media_id TEXT,kind TEXT,caption TEXT,design TEXT,created INTEGER,expires INTEGER,audience TEXT,targets TEXT,replies INTEGER DEFAULT 1,highlight TEXT DEFAULT '',deleted INTEGER DEFAULT 0)");
+  const one = (q, ...a) => db.prepare(q).get(...a), all = (q, ...a) => db.prepare(q).all(...a), run = (q, ...a) => db.prepare(q).run(...a);
+  let clock = Date.UTC(2026, 10, 30, 12), n = 0; const sent = [];
+  const updates = createUpdates({ db, one, all, run, now: () => clock, id: () => 'id' + (++n), official: { botId: 'bot', announce: text => { sent.push(text); return 1; } } });
+  updates.publish();
+  assert.ok(!sent.some(t => t.startsWith('Новый год в Cipherion!')), 'nothing before 1 December');
+  clock = Date.UTC(2026, 11, 1, 9); updates.publish(); updates.publish();
+  const news = sent.filter(t => t.startsWith('Новый год в Cipherion!'));
+  assert.equal(news.length, 1, 'sent once');
+  assert.match(news[0], /Итоги откроются 28 декабря/);
+  assert.ok(news[0].length < 4000, 'fits one message');
+  clock = Date.UTC(2026, 11, 28, 9); updates.publish();
+  assert.equal(sent.filter(t => t.startsWith('Новый год в Cipherion!')).length, 1, 'the year review event sends no second message');
+});

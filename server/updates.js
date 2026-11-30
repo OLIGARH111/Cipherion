@@ -61,6 +61,24 @@ export const EVENTS=[{
   // Промо-ролик (docs/promo/newyear-2026). Поднимите version, когда меняете файл: прежняя история
   // с роликом удаляется, новая публикуется на её место.
   video:{file:'promo/cipherion-newyear-2026.mp4',name:'Новый год в Cipherion.mp4',duration:46,version:1},
+  // Сообщение в чате Cipherion каждому пользователю — один раз, когда событие открывается.
+  message:`Новый год в Cipherion!
+
+С 1 декабря по 14 февраля в Cipherion праздник. Рассказываем, что мы приготовили.
+
+Итоги 2026 года. Сколько сообщений вы отправили, в какой месяц писали больше всего, с кем общались чаще всего и кто вы в этом году: ночная сова, голос года или душа компании. Итоги откроются 28 декабря и будут доступны до 31 января. В конце вас ждёт карточка с салютом, которой можно поделиться с друзьями.
+
+Снег и гирлянда. Над списком чатов загораются огоньки, а по экрану идёт снег. Баннер считает дни до Нового года, а ровно в полночь запускается салют.
+
+Две новогодние темы. «Зимняя ночь» с ледяным сиянием и «Ёлка» с ёлочной зеленью и золотом. Включить их можно в разделе «Настройки → Новый год».
+
+12 анимированных стикеров. Снеговик, ёлка, подарок, салют, мандаринка, Дед Мороз и другие. Набор «Новый год» уже в вашей панели стикеров и останется с вами после праздников.
+
+Итоги считаются только по тому, когда и что вы отправляли. Текст ваших сообщений никто не читает: в зашифрованных чатах сервер его просто не видит.
+
+Снег и гирлянду можно выключить в настройках, если хочется спокойнее.
+
+С наступающим!`,
   text:'Снег, новогодние темы и стикеры — до 14 февраля, итоги 2026 года — с 28 декабря',
   from:Date.UTC(2026,10,30,21,0),
   until:Date.UTC(2027,1,14,21,0),
@@ -101,7 +119,7 @@ export function createUpdates({db,one,all,run,now,id,official,storage,data,asset
   function publish(){
     const result={releases:[],events:[]};
     for(const r of RELEASES){if(!claim(r.id))continue;postStories(r.stories,r.highlight,now()+r.days*DAY);const sent=official.announce(r.message);result.releases.push({id:r.id,sent});}
-    for(const e of EVENTS){if(e.until<=now()||(e.from&&e.from>now())||!claim(e.id))continue;postStories(e.stories,e.highlight,e.until);result.events.push(e.id);}
+    for(const e of EVENTS){if(e.until<=now()||(e.from&&e.from>now())||!claim(e.id))continue;postStories(e.stories,e.highlight,e.until);if(e.message)official.announce(e.message);result.events.push(e.id);}
     return result;
   }
   // Promo videos of running events. Claimed only after the file is stored, so a failed upload
