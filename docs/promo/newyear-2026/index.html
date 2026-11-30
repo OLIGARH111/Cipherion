@@ -1,0 +1,626 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cipherion — Новый год, промо-ролик</title>
+<style>
+/* Сцена ролика 540×960 (рендер в 1080×1920). Время задаёт render(t): все CSS-анимации
+   ставятся на паузу и перематываются на t, а сюжет считается в JS ниже. */
+:root{--ice:#9fd2ff;--ice2:#d6ecff;--gold:#ffd166;--text:#eef4ff;--muted:#9fb0cc}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#03060f;overflow:hidden}
+body{font-family:Inter,system-ui,"Noto Color Emoji",sans-serif;color:var(--text);-webkit-font-smoothing:antialiased}
+.emo,.av{font-family:"Noto Color Emoji",Inter,sans-serif}
+.viewport{position:fixed;inset:0;display:grid;place-items:center}
+.stage{position:relative;width:540px;height:960px;overflow:hidden;flex:none;
+  background:radial-gradient(80% 38% at 50% -6%,#2bd99f30,transparent 70%),radial-gradient(70% 40% at 100% 18%,#3b82f633,transparent 65%),radial-gradient(90% 50% at 0% 100%,#5b4bff33,transparent 62%),linear-gradient(#071027,#03060f 72%)}
+
+/* ---------- фон сцены ---------- */
+.star{position:absolute;width:2px;height:2px;border-radius:50%;background:#fff;animation:twinkle 2.6s ease-in-out infinite}
+@keyframes twinkle{50%{opacity:.15}}
+.aurora{position:absolute;left:-30%;right:-30%;top:-40px;height:330px;pointer-events:none;filter:blur(18px);opacity:.75;
+  background:radial-gradient(30% 40% at 25% 40%,#2bff9a2e,transparent 70%),radial-gradient(30% 45% at 60% 30%,#2bd9ff26,transparent 70%),radial-gradient(25% 40% at 85% 45%,#a24bff22,transparent 70%);animation:aur 9s ease-in-out infinite alternate}
+@keyframes aur{to{transform:translateX(12%) skewX(-6deg)}}
+.flake{position:absolute;top:-10px;border-radius:50%;background:radial-gradient(circle,#fff 0 45%,#fff0 70%);animation:fall linear infinite;z-index:25;pointer-events:none}
+@keyframes fall{to{transform:translate3d(var(--w),980px,0)}}
+.garland{position:absolute;left:-10px;right:-10px;top:-8px;height:40px;z-index:26;display:flex;justify-content:space-between;padding:0 14px;
+  background:radial-gradient(140% 70px at 50% -46px,transparent 96%,#ffffff2a 97%,transparent 99%) 0 0/16.66% 100% repeat-x}
+.garland i{position:relative;width:9px;height:13px;border-radius:50% 50% 45% 45%;background:var(--b);box-shadow:0 0 12px var(--b),0 0 4px var(--b);animation:blink 2.2s ease-in-out infinite}
+@keyframes blink{50%{opacity:.3;box-shadow:none}}
+.fxc{position:absolute;inset:0;width:540px;height:960px;z-index:12;pointer-events:none}
+
+/* ---------- заголовок ---------- */
+.hdr{position:absolute;left:0;right:0;top:40px;text-align:center;z-index:20}
+.brand{font-weight:800;font-size:13px;letter-spacing:.32em;color:#d6ecffcc}
+.brand span{color:var(--ice)}
+.hdr h1{font-family:"Inter Display",Inter,sans-serif;font-weight:800;font-size:40px;letter-spacing:-.03em;line-height:1.05;margin-top:8px;
+  background:linear-gradient(180deg,#ffffff,#d6ecff 50%,#8ab8ff);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 20px #6ab7ff66)}
+.pill{display:inline-flex;align-items:center;gap:8px;margin-top:12px;padding:8px 16px;border-radius:99px;font-size:14.5px;font-weight:600;
+  background:linear-gradient(90deg,#2bd99f22,#6ab7ff2e);border:1px solid #9fd2ff66;box-shadow:0 0 24px #6ab7ff33}
+.pill b{color:var(--ice2)}
+
+/* ---------- телефон (3D) ---------- */
+.p3d-wrap{position:absolute;left:121px;top:196px;width:298px;height:620px;perspective:1600px;z-index:10}
+.pshadow{position:absolute;left:150px;top:790px;width:240px;height:46px;border-radius:50%;background:radial-gradient(closest-side,#000c,#0000);filter:blur(6px);z-index:9}
+.phone3d{position:absolute;inset:0;transform-style:preserve-3d}
+.face{position:absolute;inset:0;border-radius:52px;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.slice{position:absolute;inset:0;border-radius:52px;background:#3d5f94;box-shadow:inset 0 0 0 2px #6f93c9}
+.side{position:absolute;top:50px;width:28px;height:520px;border-radius:14px;transform:rotateY(90deg);
+  background:linear-gradient(90deg,#2b4470,#6f93c9 22%,#c3d9f5 50%,#6f93c9 78%,#2b4470)}
+.side.l{left:-14px}.side.r{left:284px}
+.hbtn{position:absolute;left:7px;right:7px;border-radius:7px;background:linear-gradient(90deg,#3a5a8c,#c9dcf6 50%,#3a5a8c);box-shadow:0 0 0 1px #1f3458aa}
+.hbtn.cc{background:linear-gradient(90deg,#14223a,#3f5a86 50%,#14223a);box-shadow:0 0 0 1.5px #7fa3d6}
+.edgebtn{position:absolute;width:3px;border-radius:2px;background:linear-gradient(90deg,#c3d9f5,#4f73ab)}
+.front{transform:translateZ(14px);background:linear-gradient(160deg,#b9d2f2,#5b80ba 35%,#3f619a 70%,#86a9dc);padding:3px;box-shadow:0 0 0 .5px #1b2d4d}
+.bezel{width:100%;height:100%;border-radius:49px;background:#020203;padding:6px;box-shadow:inset 0 0 0 1px #1b1d24}
+.screen{position:relative;width:100%;height:100%;border-radius:43px;overflow:hidden;background:#000}
+.island{position:absolute;top:9px;left:50%;width:82px;height:24px;margin-left:-41px;border-radius:14px;background:#000;z-index:60}
+.island::after{content:"";position:absolute;right:13px;top:8px;width:8px;height:8px;border-radius:50%;background:radial-gradient(circle at 40% 40%,#2b3350,#07080c 70%)}
+.glare{position:absolute;inset:0;z-index:59;pointer-events:none;background:linear-gradient(115deg,transparent 30%,#ffffff22 45%,transparent 60%);opacity:0}
+
+.back{transform:rotateY(180deg) translateZ(14px);overflow:hidden;
+  background:radial-gradient(130% 60% at 20% 0%,#a9c8f2,transparent 60%),linear-gradient(165deg,#7398cf,#5478b0 45%,#42639b 80%,#395990);
+  box-shadow:inset 0 0 0 1.5px #d4e5fb99,inset 0 0 0 3.5px #3d5f94,inset 0 -40px 70px #10224433}
+.plateau{position:absolute;left:0;right:0;top:0;height:170px;border-radius:52px 52px 24px 24px/52px 52px 20px 20px;
+  background:linear-gradient(176deg,#a3c2ec,#7193c9 45%,#5f82bb);
+  box-shadow:0 7px 12px -3px #0f1f3d99,inset 0 0 0 1.5px #d4e5fb88,inset 0 -2px 2px #2e4a7a88,inset 0 3px 4px #e6f0ff66}
+.lens{position:absolute;width:72px;height:72px;border-radius:50%;
+  background:radial-gradient(circle,#030407 0 22%,#12182b 23% 30%,#040508 31% 44%,#3a3e48 45% 47%,#0b0c10 48% 62%,#22344f 63% 65%,transparent 66%),
+    conic-gradient(from 210deg,#d7e6fb,#4f73ab,#9fbde6,#3e5f95,#d7e6fb);
+  box-shadow:0 5px 9px #0d1a3399,0 1px 0 #e6f0ff inset}
+.lens::before{content:"";position:absolute;inset:30%;border-radius:50%;background:radial-gradient(circle at 35% 30%,#7bd0ff99,transparent 40%),radial-gradient(circle at 65% 70%,#6b8bff55,transparent 45%)}
+.lens::after{content:"";position:absolute;left:36%;top:33%;width:9%;height:7%;border-radius:50%;background:#fff;opacity:.75;filter:blur(.6px)}
+.l1{left:12px;top:12px}.l2{left:12px;top:86px}.l3{left:78px;top:49px}
+.cflash{position:absolute;right:28px;top:26px;width:22px;height:22px;border-radius:50%;background:radial-gradient(circle,#fff9e3 0 35%,#e9dcb0 36% 58%,#a89566 59% 66%,#4f73ab 67%);box-shadow:0 1px 2px #0f1f3d88}
+.lidar{position:absolute;right:28px;top:118px;width:22px;height:22px;border-radius:50%;background:radial-gradient(circle,#1d2029 0 45%,#08090c 46% 64%,#4f73ab 66%);box-shadow:0 1px 2px #0f1f3d88}
+.mic{position:absolute;right:36px;top:80px;width:6px;height:6px;border-radius:50%;background:#1c2f52;box-shadow:inset 0 1px 1px #000}
+.panel{position:absolute;left:12px;right:12px;top:186px;bottom:12px;border-radius:42px;
+  background:linear-gradient(170deg,#7ea2d6,#5a7eb6 55%,#4a6da5);box-shadow:inset 0 0 0 1px #e2eeff66,inset 0 2px 3px #ffffff30,0 0 0 1px #2e4a7a55}
+.panel::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(160deg,#ffffff1f,transparent 35%)}
+.logo{position:absolute;left:50%;top:346px;width:92px;margin-left:-46px;animation:glow 2.2s ease-in-out infinite}
+@keyframes glow{0%,100%{filter:drop-shadow(0 0 4px #cfe8ff99)}50%{filter:drop-shadow(0 0 18px #e8f4ff)}}
+.logo-ring{position:absolute;left:50%;top:338px;width:108px;height:108px;margin-left:-54px;border-radius:50%;border:1.5px dashed #e2eeff66;animation:spin 14s linear infinite}
+.sheen{position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:5;background:linear-gradient(100deg,transparent 42%,#fff3 50%,transparent 58%);background-size:300% 100%;mix-blend-mode:screen}
+
+/* ---------- приложение внутри экрана (макет 360×774, масштаб 0.7778) ---------- */
+.inner{position:absolute;left:0;top:0;width:360px;height:774px;transform:scale(.77778);transform-origin:0 0;font-size:15px;line-height:1.35;
+  --text:#eef4ff;--muted:#9fb0cc;--surface:#101a3cb8;--line:#c9dcff1c}
+.inner.plain{--app-bg:radial-gradient(120% 70% at 85% -10%,#255c4955,transparent 60%),linear-gradient(#0e1d1b,#0b1716);--accent:#83d9b5;--bubble:linear-gradient(135deg,#83d9b5,#5eead4);--ink:#12382c;--surface:#152620b8;--line:#b2e7cc17;--muted:#9bb8ac}
+.inner.winter{--app-bg:radial-gradient(ellipse at 100% 0%,#5b8cff66,transparent 55%),radial-gradient(ellipse at 0% 100%,#7a5cff55,transparent 60%),radial-gradient(ellipse at 40% 40%,#9fe7ff1f,transparent 45%),#070d24;--accent:#9fd2ff;--bubble:linear-gradient(135deg,#d6ecff,#8ab8ff);--ink:#0a1838}
+.inner.yolka{--app-bg:radial-gradient(ellipse at 100% 0%,#ffd16640,transparent 55%),radial-gradient(ellipse at 0% 100%,#1f8a4c77,transparent 60%),radial-gradient(ellipse at 100% 100%,#c9302c55,transparent 50%),#06180f;--accent:#ffd166;--bubble:linear-gradient(135deg,#ffe28a,#f2b84b);--ink:#2a1c02;--surface:#0f2a1cb8;--line:#ffe9a81c;--muted:#b3c4a8}
+.scr{position:absolute;inset:0;background:var(--app-bg);overflow:hidden;color:var(--text)}
+.content{position:absolute;inset:0;display:flex;flex-direction:column;z-index:3}
+.glass{background:var(--surface);border:1px solid var(--line)}
+.status{display:flex;justify-content:space-between;align-items:center;padding:16px 30px 6px;font-size:14px;font-weight:600;height:46px;flex:none}
+.status svg{height:12px;fill:currentColor}
+.isnow{position:absolute;inset:0;z-index:4;pointer-events:none;overflow:hidden}
+.isnow i{position:absolute;top:-8px;border-radius:50%;background:radial-gradient(circle,#fff 0 45%,#fff0 70%);animation:ifall linear infinite}
+@keyframes ifall{to{transform:translate3d(var(--w),800px,0)}}
+
+.side-header{position:relative;padding:14px 18px 4px;display:flex;justify-content:space-between;align-items:center}
+.side-header h2{font-size:28px;letter-spacing:-.03em;font-weight:800}
+.side-header h2 i{font-style:normal;color:var(--accent)}
+.side-header small{display:block;color:var(--muted);font-size:12.5px}
+.igar{position:absolute;left:8px;right:8px;top:-6px;height:20px;display:flex;justify-content:space-between;background:radial-gradient(120% 50px at 50% -32px,transparent 96%,#ffffff26 97%,transparent 99%) 0 0/12.5% 100% repeat-x}
+.igar i{position:relative;width:6px;height:9px;border-radius:50% 50% 45% 45%;background:var(--b);box-shadow:0 0 8px var(--b);animation:blink 2.4s ease-in-out infinite}
+.icons{display:flex;gap:8px}
+.ib{width:38px;height:38px;display:grid;place-items:center;color:var(--text)}
+.ib svg{width:24px;height:24px}
+.stories{display:flex;gap:12px;padding:10px 16px}
+.story{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:var(--muted);width:58px;flex:none}
+.ring{width:58px;height:58px;border-radius:50%;padding:2.5px;background:conic-gradient(var(--accent),#c084fc,var(--accent))}
+.ring>div{width:100%;height:100%;border-radius:50%;border:2.5px solid #0b1020;display:grid;place-items:center;font-size:22px;font-weight:700;color:#fff}
+.story.ev .ring{background:conic-gradient(#5ce1a8,#ffd166,#ff5a6e,#6ab7ff,#5ce1a8);animation:spin 5s linear infinite}
+.story.ev .ring>div{background:#0b1a2e;animation:spin 5s linear infinite reverse}
+@keyframes spin{to{transform:rotate(360deg)}}
+.nyb{position:relative;overflow:hidden;margin:4px 14px 8px;border-radius:20px;padding:13px 14px;display:flex;gap:12px;align-items:center;background:linear-gradient(120deg,#2b6cff33,#c13dff2e 55%,#ffd16626);border:1px solid #9fc2ff44}
+.nyb::before{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,#ffffff26 45%,transparent 60%);animation:shine 3s ease-in-out infinite;transform:translateX(-100%)}
+@keyframes shine{50%,100%{transform:translateX(100%)}}
+.nyb .p{font-size:34px;filter:drop-shadow(0 0 12px #ffd16699);animation:bob 2.4s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-4px) rotate(5deg)}}
+.nyb b{display:block;font-size:14.5px}
+.nyb span{font-size:12px;color:#d6e4ffcc}
+.nyb .num{font-weight:800;color:#fff;font-variant-numeric:tabular-nums}
+.nyb .x{margin-left:auto;align-self:flex-start;color:var(--muted);font-size:13px}
+.list{flex:1;overflow:hidden;padding:0 8px 90px}
+.item{display:flex;gap:12px;padding:9px 10px;border-radius:16px;align-items:center}
+.av{width:50px;height:50px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:700;color:#fff;position:relative;font-size:17px;font-family:Inter,sans-serif}
+.meta{flex:1;min-width:0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.name{font-weight:600;font-size:15.5px;white-space:nowrap}
+.time{font-size:11.5px;color:var(--muted)}
+.prev{font-size:13.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.unread{min-width:21px;height:21px;border-radius:11px;background:var(--accent);color:var(--ink);font-size:11.5px;font-weight:700;display:grid;place-items:center;padding:0 6px}
+.rnav{position:absolute;left:14px;right:14px;bottom:12px;height:68px;padding:5px;display:flex;justify-content:space-around;gap:2px;z-index:5;border-radius:999px;
+  background:rgba(22,26,40,.86);border:1px solid #ffffff1f;box-shadow:0 8px 30px #00000059,inset 0 1px 0 #ffffff1a}
+.rbtn{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:56px;border-radius:999px;color:#e0e8f4}
+.rbtn svg{width:25px;height:25px;display:block}
+.rbtn span{font-size:11.5px;font-weight:600;letter-spacing:-.01em;line-height:1}
+.rbtn.on{background:#e0ece714;color:var(--accent)}
+.rbtn.on span{font-weight:700}
+.rbtn.on::after{content:"";position:absolute;left:50%;bottom:1px;width:18px;height:3px;margin-left:-9px;border-radius:3px 3px 0 0;background:var(--accent);box-shadow:0 0 10px var(--accent)}
+
+.dim{position:absolute;inset:0;background:#02050ecc;z-index:6;opacity:0}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:7;border-radius:32px 32px 40px 40px;padding:10px 20px 22px;display:flex;flex-direction:column;background:#0f1730f2;border:1px solid #ffffff14;transform:translateY(105%)}
+.grab{width:40px;height:5px;border-radius:3px;background:#ffffff33;align-self:center;margin-bottom:8px}
+.hero{text-align:center;padding:0 0 8px}
+.hero .big{font-size:50px;filter:drop-shadow(0 0 22px #ffd166aa);animation:bob 2.6s ease-in-out infinite;display:inline-block}
+.hero h3{font-size:22px;margin-top:2px;letter-spacing:-.02em}
+.hero p{font-size:13px;color:var(--ice);font-weight:600;margin-top:2px}
+.feat{display:flex;gap:12px;padding:9px 2px;align-items:flex-start;border-top:1px solid #ffffff14}
+.feat .fi{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:19px;flex:none;background:#6ab7ff1f}
+.feat b{font-size:14px;display:block}
+.feat span{font-size:12px;line-height:1.35;color:#9fb0cc}
+.btn{font:inherit;font-size:14px;font-weight:700;border:0;border-radius:99px;padding:10px 16px;display:inline-block;text-align:center}
+.btn.p{background:linear-gradient(135deg,#d6ecff,#8ab8ff);color:#0a1838}
+.btn.s{background:#ffffff16;color:var(--text);border:1px solid #ffffff1c}
+.btn.wide{width:100%;padding:13px;margin-top:8px}
+.later{text-align:center;color:#9fb0cc;font-size:14px;margin-top:10px}
+
+/* чат */
+.chat-head{display:flex;align-items:center;gap:10px;padding:8px 14px;margin:0 10px;border-radius:24px;flex:none}
+.bk .chev{display:block;width:12px;height:20px}
+.chat-head .bk{color:var(--accent);display:grid;place-items:center;width:16px}
+.chat-head .av{width:40px;height:40px;font-size:15px}
+.chat-head b{display:block;font-size:15.5px}
+.chat-head small{color:var(--muted);font-size:12.5px}
+.chat-head small.live{color:var(--accent)}
+.msgs{flex:1;padding:12px 12px 6px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;min-height:0}
+.rv{flex:none;overflow:hidden;display:flex;flex-direction:column}
+.day{align-self:center;font-size:11.5px;color:var(--muted);padding:3px 11px;border-radius:99px;margin:4px 0 8px}
+.m{max-width:80%;padding:8px 12px 7px;border-radius:19px;font-size:15px;position:relative;margin-bottom:8px}
+.m .t{font-size:10.5px;color:var(--muted);float:right;margin:7px 0 -3px 10px}
+.m.in{align-self:flex-start;border-bottom-left-radius:6px}
+.m.out{align-self:flex-end;background:var(--bubble);color:var(--ink);border-bottom-right-radius:6px}
+.m.out .t{color:inherit;opacity:.7}
+.m.has-react{margin-bottom:20px}
+.react{position:absolute;bottom:-15px;right:12px;font-size:13px;padding:1px 7px;border-radius:99px;background:#1a2442;border:1px solid var(--line);color:var(--text)}
+.sticker-big{width:136px;height:136px;margin:0 2px 6px;filter:drop-shadow(0 8px 18px #00000066)}
+.sticker-big.out{align-self:flex-end}.sticker-big.in{align-self:flex-start}
+.composer{margin:6px 10px 14px;border-radius:28px;display:flex;align-items:center;gap:10px;padding:7px 7px 7px 14px;flex:none;position:relative}
+.composer .ic{font-size:19px;line-height:1;font-family:"Noto Color Emoji",sans-serif}
+.composer .in{flex:1;color:var(--muted);font-size:15px;white-space:nowrap;overflow:hidden}
+.send{width:38px;height:38px;border-radius:50%;background:var(--accent);color:var(--ink);display:grid;place-items:center;font-weight:800;font-size:16px;flex:none}
+.stkpanel{position:absolute;left:0;right:0;bottom:0;height:372px;z-index:8;border-radius:28px 28px 40px 40px;background:#0e1630f5;border-top:1px solid #ffffff1a;transform:translateY(105%);padding:10px 14px}
+.stk-tabs{display:flex;gap:8px;align-items:center;margin:4px 2px 10px}
+.stk-tabs span{font-size:13px;padding:6px 12px;border-radius:99px;color:var(--muted);background:#ffffff0d}
+.stk-tabs span.on{background:var(--accent);color:var(--ink);font-weight:700}
+.stk-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.stk-cell{height:88px;border-radius:16px;display:grid;place-items:center}
+.stk-cell.hit{background:#ffffff1c}
+.stk{width:76px;height:76px}
+.stk svg,.sticker-big svg{width:100%;height:100%;display:block}
+
+/* настройки «🎄 Новый год» */
+.set-head{display:flex;align-items:center;gap:8px;padding:6px 16px 8px}
+.set-head .bk{color:var(--accent);display:grid;place-items:center;width:16px}
+.set-head h2{font-size:24px;font-weight:800;letter-spacing:-.02em}
+.sec{padding:0 16px}
+.sec h4{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin:16px 4px 8px}
+.revbtn{display:block;text-align:center;border-radius:18px;padding:14px;font-weight:800;font-size:15px;background:var(--bubble);color:var(--ink);box-shadow:0 8px 24px #0006}
+.card{border-radius:18px;padding:2px 0;margin-top:12px}
+.opt{display:flex;align-items:center;gap:12px;padding:11px 14px;font-size:14.5px}
+.opt+.opt{border-top:1px solid var(--line)}
+.opt .oi{font-size:18px;width:22px;text-align:center;font-family:"Noto Color Emoji",sans-serif}
+.opt .d{flex:1}
+.opt small{display:block;font-size:11.5px;color:var(--muted)}
+.sw{width:44px;height:26px;border-radius:13px;background:var(--accent);position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:21px;width:20px;height:20px;border-radius:50%;background:#fff}
+.themes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.th{border-radius:18px;height:104px;position:relative;overflow:hidden;border:2.5px solid transparent;display:flex;flex-direction:column;justify-content:flex-end;padding:9px 10px;font-size:14px;font-weight:700;color:#fff}
+.th .te{font-size:26px;font-family:"Noto Color Emoji",sans-serif}
+.th.sel{border-color:#fff;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 45%,transparent)}
+.th .ok{position:absolute;top:7px;right:7px;width:20px;height:20px;border-radius:50%;background:#fff;color:#111;font-size:12px;display:grid;place-items:center;opacity:0}
+.th.sel .ok{opacity:1}
+.prevw{margin-top:14px;border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:6px}
+.prevw .m{margin:0;font-size:14px}
+
+/* «Итоги года» */
+.rev{position:absolute;inset:0;z-index:20;opacity:0;background:#050814;overflow:hidden}
+.rprog{position:absolute;z-index:5;left:14px;right:14px;top:52px;display:flex;gap:4px}
+.rprog span{flex:1;height:3px;border-radius:3px;background:#ffffff40;overflow:hidden}
+.rprog i{display:block;height:100%;width:0;background:#fff}
+.rclose{position:absolute;z-index:6;right:12px;top:64px;width:34px;height:34px;border-radius:50%;background:#0003;color:#fff;display:grid;place-items:center;font-size:15px}
+.rs{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:100px 24px 40px;opacity:0;color:#fff}
+.rs>*{position:relative;z-index:1}
+.t-intro{background:radial-gradient(ellipse at 80% 0%,#5b8cff99,transparent 55%),radial-gradient(ellipse at 0% 100%,#c13dff88,transparent 60%),#0b1030}
+.t-msg{background:radial-gradient(ellipse at 100% 0%,#ff5f8f99,transparent 55%),radial-gradient(ellipse at 0% 100%,#ffb26b88,transparent 60%),#2a0b25}
+.t-rhythm{background:radial-gradient(ellipse at 100% 0%,#2bff9a66,transparent 55%),radial-gradient(ellipse at 0% 100%,#a24bff88,transparent 60%),#06191c}
+.t-people{background:radial-gradient(ellipse at 0% 0%,#ffd16677,transparent 55%),radial-gradient(ellipse at 100% 100%,#ff6a3d88,transparent 60%),#24100a}
+.t-persona{background:radial-gradient(ellipse at 50% 30%,#ffd16688,transparent 55%),radial-gradient(ellipse at 50% 110%,#6a3dffaa,transparent 60%),#0d0820}
+.t-final{background:radial-gradient(ellipse at 50% 0%,#1f8a4c99,transparent 55%),radial-gradient(ellipse at 100% 100%,#c9302c77,transparent 55%),radial-gradient(ellipse at 0% 90%,#ffd16644,transparent 50%),#071a12}
+.kick{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#ffffffb3;margin-bottom:6px}
+.rs h3{font-size:24px;line-height:1.15;font-weight:800;letter-spacing:-.02em;margin-bottom:8px}
+.rs p{font-size:15px;color:#ffffffd9;line-height:1.4}
+.ctr{text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px}
+.yr-av{width:88px;height:88px;border-radius:50%;display:grid;place-items:center;font-size:32px;font-weight:800;background:linear-gradient(135deg,#ffb347,#e0782a);box-shadow:0 0 0 4px #ffffff30,0 16px 40px #0008;margin-bottom:18px}
+.yr-year{font-size:104px;line-height:.9;font-weight:850;letter-spacing:-.05em;background:linear-gradient(180deg,#fff,#c9d6ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.big-n{font-size:84px;line-height:1;font-weight:850;letter-spacing:-.04em;font-variant-numeric:tabular-nums;text-shadow:0 12px 50px #ff5f8f66}
+.rpill{display:inline-block;margin:10px 0 8px;padding:7px 13px;border-radius:999px;background:#ffffff26;font-weight:700;font-size:13.5px}
+.months{display:flex;align-items:flex-end;gap:5px;height:120px;margin:14px 0 18px}
+.months span{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:5px}
+.months i{display:block;width:100%;border-radius:5px;background:#ffffff4d;transform-origin:bottom}
+.months .pk i{background:linear-gradient(180deg,#7dffc4,#4fd8ff);box-shadow:0 0 18px #7dffc488}
+.months small{font-size:10px;color:#ffffffa6}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.facts div{padding:10px 8px;border-radius:14px;background:#ffffff1a}
+.facts b{display:block;font-size:18px;white-space:nowrap}
+.facts small{display:block;margin-top:3px;font-size:11px;line-height:1.25;color:#ffffffbf}
+.best{text-align:center;margin:6px 0 14px}
+.best .av{width:96px;height:96px;font-size:36px;margin:0 auto 10px;box-shadow:0 0 0 4px #ffd16699,0 0 46px #ffd16666}
+.ppl{display:flex;flex-direction:column;gap:7px}
+.ppl div{display:flex;align-items:center;gap:11px;padding:9px 13px;border-radius:15px;background:#ffffff1a}
+.ppl .rk{width:16px;font-weight:800;color:#ffd166}
+.ppl .av{width:34px;height:34px;font-size:13px}
+.ppl .nm{flex:1}
+.pemo{font-size:92px;line-height:1.1;font-family:"Noto Color Emoji",sans-serif;filter:drop-shadow(0 14px 40px #0008)}
+.ptitle{font-size:34px!important}
+.ycard{padding:18px;border-radius:24px;background:linear-gradient(150deg,#ffffff2e,#ffffff0d);border:1px solid #ffffff40;box-shadow:0 22px 60px #0007}
+.ycard .hd{display:flex;align-items:center;gap:11px;margin-bottom:14px}
+.ycard .hd .av{width:44px;height:44px;font-size:16px;background:linear-gradient(135deg,#ffb347,#e0782a)}
+.ycard .hd b{display:block;font-size:16px}.ycard .hd small{color:#ffffffb3;font-size:12px}
+.ygrid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.ygrid div{padding:11px;border-radius:15px;background:#0000002e}
+.ygrid b{display:block;font-size:22px}
+.ygrid small{font-size:11.5px;color:#ffffffbf}
+.wish{text-align:center;font-size:24px;font-weight:800;margin:18px 0 12px}
+.ybtns{display:flex;gap:9px}
+.ybtns span{flex:1;text-align:center;border-radius:99px;padding:11px;font-weight:700;font-size:14px}
+.ybtns .w{background:#fff;color:#0b1030}.ybtns .g{background:#ffffff26}
+.rfx{position:absolute;inset:0;width:360px;height:774px;z-index:0}
+
+/* общий слой экрана */
+.tap{position:absolute;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:#ffffff55;border:2px solid #ffffffcc;box-shadow:0 0 18px #fff8;z-index:50;opacity:0;pointer-events:none}
+.flash{position:absolute;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;background:var(--accent);z-index:49;opacity:0;pointer-events:none}
+
+/* ---------- подписи ---------- */
+.caps{position:absolute;left:20px;right:20px;top:832px;height:118px;z-index:20}
+.cap{position:absolute;inset:0;text-align:center;opacity:0}
+.cap .n{display:inline-block;font-size:12px;font-weight:800;letter-spacing:.16em;color:var(--ice);padding:3px 10px;border-radius:99px;border:1px solid #9fd2ff66;background:#6ab7ff1a}
+.cap h2{font-size:25px;font-weight:800;letter-spacing:-.02em;margin-top:8px}
+.cap p{font-size:14.5px;color:var(--muted);margin-top:4px;line-height:1.35}
+.cap.final h2{font-size:30px;background:linear-gradient(180deg,#ffffff,#9fd2ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.cap.final p{color:#cfe4ff;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:10px}
+.chips span{font-size:12.5px;font-weight:600;padding:5px 10px;border-radius:99px;background:#6ab7ff1c;border:1px solid #9fd2ff40;color:#e6f0ff;opacity:0}
+.dots{position:absolute;left:0;right:0;top:812px;display:flex;justify-content:center;gap:6px;z-index:20;opacity:0}
+.dots i{width:6px;height:6px;border-radius:3px;background:#ffffff33}
+.dots i.on{width:20px;background:var(--ice)}
+.fade{position:absolute;inset:0;background:#000;z-index:100;opacity:0;pointer-events:none}
+</style>
+</head>
+<body>
+<div class="viewport"><div class="stage" id="stage">
+  <div class="aurora"></div>
+  <div id="stars"></div>
+  <canvas class="fxc" id="fx" width="1080" height="1920"></canvas>
+  <div id="snow"></div>
+  <div class="garland" id="garland"></div>
+
+  <header class="hdr">
+    <div class="brand" id="hBrand">CIPHERION<span>.</span></div>
+    <h1 id="hTitle">Новый год в Cipherion</h1>
+    <div class="pill" id="hPill"><span class="emo">🎄</span><span>Событие <b>с 1 декабря по 14 февраля</b></span></div>
+  </header>
+
+  <div class="pshadow" id="pshadow"></div>
+  <div class="p3d-wrap"><div class="phone3d" id="phone">
+    <div class="side l"><div class="hbtn" style="top:72px;height:30px"></div><div class="hbtn" style="top:128px;height:52px"></div><div class="hbtn" style="top:192px;height:52px"></div></div>
+    <div class="side r"><div class="hbtn" style="top:140px;height:78px"></div><div class="hbtn cc" style="top:300px;height:56px"></div></div>
+    <div class="face back" id="back">
+      <div class="panel"></div>
+      <div class="plateau">
+        <div class="lens l1"></div><div class="lens l2"></div><div class="lens l3"></div>
+        <div class="cflash"></div><div class="lidar"></div><div class="mic"></div>
+      </div>
+      <div class="logo-ring"></div>
+      <svg class="logo" viewBox="0 0 100 100" aria-hidden="true">
+        <defs><linearGradient id="ice" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#d6ecff"/><stop offset="1" stop-color="#9fd2ff"/></linearGradient></defs>
+        <g stroke="url(#ice)" stroke-width="6" stroke-linecap="round" fill="none" id="arm6"></g>
+        <circle cx="50" cy="50" r="7" fill="#fff"/>
+      </svg>
+      <div class="sheen" id="sheenBack"></div>
+    </div>
+    <div class="face front"><div class="edgebtn" style="left:-2px;top:122px;height:30px"></div><div class="edgebtn" style="left:-2px;top:178px;height:52px"></div><div class="edgebtn" style="left:-2px;top:242px;height:52px"></div><div class="edgebtn" style="right:-2px;top:190px;height:78px"></div><div class="edgebtn" style="right:-2px;top:350px;height:56px"></div><div class="bezel"><div class="screen">
+      <div class="island"></div><div class="glare" id="glare"></div>
+      <div class="inner plain" id="inner">
+
+        <!-- список чатов + «Что нового» -->
+        <div class="scr" id="sList">
+          <div class="isnow" id="isnow1"></div>
+          <div class="content">
+            <div class="status"><span>21:40</span><svg viewBox="0 0 66 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2" width="3" height="10" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/><rect x="38" y="0" width="24" height="12" rx="3" fill="none" stroke="currentColor"/><rect x="40" y="2" width="17" height="8" rx="1.5"/><rect x="63" y="4" width="2" height="4" rx="1"/></svg></div>
+            <div class="side-header">
+              <div class="igar" id="igar"></div>
+              <div><h2>Cipherion<i>.</i></h2><small>Ваши разговоры, в одном месте</small></div>
+              <div class="icons"><div class="ib"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></div><div class="ib"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></div></div>
+            </div>
+            <div class="stories">
+              <div class="story ev"><div class="ring"><div class="emo">🎄</div></div>События</div>
+              <div class="story"><div class="ring"><div style="background:#7c3aed">А</div></div>Алиса</div>
+              <div class="story"><div class="ring"><div style="background:#0f766e">М</div></div>Макс</div>
+              <div class="story"><div class="ring"><div style="background:#be185d">К</div></div>Катя</div>
+              <div class="story"><div class="ring"><div style="background:#b45309">Л</div></div>Лёша</div>
+            </div>
+            <div class="nyb" id="nyb"><div class="p emo" id="nybIcon">🎄</div><div><b id="nybTitle">Новый год в Cipherion</b><span id="nybText"></span></div><div class="x">✕</div></div>
+            <div class="list">
+              <div class="item" id="rowAlice"><div class="av" style="background:#7c3aed">А</div><div class="meta"><div class="row"><span class="name">Алиса</span><span class="time">21:38</span></div><div class="row"><span class="prev">Ёлку уже нарядил? <span class="emo">🎄</span></span><span class="unread">2</span></div></div></div>
+              <div class="item"><div class="av" style="background:#0f766e">М</div><div class="meta"><div class="row"><span class="name">Макс</span><span class="time">20:51</span></div><div class="row"><span class="prev"><span class="emo">⛄</span> Стикер</span></div></div></div>
+              <div class="item"><div class="av emo" style="background:#b91c1c">🎁</div><div class="meta"><div class="row"><span class="name">Тайный Санта</span><span class="time">19:30</span></div><div class="row"><span class="prev">Катя: жеребьёвка в пятницу!</span><span class="unread">9</span></div></div></div>
+              <div class="item"><div class="av" style="background:#be185d">К</div><div class="meta"><div class="row"><span class="name">Катя</span><span class="time">18:02</span></div><div class="row"><span class="prev">Мандарины куплены <span class="emo">🍊</span></span></div></div></div>
+              <div class="item"><div class="av" style="background:#334155">★</div><div class="meta"><div class="row"><span class="name">Избранное</span><span class="time">пн</span></div><div class="row"><span class="prev">Список подарков</span></div></div></div>
+            </div>
+            <nav class="rnav">
+              <div class="rbtn on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-2 2V11.5a9.5 9.5 0 0 1 19 0ZM7 9h9M7 13h6"/></svg><span>Чаты</span></div>
+              <div class="rbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM4 12h16M12 3c-6 5-6 13 0 18 6-5 6-13 0-18"/></svg><span>AI</span></div>
+              <div class="rbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3.1 5.2 2 2 0 0 1 5.1 3h3l2 5-2 2a16 16 0 0 0 6 6l2-2Z"/></svg><span>Звонки</span></div>
+              <div class="rbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><path d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></svg><span>Настройки</span></div>
+            </nav>
+          </div>
+          <div class="dim" id="dim"></div>
+          <div class="sheet" id="sheet">
+            <div class="grab"></div>
+            <div class="hero"><div class="big emo">🎄</div><h3>Новый год в Cipherion</h3><p>С 1 декабря по 14 февраля</p></div>
+            <div class="feat"><div class="fi emo">✨</div><div><b>Итоги 2026</b><span>Сколько вы написали и с кем. С 28 декабря по 31 января.</span></div></div>
+            <div class="feat"><div class="fi emo">❄️</div><div><b>Снег и гирлянда</b><span>Снегопад на фоне и огоньки над списком чатов.</span></div></div>
+            <div class="feat"><div class="fi emo">🌌</div><div><b>Темы «Зимняя ночь» и «Ёлка»</b><span>Ледяное сияние или ёлочная зелень с золотом.</span></div></div>
+            <div class="feat"><div class="fi emo">⛄</div><div><b>Стикеры «Новый год»</b><span>12 анимированных стикеров — уже у всех.</span></div></div>
+            <div class="feat"><div class="fi emo">🎆</div><div><b>Отсчёт и салют</b><span>Баннер считает дни, а в полночь — салют.</span></div></div>
+            <div class="btn p wide" id="btnEnable">Включить «Зимнюю ночь»</div>
+            <div class="later">Позже</div>
+          </div>
+
+          <!-- «Итоги года» поверх списка -->
+          <div class="rev" id="rev">
+            <div class="rs t-intro" id="r0"><div class="ctr"><div class="yr-av">Д</div><div class="kick">Cipherion · итоги</div><div class="yr-year">2026</div><p style="margin-top:14px;font-size:17px">Дима, вот каким был ваш год в переписке</p></div></div>
+            <div class="rs t-msg" id="r1"><div class="ctr"><div class="kick">Вы отправили</div><div class="big-n" id="bigN">0</div><h3>сообщений</h3><span class="rpill">Больше, чем 87% пользователей</span><p>в 14 чатах · около 19 в активный день</p></div></div>
+            <div class="rs t-rhythm" id="r2"><div class="kick">Ваш ритм</div><h3>Больше всего вы писали в декабре</h3><div class="months" id="months"></div><div class="facts"><div><b>251</b><small>день на связи</small></div><div><b>37</b><small>дней подряд — рекорд</small></div><div><b>23:00</b><small>любимое время</small></div></div></div>
+            <div class="rs t-people" id="r3"><div class="kick">Ваши люди года</div><div class="best"><div class="av" style="background:#7c3aed">А</div><h3>Алиса</h3><p>1 204 сообщения на двоих</p></div><div class="ppl"><div><span class="rk">2</span><span class="av" style="background:#0f766e">М</span><span class="nm">Макс</span><b>812</b></div><div><span class="rk">3</span><span class="av" style="background:#be185d">К</span><span class="nm">Катя</span><b>640</b></div></div></div>
+            <div class="rs t-persona" id="r4"><div class="ctr"><div class="kick">В 2026 году вы —</div><div class="pemo" id="pemo">🦉</div><h3 class="ptitle">Ночная сова</h3><p>Лучшие разговоры случаются после полуночи</p></div></div>
+            <div class="rs t-final" id="r5"><canvas class="rfx" id="rfx" width="720" height="1548"></canvas><div class="ycard"><div class="hd"><span class="av">Д</span><div><b>Дима</b><small>Итоги 2026 · Cipherion</small></div></div><div class="ygrid"><div><b>4 812</b><small>сообщений</small></div><div><b>251</b><small>день на связи</small></div><div><b>14</b><small>чатов</small></div><div><b class="emo">🦉</b><small>Ночная сова</small></div></div></div><div class="wish">С Новым годом! <span class="emo">🎄</span></div><div class="ybtns"><span class="w" id="btnShare">Поделиться</span><span class="g">Смотреть снова</span></div></div>
+            <div class="rprog" id="rprog"><span><i></i></span><span><i></i></span><span><i></i></span><span><i></i></span><span><i></i></span><span><i></i></span></div>
+            <div class="rclose" id="rclose">✕</div>
+          </div>
+        </div>
+
+        <!-- чат -->
+        <div class="scr" id="sChat" style="transform:translateX(105%)">
+          <div class="isnow" id="isnow2"></div>
+          <div class="content">
+            <div class="status"><span>21:41</span><svg viewBox="0 0 66 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2" width="3" height="10" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/><rect x="38" y="0" width="24" height="12" rx="3" fill="none" stroke="currentColor"/><rect x="40" y="2" width="17" height="8" rx="1.5"/><rect x="63" y="4" width="2" height="4" rx="1"/></svg></div>
+            <div class="chat-head glass"><span class="bk"><svg class="chev" viewBox="0 0 12 20"><path d="M10 2L3 10l7 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div class="av" style="background:#7c3aed">А</div><div><b>Алиса</b><small id="chatStatus">в сети</small></div></div>
+            <div class="msgs">
+              <div class="day glass">Сегодня</div>
+              <div class="m in glass">Видел итоги года? Я ночная сова <span class="emo">🦉</span><span class="t">21:37</span></div>
+              <div class="m out has-react">Я тоже! Ты мой человек года <span class="emo">✨</span><span class="t">21:37 ✓✓</span><span class="react emo">❤️ 1</span></div>
+              <div class="m in glass">Ёлку уже нарядил? <span class="emo">🎄</span><span class="t">21:38</span></div>
+              <div class="rv" id="sentWrap" style="height:0"><div class="sticker-big out" id="stickerOut"></div></div>
+              <div class="rv" id="replyWrap" style="height:0"><div class="sticker-big in" id="stickerIn"></div></div>
+            </div>
+            <div class="composer glass" id="composer">
+              <span class="ic">📎</span><span class="in">Сообщение…</span>
+              <span class="ic" id="stkBtn">⛄</span><span class="send">➤</span>
+            </div>
+          </div>
+          <div class="stkpanel" id="stkPanel">
+            <div class="grab" style="margin:0 auto 6px"></div>
+            <div class="stk-tabs"><span class="on">⛄ Новый год</span><span>🎃 Хэллоуин</span><span>Сифа</span><span>⭐</span></div>
+            <div class="stk-grid" id="stkGrid"></div>
+          </div>
+        </div>
+
+        <!-- настройки «🎄 Новый год» -->
+        <div class="scr" id="sSet" style="transform:translateX(105%)">
+          <div class="isnow" id="isnow3"></div>
+          <div class="content">
+            <div class="status"><span>21:42</span><svg viewBox="0 0 66 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2" width="3" height="10" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/><rect x="38" y="0" width="24" height="12" rx="3" fill="none" stroke="currentColor"/><rect x="40" y="2" width="17" height="8" rx="1.5"/><rect x="63" y="4" width="2" height="4" rx="1"/></svg></div>
+            <div class="set-head"><span class="bk"><svg class="chev" viewBox="0 0 12 20"><path d="M10 2L3 10l7 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><h2><span class="emo">🎄</span> Новый год</h2></div>
+            <div class="sec">
+              <div class="revbtn"><span class="emo">✨</span> Мои итоги 2026</div>
+              <div class="card glass">
+                <div class="opt"><span class="oi">🎄</span><div class="d">Новогоднее оформление<small>Баннер, снег и гирлянда до 14 февраля</small></div><span class="sw"></span></div>
+                <div class="opt"><span class="oi">❄️</span><div class="d">Снегопад<small>Снежинки на фоне приложения</small></div><span class="sw"></span></div>
+                <div class="opt"><span class="oi">💡</span><div class="d">Гирлянда<small>Огоньки над списком чатов</small></div><span class="sw"></span></div>
+              </div>
+              <h4>Темы</h4>
+              <div class="themes">
+                <div class="th" id="thWinter" style="background:linear-gradient(160deg,#6ab7ff,#101a4a)"><span class="ok">✓</span><span class="te">❄️</span>Зимняя ночь</div>
+                <div class="th" id="thYolka" style="background:linear-gradient(160deg,#1f8a4c,#0b2a17 70%,#c9302c)"><span class="ok">✓</span><span class="te">🎄</span>Ёлка</div>
+              </div>
+              <div class="prevw glass"><div class="m in glass">Всё начинается с «привет» <span class="emo">✨</span></div><div class="m out">С наступающим! <span class="emo">🎄</span></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flash" id="flash"></div>
+        <div class="tap" id="tap"></div>
+      </div>
+    </div></div></div>
+  </div></div>
+
+  <div class="dots" id="dots"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="caps">
+    <div class="cap" data-a="1.3" data-b="5.0"><span class="n">БОЛЬШОЕ ОБНОВЛЕНИЕ</span><h2>Снег, подарки и итоги года</h2><p>Повернём телефон — и посмотрим, что внутри</p></div>
+    <div class="cap" data-a="5.3" data-b="9.6" data-dot="0"><span class="n">01</span><h2>Что нового</h2><p>Все новинки — в одном окне при первом входе</p></div>
+    <div class="cap" data-a="9.6" data-b="13.5" data-dot="1"><span class="n">02</span><h2>Отсчёт до праздника</h2><p>Снег, гирлянда и баннер, который считает дни до Нового года</p></div>
+    <div class="cap" data-a="13.5" data-b="19.6" data-dot="2"><span class="n">03</span><h2>Ваши итоги 2026</h2><p>Ваш ритм и люди года — с 28 декабря по 31 января</p></div>
+    <div class="cap" data-a="19.6" data-b="23.8" data-dot="3"><span class="n">04</span><h2>Кто вы в этом году?</h2><p>Итоговая карточка с салютом — поделитесь ею с друзьями</p></div>
+    <div class="cap" data-a="23.8" data-b="29.8" data-dot="4"><span class="n">05</span><h2>12 новогодних стикеров</h2><p>Снеговик, ёлка, подарок, салют и мандаринка — уже у всех</p></div>
+    <div class="cap" data-a="29.8" data-b="35.3" data-dot="5"><span class="n">06</span><h2>Темы «Зимняя ночь» и «Ёлка»</h2><p>Снегопад и гирлянду можно выключить в настройках</p></div>
+    <div class="cap" data-a="35.5" data-b="40.3" id="capMore"><h2>А ещё в обновлении</h2><div class="chips" id="chips"><span>❄️ Снегопад</span><span>💡 Гирлянда</span><span>⏳ Отсчёт дней</span><span>🎆 Салют в полночь</span><span>🌀 Истории в «Событиях»</span><span>⛄ Стикеры в профиле</span></div></div>
+    <div class="cap final" data-a="40.7" data-b="99"><h2>С Новым годом!</h2><p>Событие с 1 декабря по 14 февраля · итоги — с 28 декабря</p></div>
+  </div>
+  <div class="fade" id="fade"></div>
+</div></div>
+
+<script>
+const DURATION=46;
+const $=id=>document.getElementById(id);
+const clamp=x=>x<0?0:x>1?1:x;
+const E={lin:p=>p,out:p=>1-Math.pow(1-p,3),inOut:p=>p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2,
+  back:p=>{const c=1.6;return 1+(c+1)*Math.pow(p-1,3)+c*Math.pow(p-1,2)}};
+const P=(t,a,d,e=E.out)=>e(clamp((t-a)/d));
+// окно видимости: плавно появляется в a, исчезает к b
+const win=(t,a,b,fi=.4,fo=.3)=>Math.min(P(t,a,fi),1-P(t,b-fo,fo,E.lin));
+let seed=11;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const BULBS=['#ff5a6e','#ffd166','#5ce1a8','#6ab7ff'];
+
+// звёзды, снег и гирлянда сцены
+(()=>{let h='';for(let i=0;i<70;i++)h+=`<i class="star" style="left:${(rnd()*540).toFixed(0)}px;top:${(rnd()*760).toFixed(0)}px;opacity:${(.3+rnd()*.6).toFixed(2)};animation-delay:-${(rnd()*3).toFixed(2)}s;transform:scale(${(.6+rnd()).toFixed(2)})"></i>`;$('stars').innerHTML=h;})();
+(()=>{let h='';for(let i=0;i<46;i++){const s=(3+rnd()*6).toFixed(1);h+=`<i class="flake" style="left:${(rnd()*540).toFixed(0)}px;width:${s}px;height:${s}px;opacity:${(.35+rnd()*.5).toFixed(2)};--w:${((rnd()-.5)*80).toFixed(0)}px;animation-duration:${(7+rnd()*7).toFixed(1)}s;animation-delay:-${(rnd()*14).toFixed(1)}s"></i>`;}$('snow').innerHTML=h;})();
+$('garland').innerHTML=Array.from({length:18},(_,i)=>`<i style="--b:${BULBS[i%4]};top:${(12+6*Math.sin(i*.9)).toFixed(1)}px;animation-delay:-${(i*.37).toFixed(2)}s"></i>`).join('');
+$('igar').innerHTML=Array.from({length:14},(_,i)=>`<i style="--b:${BULBS[i%4]};top:${(7+4*Math.sin(i*.8)).toFixed(1)}px;animation-delay:-${(i*.37).toFixed(2)}s"></i>`).join('');
+for(const id of ['isnow1','isnow2','isnow3']){let h='';for(let i=0;i<26;i++){const s=(3+rnd()*5).toFixed(1);h+=`<i style="left:${(rnd()*360).toFixed(0)}px;width:${s}px;height:${s}px;opacity:${(.3+rnd()*.5).toFixed(2)};--w:${((rnd()-.5)*50).toFixed(0)}px;animation-duration:${(6+rnd()*6).toFixed(1)}s;animation-delay:-${(rnd()*12).toFixed(1)}s"></i>`;}$(id).innerHTML=h;}
+// снежинка-логотип на крышке
+$('arm6').innerHTML=[0,60,120,180,240,300].map(a=>`<g transform="rotate(${a} 50 50)"><path d="M50 50V12M50 24l-8-8M50 24l8-8M50 36l-6-6M50 36l6-6"/></g>`).join('');
+// месяцы для слайда «Ваш ритм»
+const MONTHS=[38,44,52,47,61,66,58,55,63,70,82,100];
+$('months').innerHTML=MONTHS.map((h,i)=>`<span class="${i===11?'pk':''}"><i data-h="${h}"></i><small>${'ЯФМАМИИАСОНД'[i]}</small></span>`).join('');
+
+// толщина корпуса: слои алюминия между экраном и крышкой
+(()=>{const ph=$('phone');for(let z=-12;z<=12;z+=2){const d=document.createElement('div');d.className='slice';d.style.transform=`translateZ(${z}px)`;ph.prepend(d);}})();
+
+// стикеры: анимированные SVG из public/stickers-v5 в shadow DOM, чтобы их стили не смешивались
+const shadows=[];
+async function loadStickers(){
+  const grid=$('stkGrid');
+  grid.innerHTML=Array.from({length:12},(_,i)=>`<div class="stk-cell" id="stk${i}"><div class="stk"></div></div>`).join('');
+  const base='../../../public/stickers-v5/';
+  const svgs=await Promise.all(Array.from({length:12},(_,i)=>fetch(`${base}ny-${String(i).padStart(2,'0')}.svg`).then(r=>r.ok?r.text():'').catch(()=>'')));
+  const put=(host,svg)=>{const root=host.attachShadow({mode:'open'});root.innerHTML='<style>:host{display:block}svg{width:100%;height:100%;display:block}</style>'+svg;shadows.push(root);};
+  [...grid.querySelectorAll('.stk')].forEach((h,i)=>put(h,svgs[i]));
+  put($('stickerOut'),svgs[0]);put($('stickerIn'),svgs[5]);
+}
+
+// салют: вспышки заданы заранее, искры считаются аналитически — кадр зависит только от t
+function bursts(list){return list.map(([at,x,y,color,n=44,v=150])=>({at,x,y,color,sparks:Array.from({length:n},(_,i)=>({a:Math.PI*2*i/n+rnd()*.12,v:v*(.55+rnd()*.5)}))}));}
+const STAGE_FX=bursts([[41.0,150,300,'#ffd166'],[41.35,400,250,'#ff6b9a'],[41.75,275,200,'#7cf2c4'],[42.2,120,470,'#8ab8ff'],[42.55,425,430,'#ffd166'],[43.0,270,330,'#ff9f43'],[43.4,160,230,'#ffffff'],[43.8,390,330,'#7cf2c4'],[44.2,270,250,'#ff6b9a']].map(b=>[...b,64,300]));
+const REV_FX=bursts([[21.15,90,150,'#ffd166'],[21.5,270,120,'#ff6b9a'],[21.9,180,90,'#7cf2c4'],[22.3,80,230,'#8ab8ff'],[22.7,290,210,'#ffd166'],[23.1,180,160,'#ff9f43']]);
+function drawFx(canvas,list,t,scale,size=1){
+  const ctx=canvas.getContext('2d');ctx.setTransform(scale,0,0,scale,0,0);ctx.clearRect(0,0,canvas.width,canvas.height);ctx.globalCompositeOperation='lighter';
+  for(const b of list){const d=t-b.at;if(d<0||d>1.8)continue;
+    if(d<.12){ctx.globalAlpha=1-d/.12;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(b.x,b.y,18*(d/.12+.3),0,7);ctx.fill();}
+    for(const s of b.sparks){const k=(1-Math.exp(-2.2*d))/2.2;const x=b.x+Math.cos(s.a)*s.v*k,y=b.y+Math.sin(s.a)*s.v*k+38*d*d;
+      const a=Math.max(0,1-d/1.8);ctx.globalAlpha=a;ctx.fillStyle=b.color;ctx.beginPath();ctx.arc(x,y,2.2*size*(.6+a*.6),0,7);ctx.fill();
+      ctx.globalAlpha=a*.35;ctx.beginPath();ctx.arc(b.x+Math.cos(s.a)*s.v*k*.8,b.y+Math.sin(s.a)*s.v*k*.8+30*d*d,1.4*size,0,7);ctx.fill();}}
+  ctx.globalAlpha=1;
+}
+
+// центр элемента в координатах .inner (без учёта transform — для пальца)
+function centerOf(el){const inner=$('inner');let x=el.offsetWidth/2,y=el.offsetHeight/2;let n=el;while(n&&n!==inner){x+=n.offsetLeft;y+=n.offsetTop;n=n.offsetParent;}return[x,y];}
+
+const TAPS=[[8.6,'btnEnable'],[13.6,'nyb'],[22.5,'btnShare'],[23.45,'rclose'],[24.0,'rowAlice'],[25.5,'stkBtn'],[27.0,'stk0'],[31.5,'thYolka'],[33.5,'thWinter']];
+let hRv={};
+function setRv(id,p){const el=$(id);if(hRv[id]==null){el.style.height='auto';hRv[id]=el.scrollHeight;}el.style.height=(hRv[id]*p).toFixed(2)+'px';}
+const SLIDES=[13.85,15.0,16.7,18.1,19.6,21.0,23.6];
+
+function render(t){
+  // 1. перемотать все CSS-анимации (в документе и в стикерах)
+  for(const a of [...document.getAnimations(),...shadows.flatMap(s=>s.getAnimations())]){a.pause();a.currentTime=t*1000;}
+
+  // 2. заголовок
+  $('hBrand').style.opacity=P(t,.2,.6);
+  $('hTitle').style.cssText=`opacity:${P(t,.45,.7)};transform:translateY(${(1-P(t,.45,.8))*14}px)`;
+  const pill=P(t,.8,.7,E.back);
+  $('hPill').style.cssText=`opacity:${P(t,.8,.5)};transform:scale(${.85+.15*pill})`;
+  $('garland').style.opacity=P(t,.1,1.2,E.lin);
+
+  // 3. телефон: задняя крышка → поворот экраном → … → снова крышка в финале
+  let ry,rx=6,ty=0,sc=1;
+  if(t<3.4){const e=P(t,.2,1.5);ty=(1-e)*520;ry=180-38*(1-e)+Math.sin((t-1.6)*1.7)*9*P(t,1.4,.8,E.lin);rx=8;}
+  else if(t<5){const e=P(t,3.4,1.6,E.inOut);ry=180+180*e+Math.sin((3.4-1.6)*1.7)*9*(1-e);rx=8-6*e;sc=1+.07*Math.sin(Math.PI*e);}
+  else if(t<40.3){ry=360+Math.sin((t-5)*.9)*2.2*P(t,5,1,E.lin);rx=2+Math.sin((t-5)*.7)*1.2;ty=Math.sin((t-5)*1.1)*3;}
+  else{const e=P(t,40.3,1.6,E.inOut);ry=360+180*e+Math.sin((t-40)*1.5)*8*P(t,41.9,.8,E.lin);rx=2+6*e;sc=1-.06*e;ty=-6*e;}
+  $('phone').style.transform=`translateY(${ty}px) scale(${sc}) rotateX(${rx}deg) rotateY(${ry}deg)`;
+  $('sheenBack').style.backgroundPosition=`${50+(ry-180)*1.4}% 0`;
+  $('pshadow').style.cssText=`opacity:${(1-ty/520)*(.75+.25*Math.abs(Math.cos(ry*Math.PI/180)))};transform:scaleX(${sc*(.8+.2*Math.abs(Math.cos(ry*Math.PI/180)))})`;
+  const turn=Math.abs(Math.sin(ry*Math.PI/180));
+  $('glare').style.cssText=`opacity:${turn*.9};background-position:${ry}px 0`;
+
+  // 4. тема приложения: стандартная → «Зимняя ночь» → «Ёлка» → снова «Зимняя ночь»
+  const theme=t<8.75?'plain':(t>=31.65&&t<33.65)?'yolka':'winter';
+  const inner=$('inner');if(!inner.classList.contains(theme)){inner.classList.remove('plain','winter','yolka');inner.classList.add(theme);}
+  $('igar').style.opacity=theme==='plain'?.35:1;
+
+  // 5. экраны
+  const back=P(t,35.3,.5,E.inOut);
+  const chatIn=P(t,24.05,.5,E.inOut)*(1-back),setIn=P(t,29.85,.5,E.inOut)*(1-back);
+  $('sList').style.transform=`translateX(${-30*Math.max(chatIn,setIn)}%)`;$('sList').style.filter=chatIn>0||setIn>0?`brightness(${1-.4*Math.max(chatIn,setIn)})`:'';
+  $('sChat').style.transform=`translateX(${(1-chatIn)*105-30*setIn}%)`;$('sChat').style.filter=setIn>0?`brightness(${1-.4*setIn})`:'';
+  $('sSet').style.transform=`translateX(${(1-setIn)*105}%)`;
+
+  // «Что нового»
+  const sh=P(t,5.4,.6,E.out)*(1-P(t,8.8,.45,E.inOut));
+  $('sheet').style.transform=`translateY(${(1-sh)*105}%)`;$('dim').style.opacity=sh;
+  [...document.querySelectorAll('.feat')].forEach((f,i)=>{const e=P(t,5.8+i*.28,.45);f.style.opacity=e;f.style.transform=`translateY(${(1-e)*12}px)`;});
+  $('btnEnable').style.transform=`scale(${1-.05*win(t,8.5,8.75,.08,.12)})`;
+  const fl=(at,id)=>{const d=t-at;if(d<0||d>.7)return false;const [x,y]=centerOf($(id));$('flash').style.cssText=`left:${x}px;top:${y}px;opacity:${(.55*(1-d/.7)).toFixed(3)};transform:scale(${1+d*40})`;return true;};
+  if(!fl(8.75,'btnEnable')&&!fl(31.65,'thYolka')&&!fl(33.65,'thWinter')&&!fl(12.9,'nyb'))$('flash').style.opacity=0;
+
+  // 6. баннер: отсчёт дней, потом «Ваши итоги 2026»
+  const days=Math.round(31-27*P(t,10.6,2,E.inOut));
+  const plural=n=>{const a=n%100,b=n%10;return a>10&&a<20?'дней':b===1?'день':b>=2&&b<=4?'дня':'дней';};
+  if(t<12.9){$('nybIcon').textContent='🎄';$('nybTitle').textContent='Новый год в Cipherion';$('nybText').innerHTML=`До Нового года <span class="num">${days}</span> ${plural(days)}`;}
+  else{$('nybIcon').textContent='✨';$('nybTitle').textContent='Ваши итоги 2026';$('nybText').textContent='Посмотрите, каким был ваш год';}
+  $('nyb').style.transform=`scale(${1+.04*win(t,12.85,13.3,.12,.3)-.03*win(t,13.5,13.75,.08,.12)})`;
+
+  // 7. «Итоги года»
+  const rv=P(t,13.8,.35)*(1-P(t,23.55,.3,E.lin));
+  $('rev').style.cssText=`opacity:${rv};transform:scale(${.94+.06*P(t,13.8,.4)})`;
+  let cur=-1;SLIDES.slice(0,-1).forEach((a,i)=>{if(t>=a)cur=i;});
+  [...document.querySelectorAll('.rs')].forEach((s,i)=>{const a=SLIDES[i],b=SLIDES[i+1];const o=i===0?Math.min(1,1-P(t,b-.15,.3,E.lin)):win(t,a-.15,b+.15,.3,.3);s.style.opacity=o;
+    [...s.children].forEach((c,k)=>{if(c.tagName==='CANVAS')return;const e=P(t,a+.05+k*.08,.6);c.style.transform=`translateY(${(1-e)*22}px)`;});});
+  [...$('rprog').querySelectorAll('i')].forEach((b,i)=>{b.style.width=(i<cur?100:i===cur?clamp((t-SLIDES[i])/(SLIDES[i+1]-SLIDES[i]))*100:0)+'%';});
+  $('bigN').textContent=Math.round(4812*P(t,15.15,1.3)).toLocaleString('ru-RU');
+  [...$('months').querySelectorAll('i')].forEach((b,i)=>{b.style.height=(+b.dataset.h*P(t,16.85+i*.04,.7))+'%';});
+  $('pemo').style.transform=`scale(${.2+.8*P(t,19.75,.8,E.back)}) rotate(${(1-P(t,19.75,.8))*-20}deg)`;
+  drawFx($('rfx'),REV_FX,t,2);
+  $('btnShare').style.transform=`scale(${1-.06*win(t,22.4,22.65,.08,.12)})`;
+
+  // 8. чат и стикеры
+  const sp=P(t,25.6,.45,E.out)*(1-P(t,27.15,.4,E.inOut));
+  $('stkPanel').style.transform=`translateY(${(1-sp)*105}%)`;
+  [...$('stkGrid').children].forEach((c,i)=>{const e=P(t,25.8+i*.05,.35,E.back);c.style.transform=`scale(${.4+.6*e})`;c.style.opacity=clamp(e*1.5);});
+  $('stk0').classList.toggle('hit',t>26.9&&t<27.3);
+  setRv('sentWrap',P(t,27.2,.4,E.out));
+  $('stickerOut').style.transform=`scale(${.3+.7*P(t,27.25,.6,E.back)})`;
+  $('chatStatus').textContent=t>=27.8&&t<28.65?'выбирает стикер…':'в сети';$('chatStatus').className=t>=27.8&&t<28.65?'live':'';
+  setRv('replyWrap',P(t,28.65,.4,E.out));
+  $('stickerIn').style.transform=`scale(${.3+.7*P(t,28.7,.6,E.back)})`;
+
+  // 9. темы
+  for(const [id,name] of [['thWinter','winter'],['thYolka','yolka']])$(id).classList.toggle('sel',theme===name);
+
+  // 10. палец
+  const tap=$('tap');let shown=false;
+  for(const [at,id] of TAPS){const d=t-at;if(d>-.3&&d<.4){const [x,y]=centerOf($(id));const o=d<0?(1-(-d/.3)):(1-d/.4);tap.style.cssText=`left:${x}px;top:${y}px;opacity:${(o*.9).toFixed(3)};transform:scale(${d<0?1.3+d:1+d*.8})`;shown=true;break;}}
+  if(!shown)tap.style.opacity=0;
+
+  // 11. подписи, «А ещё» и точки прогресса
+  let dot=-1;
+  for(const c of document.querySelectorAll('.cap')){const a=+c.dataset.a,b=+c.dataset.b;const o=win(t,a,b,.45,.35);c.style.opacity=o;c.style.transform=`translateY(${(1-P(t,a,.5))*14}px)`;if(o>.5&&c.dataset.dot)dot=+c.dataset.dot;}
+  [...$('chips').children].forEach((c,i)=>{const e=P(t,35.9+i*.3,.45,E.back);c.style.opacity=clamp(e*1.4);c.style.transform=`scale(${.6+.4*e})`;});
+  $('dots').style.opacity=win(t,5.3,35.3,.5,.4);
+  [...$('dots').children].forEach((d,i)=>d.classList.toggle('on',i===dot));
+
+  // 12. финальный салют над телефоном и затемнение
+  drawFx($('fx'),STAGE_FX,t,2,1.5);
+  $('fade').style.opacity=P(t,DURATION-.8,.8,E.lin);
+}
+
+// подогнать сцену под окно браузера (для превью)
+function fit(){const s=Math.min(innerWidth/540,innerHeight/960);$('stage').style.transform=s<1||!window.__render?`scale(${s})`:'';}
+window.render=render;
+window.DURATION=DURATION;
+window.__render=new URLSearchParams(location.search).has('render');
+window.ready=(async()=>{
+  await loadStickers();await document.fonts.ready;render(0);
+  if(window.__render){$('stage').style.transform='';return true;}
+  fit();addEventListener('resize',fit);
+  const t0=performance.now();const loop=()=>{render(((performance.now()-t0)/1000)%DURATION);requestAnimationFrame(loop);};loop();
+  return true;
+})();
+</script>
+</body>
+</html>
