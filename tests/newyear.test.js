@@ -157,3 +157,37 @@ test('«События» shows the year review while it runs, the New Year befor
   clock = Date.UTC(2027, 1, 5); assert.equal(updates.currentEvent().title, 'Новый год');
   clock = Date.UTC(2027, 1, 15); assert.equal(updates.currentEvent(), null);
 });
+
+test('the official account opens the New Year event with the promo video, once per version', async () => {
+  const { mkdtemp, mkdir, writeFile, rm } = await import('node:fs/promises');
+  const { existsSync } = await import('node:fs');
+  assert.ok(existsSync('server/assets/promo/cipherion-newyear-2026.mp4'), 'the video ships with the server');
+  const data = await mkdtemp(join(tmpdir(), 'cipherion-promo-')), assets = await mkdtemp(join(tmpdir(), 'cipherion-assets-'));
+  await mkdir(join(data, 'media')); await mkdir(join(assets, 'promo'));
+  await writeFile(join(assets, 'promo/cipherion-newyear-2026.mp4'), Buffer.from('video'));
+  const db = new DatabaseSync(':memory:');
+  db.exec("CREATE TABLE stories(id TEXT PRIMARY KEY,user_id TEXT,media_id TEXT,kind TEXT,caption TEXT,design TEXT,created INTEGER,expires INTEGER,audience TEXT,targets TEXT,replies INTEGER DEFAULT 1,highlight TEXT DEFAULT '',deleted INTEGER DEFAULT 0); CREATE TABLE media(id TEXT PRIMARY KEY,user_id TEXT,name TEXT,type TEXT,size INTEGER,created INTEGER)");
+  const one = (q, ...a) => db.prepare(q).get(...a), all = (q, ...a) => db.prepare(q).all(...a), run = (q, ...a) => db.prepare(q).run(...a);
+  let clock = Date.UTC(2026, 10, 30, 12), n = 0, broken = true; const stored = [];
+  const storage = { async persist(ns, key, owner, file, type) { if (broken) throw new Error('storage not ready'); stored.push({ key, owner, type, local: existsSync(file) }); return { size: 5 }; }, async releaseLocal() {} };
+  const updates = createUpdates({ db, one, all, run, now: () => clock, id: () => 'id' + (++n), official: { botId: 'bot', announce: () => 0 }, storage, data, assets });
+  assert.deepEqual(await updates.publishVideos(), [], 'nothing before 1 December');
+  clock = Date.UTC(2026, 11, 1, 9); updates.publish();
+  await assert.rejects(updates.publishVideos(), /storage not ready/);
+  assert.equal(all("SELECT * FROM stories WHERE kind='video'").length, 0, 'a failed upload is retried later');
+  broken = false;
+  assert.deepEqual(await updates.publishVideos(), ['newyear-2026:video:1']);
+  assert.deepEqual(stored.map(s => [s.owner, s.type, s.local]), [['bot', 'video/mp4', true]]);
+  const story = one("SELECT * FROM stories WHERE kind='video'");
+  assert.equal(story.highlight, 'Новый год'); assert.equal(story.audience, 'everyone');
+  assert.equal(JSON.parse(story.design).duration, 46);
+  assert.equal(one('SELECT type FROM media WHERE id=?', story.media_id).type, 'video/mp4');
+  assert.equal(updates.currentEvent().stories[0], story.id, 'the video opens the event');
+  assert.deepEqual(await updates.publishVideos(), [], 'published once');
+  const event = EVENTS.find(e => e.id === 'newyear-2026'); event.video.version++;
+  try {
+    assert.deepEqual(await updates.publishVideos(), ['newyear-2026:video:2']);
+    assert.equal(one("SELECT deleted FROM stories WHERE id=?", story.id).deleted, 1, 'the old video is replaced');
+    assert.equal(all("SELECT * FROM stories WHERE kind='video' AND deleted=0").length, 1);
+  } finally { event.video.version--; await rm(data, { recursive: true, force: true }); await rm(assets, { recursive: true, force: true }); }
+});
