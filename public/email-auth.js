@@ -9,7 +9,7 @@ const FEATURES=[
  {emoji:'📞',orbit:['🎥','🎧','📡'],color:'#2f8fe8',title:'Звонки в HD',text:'Аудио- и видеозвонки с кем угодно, прямо из чата'},
  {emoji:'🎨',orbit:['🖼️','🌌','🌈'],color:'#ff7a45',title:'Обои от ИИ',text:'Опишите идею — и ИИ нарисует обои для любого чата'},
  {emoji:'🎭',orbit:['😎','🔥','🎉'],color:'#e94d8b',title:'Живые стикеры и истории',text:'Анимированные стикеры, кружки и истории для друзей'},
- {emoji:'👥',orbit:['🙋','🧑‍💻','🙌'],color:'#14b8a6',title:'До 3 аккаунтов',text:'Переключайтесь между аккаунтами в одно касание'},
+ {emoji:'👥',orbit:['🙋','🧑‍💻','🙌'],color:'#14b8a6',title:'Сколько угодно аккаунтов',text:'Переключайтесь между аккаунтами в одно касание'},
 ];
 // What makes a child account different, shown before child registration.
 const CHILD_FEATURES=[

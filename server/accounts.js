@@ -10,7 +10,8 @@ export function createAccounts({one,all,run,now,fail,clean,publicUser,privacy,st
   if(now()-(session.active||0)>30000)run('UPDATE sessions SET active=? WHERE id=?',now(),session.id);return {...one('SELECT * FROM users WHERE id=?',session.user_id),session:{...session,raw:undefined}};
  }
  const cookie=(name,token,max=2592000)=>`${name}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${max}${env.COOKIE_SECURE==='1'?'; Secure':''}`;
- function assertCapacity(req,userId){const list=sessions(req);if(list.size>=3&&!list.has(userId))fail(409,'На этом устройстве можно добавить до 3 аккаунтов');}
+ // No limit on how many accounts one device can hold.
+ function assertCapacity(){}
  function create(req,res,account){assertCapacity(req,account.id);const token=randomBytes(32).toString('hex'),at=now();run('INSERT INTO sessions VALUES(?,?,?,?,?,?)',digest(token),account.id,clean(req.headers['user-agent'],200),at,at,at+30*86400000);
   const values=[cookie('session',token),cookie(cookieName(account.id),token)];for(const [uid,s]of sessions(req))if(uid!==account.id)values.push(cookie(cookieName(uid),s.raw,Math.max(1,Math.floor((s.expires-at)/1000))));res.setHeader('Set-Cookie',values);privacy.event(account.id,'new_session');
  }
