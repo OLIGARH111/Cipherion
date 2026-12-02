@@ -37,6 +37,7 @@ import { createCypherLink } from './cypher-link.js';
 import { createMessageExtras } from './message-extras.js';
 import { createAntispam } from './antispam.js';
 import { createSFU, sfuOptions } from './sfu.js';
+import { createGrowth } from './growth.js';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 import { open, unlink, mkdir, writeFile } from 'node:fs/promises';
 import { resolve, dirname, extname } from 'node:path';
@@ -206,10 +207,15 @@ publishUpdates();
 setInterval(publishUpdates,3600_000).unref();
 const newYear=createNewYear({db,one,all,now,profile:(u,viewer)=>publicUser(u,viewer),isBot:uid=>official.isBot(uid)||bots.isBot(uid),isOfficialChat:chatId=>official.isOfficialChat(chatId)});
 const accounts=createAccounts({one,all,run,now,fail,clean,publicUser,privacy,streams});
-const emailAuth=createEmailAuth({db,one,all,run,fail,now,id,rate,accounts,publicUser,security,emit,family});
+const emailAuth=createEmailAuth({db,one,all,run,fail,now,id,rate,accounts,publicUser,security,emit,family,onRegister:(req,res,uid)=>growth.registered(req,res,uid)});
 const recovery=createRecovery({db,one,run,fail,now,rate,accounts,publicUser,security,streams});
 const chatTools=createChatTools({db,one,all,run,fail,now,id,clean,membership,family,emit,broadcast,projectMessage:message});
 const contentProtection=createContentProtection({db,all,run,fail,membership,audit});
+// A push for a single message from the official account (a friend joined, a reward arrived).
+const notifyUser=(userId,messageId)=>{try{run('INSERT OR IGNORE INTO notification_jobs(user_id,message_id,created) VALUES(?,?,?)',userId,messageId,now());delivery.tick().catch(e=>logFailure('push_worker_failed',e));}catch(error){logFailure('growth_push_failed',error);}};
+const growth=createGrowth({db,one,all,run,fail,now,id,clean,rate,accounts,vip,official,privacy,family,stickers,publicUser,emit,broadcast,chatView,notifyUser,season:()=>newYear.season()});
+// Invited friends become active over time: check hourly, rewards are granted once.
+setInterval(()=>{try{growth.qualify(1000);}catch(error){logFailure('growth_qualify_failed',error);}},3600_000).unref();
 const deviceLogin=createDeviceLogin({db,one,all,run,fail,now,id,rate,accounts,publicUser,privacy,family});
 // Messages written by bots go through the same timers, topics and notifications as people's.
 function botPost({chat,botId,text,reply,topic,markup=null}){
@@ -266,6 +272,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (!path.startsWith('/api/')) {
       if (!['GET', 'HEAD'].includes(req.method)) fail(405, 'Метод не поддерживается');
+      if (growth.pages({req,res,path,url,origin:process.env.PUBLIC_ORIGIN||`${process.env.TRUST_PROXY==='1'?(req.headers['x-forwarded-proto']||'http'):'http'}://${req.headers.host}`})) return;
       if (path === '/' || path === '/index.html') return staticFiles.send(req, res, await appShell.get(), { type: mime['.html'], cacheControl: 'no-cache' });
       // /v/<version>/file is the same file as /file. Only the current version may be cached forever:
       // a request for an older version gets today's file, revalidated as usual.
@@ -296,12 +303,15 @@ const server = http.createServer(async (req, res) => {
       try { b = JSON.parse((await body(req)).toString() || '{}'); } catch (error) { if (error.status) throw error; fail(400, 'Некорректный JSON'); }
     }
     if (!b || typeof b !== 'object' || Array.isArray(b)) fail(400, 'Ожидается JSON-объект');
+    // Guest accounts from a call link reach only their own chat and the call.
+    if(user)growth.guestGate(user,path,req.method);
     if(path==='/api/accounts'&&req.method==='GET')return json(accounts.list(req));
     if(await emailAuth.route({path,req,res,b,user,json}))return;
     if(await recovery.route({path,req,res,b,user,json}))return;
     if(await bots.route({path,req,b,user,json,url}))return;
     if(await deviceLogin.route({path,req,res,b,user,json,url,origin:expectedOrigin}))return;
     if(await cypherLink.route({path,req,b,user,json,url,origin:expectedOrigin}))return;
+    if(await growth.route({path,req,res,b,user,json,url,origin:expectedOrigin}))return;
     if (path === '/api/auth' && req.method === 'POST') {
       if(b.register&&emailAuth.ready())fail(410,'Создайте аккаунт через подтверждение email');
       accounts.assertCapacity(req,one('SELECT id FROM users WHERE username=?',String(b.username||'').trim().toLowerCase())?.id);
@@ -317,6 +327,7 @@ const server = http.createServer(async (req, res) => {
         run('INSERT INTO users(id,username,name,password,created) VALUES(?,?,?,?,?)', id(), username, clean(b.name, 80) || username, salt + ':' + hash, now());
         account = one('SELECT * FROM users WHERE username=?', username);
         if(b.child){try{familyCode=family.register(account.id,b.birth);}catch(error){run('DELETE FROM users WHERE id=?',account.id);throw error;}}
+        growth.registered(req,res,account.id);
       } else {
         const [salt, hash] = (account?.password || 'dummy:' + '0'.repeat(128)).split(':');
         const attempt = scryptSync(password, salt, 64);
@@ -327,7 +338,7 @@ const server = http.createServer(async (req, res) => {
       return json({ user: publicUser(account,account.id), settings: JSON.parse(account.settings), familyCode, ...(b.register?{recoveryKey:recovery.issue(account.id)}:{}) });
     }
     if (!user) fail(401, 'Войдите в аккаунт');
-    if (path === '/api/me' && req.method === 'GET') { official.ensure(user.id); return json({ user: {...publicUser(user,user.id),vip:vip.active(user.id)}, settings: JSON.parse(user.settings), family:family.info(user.id), rtcDebug:process.env.NODE_ENV==='development', transcription: !!process.env.TRANSCRIPTION_KEY, halloween:{active:halloween.season(),ghostSeconds:GHOST_SECONDS}, newYear:{active:newYear.season(),review:newYear.reviewOpen(),year:newYear.year(),at:newYear.countdown()}, ...await rtcConfigurationAsync(user.id) }); }
+    if (path === '/api/me' && req.method === 'GET') { official.ensure(user.id); return json({ user: {...publicUser(user,user.id),vip:vip.active(user.id),...(growth.isGuest(user.id)?{guest:true}:{})}, settings: JSON.parse(user.settings), family:family.info(user.id), rtcDebug:process.env.NODE_ENV==='development', transcription: !!process.env.TRANSCRIPTION_KEY, halloween:{active:halloween.season(),ghostSeconds:GHOST_SECONDS}, newYear:{active:newYear.season(),review:newYear.reviewOpen(),year:newYear.year(),at:newYear.countdown()}, ...await rtcConfigurationAsync(user.id) }); }
     if(await communities.route({path,req,b,user,json}))return;
     if(await family.route({path,req,b,user,json}))return;
     // A child may finish the profile and manage parent linking before a parent is attached.

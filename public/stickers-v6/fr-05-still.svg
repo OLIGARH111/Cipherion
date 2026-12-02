@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><style>
+.a{transform-box:fill-box;transform-origin:center;animation-timing-function:ease-in-out;animation-iteration-count:infinite}
+.bob{animation-name:bob;animation-duration:2.4s}.bob2{animation-name:bob;animation-duration:2.4s;animation-delay:-1.2s}
+.shadow{animation-name:shadow;animation-duration:2.4s}.blink{animation-name:blink;animation-duration:3.6s}
+.wave{animation-name:wave;animation-duration:.9s;transform-origin:20% 90%}.twinkle{animation-name:twinkle;animation-duration:1.4s}
+.beat{animation-name:beat;animation-duration:1.1s}.hug{animation-name:hug;animation-duration:2s}.hugR{animation-name:hugR;animation-duration:2s}
+.clapL{animation-name:clapL;animation-duration:1.2s}.clapR{animation-name:clapR;animation-duration:1.2s}.flash{animation-name:flash;animation-duration:1.2s}
+.tear{animation-name:tear;animation-duration:2.2s;animation-timing-function:ease-in}.rise{animation-name:rise;animation-duration:2s;animation-timing-function:ease-out}
+.burst{animation-name:burst;animation-duration:1.8s;animation-timing-function:ease-out}.ring{animation-name:ring;animation-duration:.5s}
+.waves{animation-name:waves;animation-duration:1.4s;animation-timing-function:ease-out}.bow{animation-name:bow;animation-duration:2.2s;transform-origin:50% 100%}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+@keyframes shadow{0%,100%{transform:scaleX(1);opacity:.22}50%{transform:scaleX(.85);opacity:.12}}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}96%{transform:scaleY(.1)}}
+@keyframes wave{0%,100%{transform:rotate(0)}50%{transform:rotate(-28deg)}}
+@keyframes twinkle{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.4);opacity:.3}}
+@keyframes beat{0%,100%{transform:scale(1)}15%{transform:scale(1.18)}30%{transform:scale(.96)}45%{transform:scale(1.1)}}
+@keyframes hug{0%,100%{transform:translateX(0) rotate(0)}50%{transform:translateX(14px) rotate(4deg)}}
+@keyframes hugR{0%,100%{transform:translateX(0) rotate(0)}50%{transform:translateX(-14px) rotate(-4deg)}}
+@keyframes clapL{0%,100%{transform:translateX(0) rotate(0)}45%,55%{transform:translateX(22px) rotate(8deg)}}
+@keyframes clapR{0%,100%{transform:translateX(0) rotate(0)}45%,55%{transform:translateX(-22px) rotate(-8deg)}}
+@keyframes flash{0%,40%{transform:scale(.2);opacity:0}50%{transform:scale(1);opacity:1}80%,100%{transform:scale(1.25);opacity:0}}
+@keyframes tear{0%{transform:translateY(0);opacity:0}15%{opacity:1}100%{transform:translateY(46px);opacity:0}}
+@keyframes rise{0%{transform:translateY(0) scale(.5);opacity:0}25%{opacity:1}100%{transform:translateY(-120px) scale(1);opacity:0}}
+@keyframes burst{0%{transform:scale(.15);opacity:0}25%{opacity:1}100%{transform:scale(1.1);opacity:0}}
+@keyframes ring{0%,100%{transform:rotate(-12deg)}50%{transform:rotate(12deg)}}
+@keyframes waves{0%{transform:scale(.6);opacity:0}30%{opacity:.9}100%{transform:scale(1.25);opacity:0}}
+@keyframes bow{0%,60%,100%{transform:rotate(0)}75%,85%{transform:rotate(14deg)}}
+</style><style>*{animation:none!important}</style><defs>
+<radialGradient id="mint" cx="38%" cy="32%" r="78%"><stop offset="0" stop-color="#b9f7dc"/><stop offset=".6" stop-color="#4fd8a0"/><stop offset="1" stop-color="#1f9f70"/></radialGradient>
+<radialGradient id="peach" cx="38%" cy="32%" r="78%"><stop offset="0" stop-color="#ffe2cc"/><stop offset=".6" stop-color="#ffab7d"/><stop offset="1" stop-color="#ee7a4f"/></radialGradient>
+<radialGradient id="heart" cx="38%" cy="30%" r="80%"><stop offset="0" stop-color="#ff9fb4"/><stop offset="1" stop-color="#e5385d"/></radialGradient>
+<radialGradient id="gold" cx="38%" cy="32%" r="80%"><stop offset="0" stop-color="#fff1b0"/><stop offset="1" stop-color="#f0ac35"/></radialGradient>
+<radialGradient id="halo"><stop offset="0" stop-color="#7ef0c0" stop-opacity=".45"/><stop offset="1" stop-color="#7ef0c0" stop-opacity="0"/></radialGradient>
+</defs><ellipse class="a shadow" cx="256" cy="440" rx="120" ry="16" fill="#000" opacity=".2"/><g class="a bob"><g class="" style=""><path d="M256 154C250 114 290 104 300 120C286 138 268 144 256 154z" fill="#3cc98d" stroke="#178a60" stroke-width="4"/><ellipse cx="256" cy="262" rx="112" ry="105.28" fill="url(#mint)" stroke="#178a60" stroke-width="5"/><ellipse cx="213.44" cy="206" rx="22.400000000000002" ry="13.44" fill="#fff" opacity=".55" transform="rotate(-30 213.44 206)"/><path d="M160 250Q135 150 110 160" stroke="#2fbf86" stroke-width="20" fill="none" stroke-linecap="round"/><path d="M352 250Q377 150 402 160" stroke="#2fbf86" stroke-width="20" fill="none" stroke-linecap="round"/><path d="M218 254Q228 240 238 254M274 254Q284 240 294 254" stroke="#1e2a40" stroke-width="7" fill="none" stroke-linecap="round"/><ellipse cx="202.24" cy="276" rx="13" ry="8" fill="#ff7f9a" opacity=".55"/><ellipse cx="309.76" cy="276" rx="13" ry="8" fill="#ff7f9a" opacity=".55"/><path d="M238 274Q256 308 274 274z" fill="#7a2a3a"/><path d="M247 288Q256 296 265 288" fill="#ff8aa0"/></g></g><g class="a burst" style="animation-delay:0s"><circle cx="150" cy="120" r="8" fill="#ffd166"/><circle cx="130" cy="154.64101615137753" r="8" fill="#ffd166"/><circle cx="90" cy="154.64101615137756" r="8" fill="#ffd166"/><circle cx="70" cy="120" r="8" fill="#ffd166"/><circle cx="89.99999999999999" cy="85.35898384862246" r="8" fill="#ffd166"/><circle cx="130" cy="85.35898384862246" r="8" fill="#ffd166"/></g><g class="a burst" style="animation-delay:-0.6s"><circle cx="442" cy="118" r="8" fill="#ff8fb1"/><circle cx="422" cy="152.64101615137753" r="8" fill="#ff8fb1"/><circle cx="382" cy="152.64101615137756" r="8" fill="#ff8fb1"/><circle cx="362" cy="118" r="8" fill="#ff8fb1"/><circle cx="382" cy="83.35898384862246" r="8" fill="#ff8fb1"/><circle cx="422" cy="83.35898384862246" r="8" fill="#ff8fb1"/></g><g class="a burst" style="animation-delay:-1.2s"><circle cx="296" cy="70" r="8" fill="#7ef0c0"/><circle cx="276" cy="104.64101615137754" r="8" fill="#7ef0c0"/><circle cx="236" cy="104.64101615137756" r="8" fill="#7ef0c0"/><circle cx="216" cy="70" r="8" fill="#7ef0c0"/><circle cx="235.99999999999997" cy="35.35898384862246" r="8" fill="#7ef0c0"/><circle cx="276" cy="35.35898384862246" r="8" fill="#7ef0c0"/></g><g><rect x="119" y="404" width="274" height="58" rx="29" fill="#fff" stroke="#1b5e45" stroke-width="5"/><text x="256" y="443" text-anchor="middle" font-family="'Nunito','Trebuchet MS','Segoe UI',sans-serif" font-size="34" font-weight="800" fill="#1b5e45">Ты здесь!</text></g></svg>

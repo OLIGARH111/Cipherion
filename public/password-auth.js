@@ -2,11 +2,12 @@ import {api,esc} from './ui.js';
 
 // Shown once after registration or a reset: the only way back in without email.
 export function recoveryKeyView(target,key,done,{title='Сохраните ключ восстановления'}={}) {
- target.innerHTML=`<section class="auth-card glass"><span class="eyebrow">CIPHERION</span><h2>${esc(title)}</h2><p>Если вы забудете пароль, этим ключом можно задать новый. Мы показываем его только один раз и не можем восстановить.</p><code class="recovery-key" aria-label="Ключ восстановления">${esc(key)}</code><div class="row-actions"><button class="secondary" type="button" id="recovery-copy">Скопировать</button><button class="secondary" type="button" id="recovery-download">Сохранить файлом</button></div><label class="check-row"><input type="checkbox" id="recovery-saved"> Я сохранил(а) ключ в надёжном месте</label><button class="primary" type="button" id="recovery-done" disabled>Продолжить</button></section>`;
+ target.innerHTML=`<section class="auth-card glass"><span class="eyebrow">CIPHERION</span><h2>${esc(title)}</h2><p>Если вы забудете пароль, этим ключом можно задать новый. Мы показываем его только один раз и не можем восстановить.</p><code class="recovery-key" aria-label="Ключ восстановления">${esc(key)}</code><div class="row-actions"><button class="secondary" type="button" id="recovery-copy">Скопировать</button><button class="secondary" type="button" id="recovery-download">Сохранить файлом</button></div><label class="check-row"><input type="checkbox" id="recovery-saved"> Я сохранил(а) ключ в надёжном месте</label><button class="primary" type="button" id="recovery-done" disabled>Продолжить</button><button class="secondary" type="button" id="recovery-later">Сохранить позже</button><small class="note">Новый ключ можно получить в любой момент: «Настройки» → «Конфиденциальность».</small></section>`;
  target.querySelector('#recovery-saved').onchange=e=>{target.querySelector('#recovery-done').disabled=!e.target.checked;};
  target.querySelector('#recovery-copy').onclick=async e=>{try{await navigator.clipboard.writeText(key);e.target.textContent='Скопировано';}catch{e.target.textContent='Выделите и скопируйте вручную';}};
  target.querySelector('#recovery-download').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([`Ключ восстановления Cipherion\n\n${key}\n\nХраните его отдельно от пароля. После использования ключ заменяется новым.\n`],{type:'text/plain'}));a.download='cipherion-recovery-key.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
  target.querySelector('#recovery-done').onclick=done;
+ target.querySelector('#recovery-later').onclick=done;
 }
 
 // Forgotten password: username + recovery key + new password.

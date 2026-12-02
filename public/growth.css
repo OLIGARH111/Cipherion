@@ -1,0 +1,68 @@
+/* Growth: invites, rewards, first-run tour, achievements, guest banner. Uses the theme tokens only. */
+.growth-cta{display:inline-flex;align-items:center;gap:8px;margin:14px auto 0;max-width:100%}
+.empty-list .growth-cta{display:flex;margin-top:16px}
+.growth-cta svg{width:18px;height:18px}
+.growth-invite h3{margin:20px 0 8px;font-size:15px}
+.growth-hero{display:grid;justify-items:center;text-align:center;gap:6px;padding:6px 0 4px}
+.growth-hero>svg{width:42px;height:42px;color:var(--accent)}
+.growth-hero h3{margin:4px 0 0}
+.growth-hero p,.growth-step p{color:var(--muted);margin:0;line-height:1.45}
+.growth-link{display:flex;gap:8px;align-items:center;margin:12px 0 8px}
+.growth-link input{flex:1;min-width:0;font:inherit;font-size:14px;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--input);color:var(--text)}
+.growth-link button{white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.growth-link button svg{width:17px;height:17px}
+.growth-invite .row-actions{display:flex;flex-wrap:wrap;gap:8px}
+.growth-invite .row-actions button{display:inline-flex;align-items:center;gap:6px}
+.growth-invite .row-actions svg{width:16px;height:16px}
+.growth-season{background:color-mix(in srgb,var(--accent) 14%,transparent);border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);border-radius:14px;padding:10px 12px;margin:10px 0;font-size:14px}
+.growth-progress{height:10px;border-radius:99px;background:var(--hover);overflow:hidden;margin:8px 0}
+.growth-progress span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent) 55%,#ffd166));transition:width .6s ease}
+.growth-next{margin:6px 0 10px;font-size:14px}
+.growth-milestones{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.growth-milestones li{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:var(--hover)}
+.growth-milestones li small{display:block;color:var(--muted);font-size:12.5px}
+.growth-milestones li.done{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.growth-dot{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--surface);border:1px solid var(--line);font-weight:700;font-size:14px}
+.growth-milestones li.done .growth-dot{background:var(--accent);color:var(--on-accent);border-color:transparent}
+.growth-friends,.growth-catalog{display:grid;gap:6px}
+.growth-friends .person,.growth-catalog .person{display:flex;align-items:center;gap:10px}
+.growth-friends .person>span:not(.avatar),.growth-catalog .person>span:not(.avatar){flex:1;min-width:0;display:grid}
+.growth-friends small,.growth-catalog small{color:var(--muted);font-size:12.5px}
+.growth-qr{display:grid;place-items:center;padding:12px;background:#fff;border-radius:18px;max-width:280px;margin:0 auto}
+.growth-qr svg{width:100%;height:auto}
+.growth-step{display:grid;gap:12px;text-align:center;justify-items:center}
+.growth-step .growth-link,.growth-step .growth-catalog{width:100%;text-align:left}
+.growth-step button{min-width:200px}
+.growth-dots{display:flex;justify-content:center;gap:6px;margin-bottom:12px}
+.growth-dots span{width:8px;height:8px;border-radius:50%;background:var(--line);transition:width .3s}
+.growth-dots span.on{width:22px;border-radius:4px;background:var(--accent)}
+.growth-badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.growth-badge{display:grid;justify-items:center;text-align:center;gap:4px;padding:16px 10px;border-radius:18px;background:var(--hover);opacity:.55;filter:grayscale(.9)}
+.growth-badge.earned{opacity:1;filter:none;background:color-mix(in srgb,var(--accent) 12%,var(--surface));border:1px solid color-mix(in srgb,var(--accent) 30%,transparent)}
+.growth-badge.fresh{animation:growth-pop .7s ease 1}
+.growth-badge-icon{font-size:34px;line-height:1.1}
+.growth-badge small,.growth-badge time{color:var(--muted);font-size:12px}
+@keyframes growth-pop{0%{transform:scale(.8)}60%{transform:scale(1.06)}100%{transform:scale(1)}}
+.growth-invited{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;margin:0 0 12px}
+.growth-invited span:not(.avatar){display:grid}
+.growth-invited small{color:var(--muted)}
+.auth-more{display:inline-block;margin-top:22px;color:var(--accent);font-weight:600;text-decoration:none}
+.auth-more:hover{text-decoration:underline}
+.guest-banner{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom));z-index:40;display:flex;align-items:center;gap:12px;padding:10px 10px 10px 16px;border-radius:18px;max-width:calc(100vw - 24px);box-shadow:0 10px 30px #0004}
+.guest-banner span{display:flex;align-items:center;gap:8px;font-size:14px}
+.guest-banner svg{width:18px;height:18px;flex:none}
+.guest-banner button{white-space:nowrap}
+@media (max-width:640px){.guest-banner{width:calc(100vw - 24px);gap:8px;padding:10px 10px 10px 12px}.guest-banner span{font-size:13px}}
+.button-link{display:block;text-align:center;text-decoration:none;margin-top:8px}
+.form-error{color:#e0444b;font-size:13.5px;min-height:0}
+@media (prefers-reduced-motion:reduce){.growth-badge.fresh{animation:none}.growth-progress span{transition:none}}
+.growth-list-cta{margin:6px 14px 14px;padding:16px;border-radius:18px;border:1px dashed var(--line);text-align:center;color:var(--muted);font-size:14px}
+.growth-list-cta p{margin:0}
+.growth-list-cta .growth-cta{display:flex;margin:12px auto 0}
+.growth-guest{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px}
+.growth-guest .avatar{order:-1}
+.growth-guest form{width:100%;text-align:left}
+.growth-guest .row-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.growth-guest .row-actions button{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.growth-guest>button{width:100%}
+body:has(.call-controls) .guest-banner{display:none}

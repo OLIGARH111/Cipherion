@@ -2,7 +2,7 @@ import {createMailer} from './mail.js';
 import {hashPassword,matches} from './recovery.js';
 import {randomInt,createHmac,timingSafeEqual} from 'node:crypto';
 export const normalizeEmail=value=>String(value||'').trim().normalize('NFKC').toLowerCase();
-export function createEmailAuth({db,one,all,run,fail,now,id,rate,accounts,publicUser,security,emit,family,env=process.env}) {
+export function createEmailAuth({db,one,all,run,fail,now,id,rate,accounts,publicUser,security,emit,family,env=process.env,onRegister=()=>{}}) {
  const columns=all('PRAGMA table_info(users)');for(const [name,type]of [['email','TEXT'],['normalized_email','TEXT'],['email_verified','INTEGER DEFAULT 0'],['cloud_password','TEXT']])if(!columns.some(c=>c.name===name))db.exec(`ALTER TABLE users ADD COLUMN ${name} ${type}`);
  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS users_normalized_email ON users(normalized_email) WHERE normalized_email IS NOT NULL;
  CREATE TABLE IF NOT EXISTS email_challenges(id TEXT PRIMARY KEY,purpose TEXT NOT NULL,user_id TEXT,email TEXT NOT NULL,payload TEXT NOT NULL,code_hash TEXT NOT NULL,expires INTEGER NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,used INTEGER,created INTEGER NOT NULL);
@@ -100,6 +100,7 @@ export function createEmailAuth({db,one,all,run,fail,now,id,rate,accounts,public
    if(!['change','security'].includes(r.purpose))accounts.create(req,res,account);
    db.exec('COMMIT');
   }catch(e){db.exec('ROLLBACK');throw e;}
+  if(r.purpose==='register')try{onRegister(req,res,account.id);}catch{}
   if(r.purpose==='security'){json({approvalToken});}else if(r.purpose==='change'){emit(user.id,'settings',{});json({ok:true});}else json({user:publicUser(account,account.id),settings:JSON.parse(account.settings),...(familyCode?{familyCode}:{})});
   return true;
  }
