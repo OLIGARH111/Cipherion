@@ -4,7 +4,7 @@ import {memberPermissions} from './permissions.js';
 
 export const OFFICIAL_NAME='Cipherion';
 export const OFFICIAL_USERNAME='cipherion';
-const WELCOME='Добро пожаловать в Cipherion! 👋\n\nЭто официальный аккаунт мессенджера. Здесь будут появляться системные уведомления и новости об обновлениях. Отвечать в этот чат не нужно.';
+const WELCOME='Добро пожаловать в Cipherion! 👋\n\nЭто официальный аккаунт мессенджера: здесь появляются системные уведомления и новости обновлений. Отвечать в этот чат не нужно.\n\nС чего начать:\n• Позовите друзей: «Настройки» → «Пригласить друзей». Друг сразу попадёт в чат с вами, а за активных друзей — эксклюзивные стикеры и Cipherion VIP.\n• Запишите голосовое или видео-кружочек — удерживайте кнопку записи в поле ввода.\n• Соберите свой стикер: панель стикеров → «Создать набор».\n• Спросите что-нибудь у AI-помощника — вкладка «AI».\n• Найдите интересные каналы: введите тему в поиске над списком чатов.\n\nВаша переписка шифруется на устройстве — сервер хранит только шифротекст.';
 
 export function createOfficial({db,one,all,run,fail,now,id,broadcast,isAdmin}) {
   db.exec(`CREATE TABLE IF NOT EXISTS official_account(singleton INTEGER PRIMARY KEY CHECK(singleton=1),user_id TEXT NOT NULL REFERENCES users(id));

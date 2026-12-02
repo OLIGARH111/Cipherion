@@ -1,6 +1,7 @@
 import {normalizeStickerAnimation} from './sticker-animation.js';
 import legend from '../public/stickers-v4/packs.json' with {type:'json'};
 import seasonal from '../public/stickers-v5/packs.json' with {type:'json'};
+import friends from '../public/stickers-v6/packs.json' with {type:'json'};
 import {readFile,writeFile,mkdir,unlink} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {inflateSync,deflateSync} from 'node:zlib';
@@ -24,7 +25,8 @@ export function createStickers({beforeSend=()=>{},sealSticker=()=>{throw Object.
  CREATE TABLE IF NOT EXISTS sticker_pack_covers(pack_id TEXT PRIMARY KEY,sticker_id TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS sticker_animation(sticker_id TEXT PRIMARY KEY,mime TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS sticker_reports(id TEXT PRIMARY KEY,user_id TEXT,pack_id TEXT,reason TEXT,created INTEGER);
- CREATE TABLE IF NOT EXISTS hidden_packs(user_id TEXT,pack_id TEXT,PRIMARY KEY(user_id,pack_id));`);
+ CREATE TABLE IF NOT EXISTS hidden_packs(user_id TEXT,pack_id TEXT,PRIMARY KEY(user_id,pack_id));
+ CREATE TABLE IF NOT EXISTS sticker_grants(user_id TEXT NOT NULL,pack_id TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(user_id,pack_id));`);
  const catalog=['Cipherion Glass','Emerald Reactions','Neon Mood','Cyber Cats','Glass Faces','Pixel Crew','Minimal Reactions','3D Emotions','Meme Pack','Developer Life','AI Reactions','Dark Glass'];
  for(let i=0;i<catalog.length;i++){const key='builtin-'+i;run("INSERT OR IGNORE INTO sticker_packs VALUES(?,NULL,'sticker',?,'Оригинальные векторные реакции Cipherion','public',0,0,0)",key,catalog[i]);for(let n=0;n<8;n++)run('INSERT OR IGNORE INTO stickers VALUES(?,?,?,?,?,?,0)',`${key}-${n}`,key,['Ура','Люблю','Смешно','Грущу','Злюсь','Спасибо','Готово','Код'][n],['🎉','❤️','😂','😢','😡','🙏','👍','💻'][n],n,`/stickers/${i}-${n}.svg`);}
 
@@ -44,14 +46,20 @@ export function createStickers({beforeSend=()=>{},sealSticker=()=>{throw Object.
  // Seasonal pack «Новый год» (scripts/build-newyear-stickers.js), offered to everyone and kept after the holidays.
  run("INSERT OR IGNORE INTO sticker_packs VALUES('v5-newyear',NULL,'sticker','Новый год','Сезонные · Снеговик, ёлка, подарки, салют и мандаринки','public',40,40,0)");
  seasonal.newyear.forEach(({label,emoji},n)=>run('INSERT OR IGNORE INTO stickers VALUES(?,?,?,?,?,?,0)','v5-newyear-'+n,'v5-newyear',label,emoji,n,'/stickers-v5/ny-'+String(n).padStart(2,'0')+'.svg'));
+ // Reward pack «Друзья» (scripts/build-friends-stickers.js): earned for the first friend who joined by your link and became active.
+ run("INSERT OR IGNORE INTO sticker_packs VALUES('v6-friends',NULL,'sticker','Друзья','Эксклюзив · Награда за приглашённого друга: обнимашки, дай пять и «скучаю»','reward',50,50,0)");
+ friends.friends.forEach(({label,emoji},n)=>run('INSERT OR IGNORE INTO stickers VALUES(?,?,?,?,?,?,0)','v6-friends-'+n,'v6-friends',label,emoji,n,'/stickers-v6/fr-'+String(n).padStart(2,'0')+'.svg'));
  const featured=['v5-newyear','v5-halloween','v4-sifa',...v3.map(([slug])=>'v3-'+slug)];
  v3.forEach(([slug,title,description,labels,emoji],i)=>{const key='v3-'+slug;run("INSERT OR IGNORE INTO sticker_packs VALUES(?,NULL,'sticker',?,?,'public',?,?,0)",key,title,description,10-i,10-i);const marks=emoji.split(' ');labels.forEach((label,n)=>run('INSERT OR IGNORE INTO stickers VALUES(?,?,?,?,?,?,0)',key+'-'+n,key,label,marks[n]||'',n,'/stickers-v3/'+slug+'-'+String(n).padStart(2,'0')+'.svg'));});
  function offerFeatured(u){for(const key of featured)if(!one('SELECT 1 FROM featured_offered WHERE user_id=? AND pack_id=?',u,key)){run('INSERT OR IGNORE INTO featured_offered VALUES(?,?)',u,key);run('INSERT OR IGNORE INTO user_packs VALUES(?,?)',u,key);}}
- const stillOf=src=>src?.startsWith('/stickers-v2/dev-')||src?.startsWith('/stickers-v3/')||src?.startsWith('/stickers-v4/')||src?.startsWith('/stickers-v5/')?src.replace('.svg','-still.svg'):null;
- function pack(key,u){const p=one('SELECT * FROM sticker_packs WHERE id=? AND blocked=0',key);if(!p||p.visibility!=='public'&&p.author!==u)fail(404,'Набор недоступен');return p;}
+ const stillOf=src=>src?.startsWith('/stickers-v2/dev-')||/^\/stickers-v[3-6]\//.test(src||'')?src.replace('.svg','-still.svg'):null;
+ const granted=(key,u)=>!!u&&!!one('SELECT 1 FROM sticker_grants WHERE user_id=? AND pack_id=?',u,key);
+ function pack(key,u){const p=one('SELECT * FROM sticker_packs WHERE id=? AND blocked=0',key);if(!p||p.visibility!=='public'&&p.author!==u&&!(p.visibility==='reward'&&granted(p.id,u)))fail(404,'Набор недоступен');return p;}
+ // Reward packs (visibility 'reward') are earned, for example by inviting friends; the grant outlives removing the pack from the panel.
+ function grantPack(u,key){run('INSERT OR IGNORE INTO sticker_grants VALUES(?,?,?)',u,key,now());run('DELETE FROM hidden_packs WHERE user_id=? AND pack_id=?',u,key);run('INSERT OR IGNORE INTO user_packs VALUES(?,?)',u,key);}
  function item(key,u){const s=one('SELECT * FROM stickers WHERE id=? AND deleted=0',key);if(!s)fail(404,'Стикер недоступен');pack(s.pack_id,u);return s;}
  function manage(key,u){const p=pack(key,u);if(p.author!==u)fail(403,'Только автор набора');return p;}
- function attachment(key,u){const s=one('SELECT * FROM stickers WHERE id=? AND deleted=0',key);if(!s)return false;const p=one('SELECT * FROM sticker_packs WHERE id=? AND blocked=0',s.pack_id);if(!p)return false;return p.visibility==='public'||p.author===u||!!one("SELECT user_id FROM profiles WHERE json_extract(data,'$.badge') IN (?,?) OR EXISTS(SELECT 1 FROM json_each(data,'$.patternEmoji') WHERE value IN (?,?)) LIMIT 1",':ce['+key+']',':ae['+key+']',':ce['+key+']',':ae['+key+']')||!!one("SELECT ms.message_id FROM message_stickers ms JOIN messages m ON m.id=ms.message_id JOIN members mm ON mm.chat_id=m.chat_id WHERE ms.sticker_id=? AND m.deleted=0 AND mm.user_id=? AND mm.role!='banned'",key,u);}
+ function attachment(key,u){const s=one('SELECT * FROM stickers WHERE id=? AND deleted=0',key);if(!s)return false;const p=one('SELECT * FROM sticker_packs WHERE id=? AND blocked=0',s.pack_id);if(!p)return false;return p.visibility==='public'||p.author===u||p.visibility==='reward'&&granted(p.id,u)||!!one("SELECT user_id FROM profiles WHERE json_extract(data,'$.badge') IN (?,?) OR EXISTS(SELECT 1 FROM json_each(data,'$.patternEmoji') WHERE value IN (?,?)) LIMIT 1",':ce['+key+']',':ae['+key+']',':ce['+key+']',':ae['+key+']')||!!one("SELECT ms.message_id FROM message_stickers ms JOIN messages m ON m.id=ms.message_id JOIN members mm ON mm.chat_id=m.chat_id WHERE ms.sticker_id=? AND m.deleted=0 AND mm.user_id=? AND mm.role!='banned'",key,u);}
  const view=s=>{const animated=!!one('SELECT sticker_id FROM sticker_animation WHERE sticker_id=?',s.id),still=stillOf(s.source);return {...s,url:s.source||'/api/stickers/'+s.id+'/file',animated:animated||!!still,poster:animated?'/api/stickers/'+s.id+'/file?poster=1':still||s.source||'/api/stickers/'+s.id+'/file'};};
  function tokens(text,u){const keys=[...new Set([...String(text).matchAll(/:ce\[([a-zA-Z0-9-]+)\]/g)].map(m=>m[1]))];if(keys.length>50)fail(400,'До 50 кастомных эмодзи в сообщении');for(const key of keys){const s=item(key,u);if(pack(s.pack_id,u).kind!=='emoji')fail(400,'Это не эмодзи');}return keys;}
  function bind(message,keys){for(const key of keys)run('INSERT OR IGNORE INTO message_stickers VALUES(?,?)',message,key);}
@@ -60,7 +68,7 @@ export function createStickers({beforeSend=()=>{},sealSticker=()=>{throw Object.
 
  if(path==='/api/stickers/gifs'&&req.method==='GET'){json(all("SELECT s.* FROM stickers s JOIN sticker_animation a ON a.sticker_id=s.id JOIN sticker_packs p ON p.id=s.pack_id WHERE s.deleted=0 AND p.blocked=0 AND (p.visibility='public' OR p.author=?) ORDER BY p.updated DESC LIMIT 100",user.id).map(view));return true;}
  if(path==='/api/packs'){
-  if(req.method==='GET'){const q=String(url.searchParams.get('q')||'').slice(0,80),mode=url.searchParams.get('mode');if(mode==='installed')offerFeatured(user.id);const rows=all("SELECT p.*,(SELECT COUNT(*) FROM stickers s WHERE s.pack_id=p.id AND s.deleted=0) count,EXISTS(SELECT 1 FROM user_packs up WHERE up.pack_id=p.id AND up.user_id=?) installed FROM sticker_packs p WHERE blocked=0 AND p.id NOT LIKE 'builtin-%' AND (visibility='public' OR author=?) AND NOT EXISTS(SELECT 1 FROM hidden_packs h WHERE h.user_id=? AND h.pack_id=p.id) AND (?='' OR instr(lower(title),lower(?))>0 OR EXISTS(SELECT 1 FROM stickers s WHERE s.pack_id=p.id AND instr(lower(s.label),lower(?))>0)) ORDER BY updated DESC LIMIT 60 OFFSET ?",user.id,user.id,user.id,q,q,q,Math.max(0,Number(url.searchParams.get('offset'))||0));json(rows.filter(p=>mode==='mine'?p.author===user.id:mode==='installed'?p.installed:true).map(p=>{const cover=one('SELECT s.* FROM sticker_pack_covers c JOIN stickers s ON s.id=c.sticker_id WHERE c.pack_id=? AND s.deleted=0',p.id)||one('SELECT * FROM stickers WHERE pack_id=? AND deleted=0 ORDER BY position LIMIT 1',p.id);return {...p,cover:cover?view(cover).poster:null};}));}
+  if(req.method==='GET'){const q=String(url.searchParams.get('q')||'').slice(0,80),mode=url.searchParams.get('mode');if(mode==='installed')offerFeatured(user.id);const rows=all("SELECT p.*,(SELECT COUNT(*) FROM stickers s WHERE s.pack_id=p.id AND s.deleted=0) count,EXISTS(SELECT 1 FROM user_packs up WHERE up.pack_id=p.id AND up.user_id=?) installed FROM sticker_packs p WHERE blocked=0 AND p.id NOT LIKE 'builtin-%' AND (visibility='public' OR author=? OR visibility='reward' AND EXISTS(SELECT 1 FROM sticker_grants g WHERE g.pack_id=p.id AND g.user_id=?)) AND NOT EXISTS(SELECT 1 FROM hidden_packs h WHERE h.user_id=? AND h.pack_id=p.id) AND (?='' OR instr(lower(title),lower(?))>0 OR EXISTS(SELECT 1 FROM stickers s WHERE s.pack_id=p.id AND instr(lower(s.label),lower(?))>0)) ORDER BY updated DESC LIMIT 60 OFFSET ?",user.id,user.id,user.id,user.id,q,q,q,Math.max(0,Number(url.searchParams.get('offset'))||0));json(rows.filter(p=>mode==='mine'?p.author===user.id:mode==='installed'?p.installed:true).map(p=>{const cover=one('SELECT s.* FROM sticker_pack_covers c JOIN stickers s ON s.id=c.sticker_id WHERE c.pack_id=? AND s.deleted=0',p.id)||one('SELECT * FROM stickers WHERE pack_id=? AND deleted=0 ORDER BY position LIMIT 1',p.id);return {...p,cover:cover?view(cover).poster:null};}));}
   else if(req.method==='POST'){rate('packs:'+user.id,10);const title=String(b.title||'').trim().slice(0,80);if(!title)fail(400,'Введите название');const key=id();run("INSERT INTO sticker_packs VALUES(?,?,?,?,?,'private',?,?,0)",key,user.id,b.kind==='emoji'?'emoji':'sticker',title,String(b.description||'').slice(0,500),now(),now());json({id:key});}else fail(405,'Метод не поддерживается');return true;
  }
  const match=/^\/api\/packs\/([^/]+)(?:\/(install|items|report|hide))?$/.exec(path);
@@ -99,7 +107,7 @@ export function createStickers({beforeSend=()=>{},sealSticker=()=>{throw Object.
  if(path==='/api/admin/packs'&&['GET','POST'].includes(req.method)){if(!isAdmin(user.id))fail(403,'Только администратор');if(req.method==='GET')json(all('SELECT * FROM sticker_reports ORDER BY created DESC LIMIT 100'));else{run('UPDATE sticker_packs SET blocked=? WHERE id=?',b.blocked===false?0:1,b.id);privacy.event(user.id,'pack_moderation:'+String(b.id));json({ok:true});}return true;}
  return false;
  }
- return {route,tokens,bind,attachment,item,asset:key=>{const s=one('SELECT * FROM stickers WHERE id=?',key);return s?view(s):null;}};
+ return {route,tokens,bind,attachment,item,grantPack,asset:key=>{const s=one('SELECT * FROM stickers WHERE id=?',key);return s?view(s):null;}};
 }
 
 
