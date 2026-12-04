@@ -34,6 +34,8 @@ import { createLinkPreview } from './link-preview.js';
 import { createChatFeatures } from './chat-features.js';
 import { createDeviceLogin } from './device-login.js';
 import { createBots } from './bots.js';
+import { createMiniApps } from './miniapps.js';
+import { createGameBot } from './game-bot.js';
 import { createCypherLink } from './cypher-link.js';
 import { createMessageExtras } from './message-extras.js';
 import { createAntispam } from './antispam.js';
@@ -149,7 +151,7 @@ function chatView(c, user) {
     members: members.filter(m => m.role !== 'banned').map(m => ({ ...m, ...publicUser(one('SELECT * FROM users WHERE id=?',m.user_id),user), read_at:m.user_id===user||privacy.canRead(m.user_id,c.kind)?m.read_at:0 })),
     last: last ? message(last, user) : null,
     unread: one('SELECT COUNT(*) AS n FROM messages WHERE chat_id=? AND user_id!=? AND created>? AND deleted=0', c.id, user, Math.max(mine.read_at, cleared)).n,
-    mentions: chatFeatures.mentionCount(c.id, user), slowWait: chatFeatures.slowWait(c, mine, user), staff: ['owner','admin'].includes(mine?.role), hasBot: members.some(m => bots.isBot(m.user_id)), ...antispam.view(c, mine, user) };
+    mentions: chatFeatures.mentionCount(c.id, user), slowWait: chatFeatures.slowWait(c, mine, user), staff: ['owner','admin'].includes(mine?.role), hasBot: members.some(m => bots.isBot(m.user_id)), botMenu: c.kind === 'direct' ? (members.map(m => m.user_id !== user && bots.menuOf(m.user_id) ? { bot: m.user_id, text: bots.menuOf(m.user_id).text } : null).find(Boolean) || null) : null, ...antispam.view(c, mine, user) };
 }
 async function body(req, limit = 1024 * 1024) {
   const chunks = []; let size = 0;
@@ -234,6 +236,8 @@ const bots=createBots({db,one,all,run,fail,now,id,clean,rate,family,privacy,broa
   edit:(m,text,markup)=>{if(text!==undefined){family.content(m.chat_id,text,false);run('UPDATE messages SET body=?,edited=? WHERE id=?',text,now(),m.id);}if(markup!==undefined)run('UPDATE messages SET markup=? WHERE id=?',markup?JSON.stringify(markup):null,m.id);broadcast(m.chat_id,'message',{chat:m.chat_id,id:m.id});},
   remove:m=>{run("UPDATE messages SET deleted=1,body='',transcript=NULL,e2e=NULL WHERE id=?",m.id);broadcast(m.chat_id,'message',{chat:m.chat_id,id:m.id});}});
 pacer.every(2000,IDLE_PERIOD,()=>bots.tick());
+const miniApps=createMiniApps({db,one,all,run,fail,now,clean,rate,bots,membership,vip:uid=>vip.active(uid)});
+let gameBot=null;try{gameBot=createGameBot({db,one,all,run,now,bots,ownerId:official.botId,logFailure});}catch(error){logFailure('game_bot_setup_failed',error);}
 const cypherLink=createCypherLink({db,one,all,run,fail,now,id,clean,rate,family,bots,vip,broadcast});
 // Group calls and voice rooms go through the server's SFU when it can be reached (see server/sfu.js).
 const sfuEnabled=()=>process.env.SFU_ENABLED==='1'||(process.env.SFU_ENABLED!=='0'&&(!!process.env.SFU_PUBLIC_IP||rtcConfiguration('sfu').relayConfigured||managedTurnConfigured()));
@@ -253,8 +257,13 @@ try{const removed=cypherLink.purgeLegacyBots();if(removed)console.log(`Removed $
 const server = http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
-  res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+  // Bundled mini apps (/miniapps/…) are pages that Cipherion itself shows in a sandboxed frame;
+  // everything else may never be framed. The app may frame mini apps from https sites.
+  const miniAppPage = /^\/miniapps\//.test(req.url);
+  res.setHeader('X-Frame-Options', miniAppPage ? 'SAMEORIGIN' : 'DENY');
+  res.setHeader('Content-Security-Policy', miniAppPage
+    ? "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
+    : "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
   traffic.track(res, req.url.split('?')[0]);
   // Background work (push, bot updates, ghost and expiring messages) comes from changes, so only writes
   // speed the jobs up. Reads such as the stories refresh of an open tab must not keep them fast forever.
@@ -311,6 +320,8 @@ const server = http.createServer(async (req, res) => {
     if(await emailAuth.route({path,req,res,b,user,json}))return;
     if(await recovery.route({path,req,res,b,user,json}))return;
     if(await bots.route({path,req,b,user,json,url}))return;
+    if(path==='/api/miniapps/featured'&&req.method==='GET'){if(!user)fail(401,'Войдите в аккаунт');return json(gameBot?[gameBot.info()]:[]);}
+    if(await miniApps.route({path,req,b,user,json}))return;
     if(await deviceLogin.route({path,req,res,b,user,json,url,origin:expectedOrigin}))return;
     if(await cypherLink.route({path,req,b,user,json,url,origin:expectedOrigin}))return;
     if(await growth.route({path,req,res,b,user,json,url,origin:expectedOrigin}))return;
