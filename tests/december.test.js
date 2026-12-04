@@ -46,3 +46,17 @@ test('a channel broadcast is started by staff and joined by subscribers; channel
   const room=await request('/calls',owner.cookie,'POST',{chat:ch.id,room:true});assert.equal(room.status,200);assert.equal(room.data.room,true);
   assert.equal((await request('/calls',sub.cookie,'POST',{chat:ch.id,room:true})).data.id,room.data.id);
 });
+
+test('@username resolves to a person, a bot or a public channel; a public channel needs its username',async()=>{
+  const a=await account('resolvea'),b=await account('resolveb');
+  const who=await request('/resolve?username=@ResolveB',a.cookie);assert.equal(who.status,200);assert.equal(who.data.type,'user');assert.equal(who.data.id,b.data.user.id);
+  assert.equal((await request('/resolve?username=resolvea',a.cookie)).data.self,true);
+  assert.equal((await request('/resolve?username=nobody_here',a.cookie)).status,404);
+  assert.equal((await request('/chats',a.cookie,'POST',{kind:'channel',title:'Пуб',public:true})).status,400);
+  assert.equal((await request('/chats',a.cookie,'POST',{kind:'channel',title:'Пуб',public:true,slug:'resolveb'})).status,409);
+  const ch=await request('/chats',a.cookie,'POST',{kind:'channel',title:'Пуб',public:true,slug:'@Pub_Channel'});assert.equal(ch.status,201);
+  const r=(await request('/resolve?username=pub_channel',b.cookie)).data;assert.deepEqual(r,{type:'public',slug:'pub_channel',kind:'channel'});
+  assert.equal((await request('/profile/details',b.cookie,'PATCH',{username:'pub_channel'})).status,409);
+  assert.equal((await request('/growth/public/'+ch.data.id,a.cookie,'POST',{slug:''})).status,400);
+  assert.equal((await request('/chats',a.cookie,'POST',{kind:'channel',title:'Частный'})).status,201);
+});

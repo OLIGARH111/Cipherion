@@ -170,14 +170,21 @@ export function createGrowth({db,one,all,run,fail,now,id,clean,rate,accounts,vip
     return all("SELECT m.id,m.kind,m.body,m.created,m.media_id FROM messages m WHERE m.chat_id=? AND m.deleted=0 AND m.e2e IS NULL AND (m.topic_id IS NULL OR m.topic_id='') AND m.kind IN ('text','photo','video','file','voice','poll') ORDER BY m.created DESC LIMIT ?",p.chat_id,limit)
       .map(m=>({id:m.id,kind:m.kind,text:plainPost(m.body).slice(0,4000),created:m.created})).filter(m=>m.text||m.kind!=='text');
   }
+  // The username of a public channel or group: one namespace with people and bots.
+  function checkSlug(value,chatId){
+    const slug=String(value||'').trim().replace(/^@/,'').toLowerCase();
+    if(!slug)fail(400,'Укажите username — по нему публичный канал находят и открывают по ссылке');
+    if(!SLUG.test(slug))fail(400,'Username: 5–32 латинские буквы, цифры или _, начиная с буквы');
+    if(RESERVED.has(slug))fail(409,'Этот username зарезервирован');
+    const taken=one('SELECT chat_id FROM public_chats WHERE slug=?',slug);if(taken&&taken.chat_id!==chatId)fail(409,'Этот username уже занят');
+    if(one('SELECT id FROM users WHERE username=?',slug))fail(409,'Этот username уже занят');
+    return slug;
+  }
   function setPublic(user,chatId,b){
     const chat=one("SELECT * FROM chats WHERE id=? AND kind IN ('group','channel')",chatId);if(!chat)fail(404,'Сообщество не найдено');
     if(one('SELECT role FROM members WHERE chat_id=? AND user_id=?',chatId,user.id)?.role!=='owner')fail(403,'Только владелец');
     if(b.enabled===false){run('DELETE FROM public_chats WHERE chat_id=?',chatId);return null;}
-    const slug=String(b.slug||'').trim().toLowerCase();
-    if(!SLUG.test(slug))fail(400,'Адрес: 5–32 латинские буквы, цифры или _, начиная с буквы');
-    if(RESERVED.has(slug))fail(409,'Этот адрес зарезервирован');
-    const taken=one('SELECT chat_id FROM public_chats WHERE slug=?',slug);if(taken&&taken.chat_id!==chatId)fail(409,'Этот адрес уже занят');
+    const slug=checkSlug(b.slug,chatId);
     const about=clean(b.about,300),listed=b.listed===false?0:1;
     run('INSERT INTO public_chats(chat_id,slug,about,listed,created) VALUES(?,?,?,?,?) ON CONFLICT(chat_id) DO UPDATE SET slug=excluded.slug,about=excluded.about,listed=excluded.listed',chatId,slug,about,listed,now());
     achievements(user.id);
@@ -350,5 +357,5 @@ export function createGrowth({db,one,all,run,fail,now,id,clean,rate,accounts,vip
     return false;
   }
 
-  return {route,pages,registered,qualify,achievements,catalog,isGuest,guestGate,inviteCode,directChat,summary};
+  return {route,pages,checkSlug,setPublic,registered,qualify,achievements,catalog,isGuest,guestGate,inviteCode,directChat,summary};
 }

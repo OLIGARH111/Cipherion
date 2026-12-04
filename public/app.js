@@ -1,5 +1,5 @@
 import {createChatDialog} from './create-chat.js';
-import {initGrowth,growthAfterBoot,growthLink,authGrowth,inviteCTA,publicItemHTML,searchCatalog,afterCall} from './growth.js';
+import {initGrowth,growthAfterBoot,growthLink,authGrowth,inviteCTA,publicItemHTML,searchCatalog,afterCall,openPublic} from './growth.js';
 import {vipBadge,previewURL} from './ui.js';
 import {saveAction} from './ui.js';
 import {createAccountSessionManager} from './accounts.js';
@@ -917,6 +917,12 @@ start();
 
 
 
+// A tap on @username in a message opens the chat with that person or bot, or the public channel/group.
+async function openUsername(name){const r=await api('/resolve?username='+encodeURIComponent(name));if($('#modal').open)$('#modal').close();
+  if(r.type==='public'){await openPublic(r.slug);return;}
+  if(r.self){await openSaved();return;}
+  const c=await api('/chats','POST',{users:[r.id]});await refresh();if(state.tab!=='chat')await navigate('chat');await openChat(c.id);}
+document.addEventListener('click',e=>{const m=e.target.closest?.('.mention[data-mention]');if(!m||m.closest('#composer')||state.selection||!state.user)return;e.preventDefault();e.stopPropagation();openUsername(m.dataset.mention).catch(error=>toast(error.message));},true);
 document.addEventListener('click',guard(async e=>{const el=e.target.closest('[data-open-profile]');if(el){e.preventDefault();e.stopPropagation();await extendedProfile(el.dataset.openProfile);}}));
 // New stories from contacts are not pushed live: poll rarely, and catch up when the app is reopened.
 setInterval(()=>{if(!document.hidden&&state.user)refreshStories().catch(()=>{});},120000);

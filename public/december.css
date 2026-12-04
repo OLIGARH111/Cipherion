@@ -87,3 +87,12 @@
 .create-chat-photo{flex:none;display:grid;place-items:center;width:58px;height:58px;min-height:0;padding:0;border-radius:50%;overflow:hidden;background:color-mix(in srgb,var(--accent) 20%,transparent);color:var(--accent);border:1.5px dashed color-mix(in srgb,var(--accent) 55%,transparent);cursor:pointer}
 .create-chat-photo.chosen{border-style:solid}
 .create-chat-photo img{width:100%;height:100%;object-fit:cover}
+
+/* @username in messages opens the chat; the username of a public channel */
+.message .mention[data-mention]{cursor:pointer;color:var(--accent);font-weight:600}
+.message .mention[data-mention]:hover{text-decoration:underline}
+.create-chat-access{display:grid;gap:10px}
+.create-chat-access[hidden],#chat-slug-field[hidden]{display:none}
+.slug-input{display:flex;align-items:center;gap:4px;border-radius:12px}
+.slug-input b{color:var(--muted);font-weight:600}
+.slug-input input{flex:1}

@@ -338,7 +338,7 @@ const server = http.createServer(async (req, res) => {
       rate('auth-account:'+createHash('sha256').update(username).digest('hex'),10,900_000);
       let account = one('SELECT * FROM users WHERE username=?', username); let familyCode;
       if (b.register) {
-        if (account) fail(409, 'Этот username уже занят');
+        if (account || one('SELECT chat_id FROM public_chats WHERE slug=?', username)) fail(409, 'Этот username уже занят');
         const salt = randomBytes(16).toString('hex'); const hash = scryptSync(password, salt, 64).toString('hex');
         run('INSERT INTO users(id,username,name,password,created) VALUES(?,?,?,?,?)', id(), username, clean(b.name, 80) || username, salt + ':' + hash, now());
         account = one('SELECT * FROM users WHERE username=?', username);
@@ -404,6 +404,16 @@ const server = http.createServer(async (req, res) => {
       emit(user.id,'settings',{});
       return json({ user: {...publicUser(one('SELECT * FROM users WHERE id=?', user.id),user.id),vip:vip.active(user.id)}, settings });
     }
+    // @username in a message: a person, a bot or a public channel/group (they share one namespace).
+    if (path === '/api/resolve' && req.method === 'GET') {
+      const name = String(url.searchParams.get('username') || '').replace(/^@/, '').trim().toLowerCase();
+      if (!/^[a-z0-9_]{3,32}$/.test(name)) fail(400, 'Некорректный username');
+      const u = one("SELECT * FROM users WHERE username=? AND username NOT LIKE 'deleted:%'", name);
+      if (u && !privacy.blocked(u.id, user.id)) return json({ type: 'user', id: u.id, bot: bots.isBot(u.id) || official.isBot(u.id), self: u.id === user.id });
+      const pub = one('SELECT p.slug,c.kind FROM public_chats p JOIN chats c ON c.id=p.chat_id WHERE p.slug=?', name);
+      if (pub) return json({ type: 'public', slug: pub.slug, kind: pub.kind });
+      fail(404, 'Пользователь @' + name + ' не найден');
+    }
     if (path === '/api/users' && req.method === 'GET') {
       const q = clean(url.searchParams.get('q'), 80).toLowerCase();
       return json(q ? all('SELECT u.* FROM users u LEFT JOIN private_profiles p ON p.user_id=u.id WHERE u.id!=? AND (username IS NULL OR username NOT LIKE \'deleted:%\') AND (instr(lower(username),?)>0 OR instr(lower(name),?)>0 OR p.phone=?) LIMIT 30', user.id, q, q,q).filter(u=>!q.startsWith('+')||privacy.permits(u.id,user.id,'phoneDiscovery')).filter(u=>{try{family.contact(user.id,u.id);return true;}catch{return false;}}).map(u=>publicUser(u,user.id)) : []);
@@ -456,9 +466,12 @@ const server = http.createServer(async (req, res) => {
         const existing = one("SELECT c.* FROM chats c JOIN members a ON a.chat_id=c.id JOIN members b ON b.chat_id=c.id WHERE c.kind='direct' AND a.user_id=? AND b.user_id=?", user.id, users.find(u => u !== user.id));
         if (existing) { run('UPDATE members SET hidden=0 WHERE chat_id=? AND user_id=?', existing.id, user.id); return json(chatView(existing, user.id)); }
       }
+      // A public channel or group needs its address (username) from the start; a private one gets an invite link.
+      const publicSlug = kind !== 'direct' && b.public ? growth.checkSlug(b.slug, null) : null;
       const chatId = id(); const perms = kind === 'channel' ? Object.fromEntries(memberPermissions.map(k => [k, false])) : defaults;
       run('INSERT INTO chats(id,kind,title,permissions,created) VALUES(?,?,?,?,?)', chatId, kind, clean(b.title, 80) || (kind === 'channel' ? 'Новый канал' : 'Новая группа'), JSON.stringify(perms), now());
       for (const u of users) run('INSERT INTO members(chat_id,user_id,role) VALUES(?,?,?)', chatId, u, u === user.id && kind !== 'direct' ? 'owner' : kind==='channel'?'subscriber':'member');
+      if (publicSlug) growth.setPublic(user, chatId, { slug: publicSlug, about: '', listed: true });
       broadcast(chatId, 'refresh', { chat: chatId }); return json(chatView(one('SELECT * FROM chats WHERE id=?', chatId), user.id), 201);
     }
     const chatMatch = /^\/api\/chats\/([^/]+)(?:\/(messages|read|typing|members|audit|shared|pinned))?$/.exec(path);

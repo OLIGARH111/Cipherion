@@ -36,7 +36,10 @@ export function parseMarkup(raw){
 }
 export const BOT_USERNAME=/^[a-z0-9_]{2,28}bot$/;
 
+// A public channel or group may already use the name (the table is absent in very old databases).
+const slugTakenBy=one=>username=>{try{return !!one('SELECT chat_id FROM public_chats WHERE slug=?',username);}catch{return false;}};
 export function createBots({db,one,all,run,fail,now,id,clean,rate,family,privacy,post,edit,remove,broadcast,fetcher=safeFetch,logFailure=()=>{}}){
+  const slugTaken=slugTakenBy(one);
   db.exec(`CREATE TABLE IF NOT EXISTS bots(user_id TEXT PRIMARY KEY REFERENCES users(id),owner_id TEXT NOT NULL REFERENCES users(id),token_hash TEXT UNIQUE NOT NULL,description TEXT DEFAULT '',webhook TEXT DEFAULT '',secret TEXT DEFAULT '',created INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS bot_updates(id INTEGER PRIMARY KEY AUTOINCREMENT,bot_id TEXT NOT NULL,payload TEXT NOT NULL,created INTEGER NOT NULL,attempts INTEGER DEFAULT 0,next_at INTEGER DEFAULT 0);
     CREATE INDEX IF NOT EXISTS bot_updates_queue ON bot_updates(bot_id,id);
@@ -203,7 +206,7 @@ export function createBots({db,one,all,run,fail,now,id,clean,rate,family,privacy
       const username=String(b.username||'').trim().toLowerCase().replace(/^@/,''),name=clean(b.name,64);
       if(!BOT_USERNAME.test(username))fail(400,'Username бота: 5–32 латинские буквы, цифры или _, в конце «bot»');
       if(!name)fail(400,'Введите имя бота');
-      if(one('SELECT id FROM users WHERE username=?',username))fail(409,'Этот username уже занят');
+      if(one('SELECT id FROM users WHERE username=?',username)||slugTaken(username))fail(409,'Этот username уже занят');
       const botId=id();
       db.exec('BEGIN');try{
         run("INSERT INTO users(id,username,name,password,bio,created) VALUES(?,?,?,'bot:!',?,?)",botId,username,name,clean(b.description,500),now());
@@ -260,7 +263,7 @@ export function createBots({db,one,all,run,fail,now,id,clean,rate,family,privacy
   // A bot made by the server on a person's behalf (the personal Cypher remote, server/cypher-link.js).
   function createOwned(owner,{username,name,description=''}){
     if(!BOT_USERNAME.test(username))fail(400,'Некорректный username бота');
-    if(one('SELECT id FROM users WHERE username=?',username))fail(409,'Этот username уже занят');
+    if(one('SELECT id FROM users WHERE username=?',username)||slugTaken(username))fail(409,'Этот username уже занят');
     const botId=id();
     db.exec('BEGIN');try{
       run("INSERT INTO users(id,username,name,password,bio,created) VALUES(?,?,?,'bot:!',?,?)",botId,username,clean(name,64),clean(description,500),now());
