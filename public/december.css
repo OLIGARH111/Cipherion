@@ -1,5 +1,5 @@
 /* December update: channel and group screen, stories grid, several pinned messages, attachments with a
-   caption, contact sync, a movable call window and photos of new groups and channels. */
+   caption, a movable call window and photos of new groups and channels. */
 
 /* Group and channel screen (public/groups.js) */
 .cp-hero{box-shadow:none;background:transparent;padding-top:34px}
@@ -79,12 +79,6 @@
 .tg-call.minimized{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
 .tg-call.minimized.dragging{transition:none!important;cursor:grabbing;opacity:.92}
 .call-overlay.listener #toggle-mic,.call-overlay.listener #toggle-camera{display:none}
-
-/* Contact sync */
-.contacts-ask{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px}
-.contacts-ask-icon{font-size:52px;line-height:1}
-.contacts-ask .row-actions{width:100%}
-.contacts-found{display:grid;gap:4px}
 
 /* Photo of a new group or channel */
 .create-chat-head{display:flex;align-items:flex-end;gap:12px}

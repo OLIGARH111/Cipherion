@@ -72,16 +72,6 @@ const publicUser = (u, viewer) => ({...privacy.project(u, viewer, streams.has(u?
 const streams = new Map(), liveCalls = new Map(), limits = new Map();
 // Uploads are streamed to disk, so several can run at once; a per-user cap keeps one account from taking them all.
 let uploadsInFlight=0;const userUploads=new Map();
-// A phone number from a device's address book in the form the profiles keep it: +<country><number>.
-// Russian numbers written as 8XXXXXXXXXX or without a country code become +7XXXXXXXXXX.
-function normalizePhone(value) {
-  const raw = String(value ?? '').trim(); if (!raw || raw.length > 40) return '';
-  let digits = raw.replace(/\D/g, ''); const plus = raw.startsWith('+') || raw.startsWith('00');
-  if (raw.startsWith('00')) digits = digits.slice(2);
-  else if (!plus && digits.length === 11 && digits.startsWith('8')) digits = '7' + digits.slice(1);
-  else if (!plus && digits.length === 10 && digits.startsWith('9')) digits = '7' + digits;
-  return /^[1-9]\d{6,14}$/.test(digits) ? '+' + digits : '';
-}
 function rate(key, count, window = 60_000) {
   const entry = limits.get(key);
   if (!entry || entry.until < now()) { limits.set(key, { n: 1, until: now() + window }); return; }
@@ -413,22 +403,6 @@ const server = http.createServer(async (req, res) => {
       run('UPDATE users SET name=?,bio=?,avatar=?,settings=? WHERE id=?', clean(b.name ?? user.name, 80) || user.username, b.bio===undefined?user.bio:clean(b.bio, vip.active(user.id)?500:300), avatar, JSON.stringify(settings), user.id);
       emit(user.id,'settings',{});
       return json({ user: {...publicUser(one('SELECT * FROM users WHERE id=?', user.id),user.id),vip:vip.active(user.id)}, settings });
-    }
-    // Phone book sync: the device sends the numbers the person chose to share; people who allow being found
-    // by number become their contacts. The numbers are only compared, never stored.
-    if (path === '/api/contacts/sync' && req.method === 'POST') {
-      rate('contacts-sync:' + user.id, 5, 3600_000);
-      if (!Array.isArray(b.phones) || b.phones.length > 3000) fail(400, 'Не больше 3000 номеров за раз');
-      const phones = [...new Set(b.phones.map(normalizePhone).filter(Boolean))];
-      const found = new Map();
-      for (let i = 0; i < phones.length; i += 400) {
-        const part = phones.slice(i, i + 400);
-        for (const u of all(`SELECT u.* FROM users u JOIN private_profiles p ON p.user_id=u.id WHERE p.phone IN (${part.map(() => '?').join(',')}) AND u.id!=? AND (u.username IS NULL OR u.username NOT LIKE 'deleted:%')`, ...part, user.id))
-          if (privacy.permits(u.id, user.id, 'phoneDiscovery')) { try { family.contact(user.id, u.id); found.set(u.id, u); } catch {} }
-      }
-      let added = 0;
-      for (const u of found.values()) added += run('INSERT OR IGNORE INTO contacts VALUES(?,?)', user.id, u.id).changes ? 1 : 0;
-      return json({ checked: phones.length, added, users: [...found.values()].map(u => publicUser(u, user.id)) });
     }
     if (path === '/api/users' && req.method === 'GET') {
       const q = clean(url.searchParams.get('q'), 80).toLowerCase();

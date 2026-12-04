@@ -38,18 +38,6 @@ test('several pinned messages, unpin all, description and shared posts of a chan
   const shared=(await request(`/chats/${ch.id}/shared`,sub.cookie)).data;assert.equal(shared.length,3);
 });
 
-test('phone book sync adds people who allow being found by number, only once',async()=>{
-  const a=await account('syncer'),b=await account('syncfound'),c=await account('synchidden');
-  assert.equal((await request('/privacy/profile',b.cookie,'PATCH',{phone:'+79036007510'})).status,200);
-  assert.equal((await request('/privacy/profile',c.cookie,'PATCH',{phone:'+79161234567'})).status,200);
-  const rules=(await request('/privacy',c.cookie)).data;rules.rules.phoneDiscovery={audience:'nobody',allow:[],deny:[]};assert.equal((await request('/privacy',c.cookie,'PATCH',rules)).status,200);
-  const r=await request('/contacts/sync',a.cookie,'POST',{phones:['8 (903) 600-75-10','+7 916 123-45-67','мусор','9036007510']});
-  assert.equal(r.status,200);assert.equal(r.data.added,1);assert.deepEqual(r.data.users.map(u=>u.id),[b.data.user.id]);
-  assert.deepEqual((await request('/contacts',a.cookie)).data.map(u=>u.id),[b.data.user.id]);
-  assert.equal((await request('/contacts/sync',a.cookie,'POST',{phones:['+79036007510']})).data.added,0);
-  assert.equal((await request('/contacts/sync',a.cookie,'POST',{phones:'x'})).status,400);
-});
-
 test('a channel broadcast is started by staff and joined by subscribers; channels have no calls',async()=>{
   const owner=await account('liveowner'),sub=await account('livesub');
   const ch=(await request('/chats',owner.cookie,'POST',{kind:'channel',title:'Эфир',users:[sub.data.user.id]})).data;
