@@ -45,6 +45,10 @@ test('the built-in game bot opens its mini app, signs launch data and keeps a le
   const greeting=await wait(async()=>(await request(`/chats/${chat.id}/messages`,cookie)).data.find(m=>m.user_id===botId&&m.markup));
   assert.ok(greeting,'the bot answers /start');
   const button=greeting.markup.inline_keyboard.flat().find(b=>b.web_app);assert.equal(button.web_app.url,'/miniapps/neonbay/index.html');
+  // An app version from before mini apps sends a web_app button as a callback with empty data.
+  const old=await request(`/messages/${greeting.id}/callback`,cookie,'POST',{data:''});
+  assert.equal(old.status,200);assert.equal(old.data.show_alert,true);assert.match(old.data.text,/старая версия/);
+  assert.equal((await request(`/messages/${greeting.id}/callback`,cookie,'POST',{data:'nope'})).status,400);
 
   const {data:{public_key:key}}=await request('/miniapps/public-key');
   const launch=(await request('/miniapps/launch',cookie,'POST',{bot:botId,message:greeting.id,url:button.web_app.url})).data;

@@ -239,7 +239,11 @@ export function createBots({db,one,all,run,fail,now,id,clean,rate,family,privacy
   async function press(m,user,data){
     if(!isBot(m.user_id)||m.deleted)fail(400,'Кнопка недоступна');
     const markup=m.markup?JSON.parse(m.markup):null;
-    if(!markup?.inline_keyboard.some(row=>row.some(b=>b.callback_data===data)))fail(400,'Кнопка устарела');
+    if(!markup?.inline_keyboard.some(row=>row.some(b=>b.callback_data===data))){
+      // Versions before mini apps draw a web_app button as a callback button with empty data.
+      if(!data&&markup?.inline_keyboard.some(row=>row.some(b=>b.web_app)))return {text:'Это кнопка мини-приложения, а у вас старая версия Cipherion. Закройте Cipherion и откройте заново (или обновите страницу), чтобы загрузилась новая версия.',show_alert:true};
+      fail(400,'Кнопка устарела');
+    }
     rate('bot-press:'+user.id,30);
     const queryId=randomBytes(12).toString('hex'),from=one('SELECT id,username,name FROM users WHERE id=?',user.id);
     run('DELETE FROM bot_callbacks WHERE created<?',now()-3600_000);
