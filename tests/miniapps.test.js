@@ -6,6 +6,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {parseMarkup,webAppURL} from '../server/bots.js';
 import {verifyInitData,dataCheckString} from '../server/miniapps.js';
+import {createBots} from '../server/bots.js';
+import {DatabaseSync} from 'node:sqlite';
 
 let server,base,dir;
 before(async()=>{dir=await mkdtemp(join(tmpdir(),'cipherion-miniapps-'));server=spawn(process.execPath,['server/index.js'],{env:{...process.env,DATA_DIR:dir,PORT:'0',HOST:'127.0.0.1'},stdio:['ignore','pipe','pipe']});base=await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(new Error('Server startup timed out')),10000);server.stdout.on('data',chunk=>{const match=chunk.toString().match(/http:\/\/[^\s]+/);if(match){clearTimeout(timeout);resolve(match[0]);}});server.on('exit',code=>reject(new Error('Server exited '+code)));});});
@@ -117,4 +119,22 @@ test('any bot can have a mini app: menu button, web_app_data, answerWebAppQuery 
   // The owner can set the mini app in «Мои боты» as well.
   assert.equal((await request('/bots/'+botId,cookie,'PATCH',{menu_url:'https://shop.example.com/v2',menu_text:'Купить'})).data.menu.text,'Купить');
   assert.equal((await request('/bots/'+botId,cookie,'PATCH',{menu_url:'ftp://x'})).status,400);
+});
+
+test('removing a bot works on older databases where username is NOT NULL',()=>{
+  const db=new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE users(id TEXT PRIMARY KEY,username TEXT UNIQUE NOT NULL,name TEXT NOT NULL,password TEXT NOT NULL,bio TEXT DEFAULT '',created INTEGER);
+    CREATE TABLE members(chat_id TEXT,user_id TEXT,role TEXT DEFAULT 'member');CREATE TABLE sessions(id TEXT,user_id TEXT);CREATE TABLE messages(id TEXT PRIMARY KEY,chat_id TEXT,user_id TEXT,body TEXT);`);
+  const one=(q,...a)=>db.prepare(q).get(...a),all=(q,...a)=>db.prepare(q).all(...a),run=(q,...a)=>db.prepare(q).run(...a);
+  let n=0;const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
+  run("INSERT INTO users(id,username,name,password,created) VALUES('owner','owner','Owner','x',1)");
+  const bots=createBots({db,one,all,run,fail,now:()=>Date.now(),id:()=>'bot'+(++n),clean:(v,m=4000)=>String(v??'').trim().slice(0,m),rate:()=>{},family:{},privacy:{},post:()=>{},edit:()=>{},remove:()=>{},broadcast:()=>{}});
+  const botId=bots.createOwned('owner',{username:'cypher_pc_bot',name:'Cypher · ПК'});
+  run("INSERT INTO members(chat_id,user_id) VALUES('c1',?)",botId);
+  bots.removeBot(botId);
+  const row=one('SELECT * FROM users WHERE id=?',botId);
+  assert.equal(row.name,'Удалённый бот');assert.equal(row.username,'deleted:'+botId);
+  assert.equal(bots.isBot(botId),false);assert.equal(one('SELECT COUNT(*) n FROM members WHERE user_id=?',botId).n,0);
+  // The username is free again.
+  assert.equal(bots.createOwned('owner',{username:'cypher_pc_bot',name:'Снова'}),'bot2');
 });

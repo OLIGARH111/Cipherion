@@ -67,7 +67,8 @@ const fail = (status, message) => { throw Object.assign(new Error(message), { st
 const clean = (value, max = 4000) => String(value ?? '').trim().slice(0, max);
 // Custom emoji in an encrypted message are declared next to the ciphertext so the server can still authorise their files.
 const emojiTokens = keys => (Array.isArray(keys) ? keys.slice(0, 51) : []).map(k => `:ce[${String(k).replace(/[^a-zA-Z0-9-]/g, '')}]`).join(' ');
-const publicUser = (u, viewer) => ({...privacy.project(u, viewer, streams.has(u?.id)),...(u&&bots?.isBot(u.id)?{bot:true}:{}),...(u?.id===viewer?{isAdmin:adminAccess.isAdmin(u.id),email:u.email||null,emailVerified:!!u.email_verified,surname:one('SELECT surname FROM profile_details WHERE user_id=?',u.id)?.surname||''}:{})});
+// A removed bot on an older database keeps a placeholder username (deleted:<id>) that is never shown.
+const publicUser = (u, viewer) => ({...privacy.project(u, viewer, streams.has(u?.id)),...(String(u?.username||'').startsWith('deleted:')?{username:null}:{}),...(u&&bots?.isBot(u.id)?{bot:true}:{}),...(u?.id===viewer?{isAdmin:adminAccess.isAdmin(u.id),email:u.email||null,emailVerified:!!u.email_verified,surname:one('SELECT surname FROM profile_details WHERE user_id=?',u.id)?.surname||''}:{})});
 const streams = new Map(), liveCalls = new Map(), limits = new Map();
 // Uploads are streamed to disk, so several can run at once; a per-user cap keeps one account from taking them all.
 let uploadsInFlight=0;const userUploads=new Map();
@@ -403,7 +404,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (path === '/api/users' && req.method === 'GET') {
       const q = clean(url.searchParams.get('q'), 80).toLowerCase();
-      return json(q ? all('SELECT u.* FROM users u LEFT JOIN private_profiles p ON p.user_id=u.id WHERE u.id!=? AND (instr(lower(username),?)>0 OR instr(lower(name),?)>0 OR p.phone=?) LIMIT 30', user.id, q, q,q).filter(u=>!q.startsWith('+')||privacy.permits(u.id,user.id,'phoneDiscovery')).filter(u=>{try{family.contact(user.id,u.id);return true;}catch{return false;}}).map(u=>publicUser(u,user.id)) : []);
+      return json(q ? all('SELECT u.* FROM users u LEFT JOIN private_profiles p ON p.user_id=u.id WHERE u.id!=? AND (username IS NULL OR username NOT LIKE \'deleted:%\') AND (instr(lower(username),?)>0 OR instr(lower(name),?)>0 OR p.phone=?) LIMIT 30', user.id, q, q,q).filter(u=>!q.startsWith('+')||privacy.permits(u.id,user.id,'phoneDiscovery')).filter(u=>{try{family.contact(user.id,u.id);return true;}catch{return false;}}).map(u=>publicUser(u,user.id)) : []);
     }
     if (path === '/api/sessions' && req.method === 'GET') return json(all('SELECT id,agent,created,active FROM sessions WHERE user_id=? AND expires>?', user.id, now()).map(s => ({ ...s, current: s.id === user.session.id })));
     if (path === '/api/sessions' && req.method === 'DELETE') {

@@ -56,6 +56,12 @@ export function createBots({db,one,all,run,fail,now,id,clean,rate,family,privacy
   const waiters=new Map();
   const wake=botId=>{for(const resolve of waiters.get(botId)||[])resolve();waiters.delete(botId);};
 
+  // A removed bot keeps its account row (old messages point at it) but frees its username. Older
+  // databases keep username NOT NULL: there it gets a unique placeholder nobody can type or sign in with.
+  function retire(botId){
+    const nullable=!all('PRAGMA table_info(users)').find(c=>c.name==='username')?.notnull;
+    run("UPDATE users SET username=?,name='Удалённый бот',bio='' WHERE id=?",nullable?null:'deleted:'+botId,botId);
+  }
   function issueToken(botId){const token=botId.slice(0,8)+':'+randomBytes(24).toString('base64url');run('UPDATE bots SET token_hash=? WHERE user_id=?',digest(token),botId);return token;}
   function botByToken(token){
     if(!/^[a-f0-9]{8}:[A-Za-z0-9_-]{32}$/.test(String(token)))return null;
@@ -229,7 +235,7 @@ export function createBots({db,one,all,run,fail,now,id,clean,rate,family,privacy
         for(const m of all('SELECT chat_id FROM members WHERE user_id=?',row.user_id))broadcast(m.chat_id,'refresh',{chat:m.chat_id});
         run('DELETE FROM members WHERE user_id=?',row.user_id);run('DELETE FROM bot_updates WHERE bot_id=?',row.user_id);
         run('DELETE FROM sessions WHERE user_id=?',row.user_id);
-        run("UPDATE users SET username=NULL,name='Удалённый бот',bio='' WHERE id=?",row.user_id);
+        retire(row.user_id);
         run('DELETE FROM bots WHERE user_id=?',row.user_id);db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}
       ids.delete(row.user_id);menus.delete(row.user_id);json({ok:true});return true;
     }
@@ -267,7 +273,7 @@ export function createBots({db,one,all,run,fail,now,id,clean,rate,family,privacy
   function removeBot(botId){
     run('DELETE FROM members WHERE user_id=?',botId);run('DELETE FROM bot_updates WHERE bot_id=?',botId);
     run('DELETE FROM sessions WHERE user_id=?',botId);
-    run("UPDATE users SET username=NULL,name='Удалённый бот',bio='' WHERE id=?",botId);
+    retire(botId);
     run('DELETE FROM bots WHERE user_id=?',botId);ids.delete(botId);menus.delete(botId);local.delete(botId);
   }
   // Calls the bot API as a bot (used by built-in bots).
