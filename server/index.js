@@ -28,6 +28,7 @@ import { createAI } from './ai.js';
 import { validateWallpaperSettings } from './wallpapers.js';
 import { createE2E } from './e2e.js';
 import { createHalloween, GHOST_SECONDS } from './halloween.js';
+import { createMessageEffects } from './message-effects.js';
 import { createNewYear } from './newyear.js';
 import { createLinkPreview } from './link-preview.js';
 import { createChatFeatures } from './chat-features.js';
@@ -192,6 +193,7 @@ const polls=createPolls({db,one,all,run,fail,now,id,rate,membership,requirePermi
 const stories=createStories({db,one,all,run,fail,now,id,rate,privacy,family,vip,emit,broadcast,data,storage});
 const e2e=createE2E({db,one,all,run,fail,now,id,membership,family,isBot:uid=>bots.isBot(uid),unavailableExtra:chat=>antispam.blocksEncryption(chat)});
 const halloween=createHalloween({db,one,all,run,fail,now,broadcast,rate});
+const messageEffects=createMessageEffects({db,all,fail});
 const chatFeatures=createChatFeatures({db,one,all,run,fail,now,id,clean,membership,requirePermission,family,emit,broadcast,audit,allowed});
 const linkPreview=createLinkPreview({db,one,run,fail,now,rate});
 const antispam=createAntispam({db,one,all,run,fail,now,emit,broadcast,audit,isBot:uid=>bots.isBot(uid)});
@@ -476,7 +478,7 @@ const server = http.createServer(async (req, res) => {
         if (official.isOfficialChat(chatId) && !official.isBot(user.id)) fail(403, 'Это официальный чат уведомлений Cipherion');
         requirePermission(chatId, user.id, ['treat','location'].includes(kind)?'text':kind);const features=chatFeatures.prepare(chat,member,user.id,b,sealed?'':clean(b.body));
         antispam.check(chat,member,user.id,sealed?'':clean(b.body));
-        const ghost=halloween.ghostFlag(chat,user.id,b,kind);
+        const ghost=halloween.ghostFlag(chat,user.id,b,kind);const effect=messageEffects.accept(b,kind);
         if(kind==='treat'&&['channel','saved'].includes(chat.kind))fail(400,'Игра доступна в личных чатах и группах');
         if (chat.kind === 'direct') for (const m of all('SELECT user_id FROM members WHERE chat_id=?', chatId)) if(m.user_id!==user.id)privacy.assertContact(user.id,m.user_id,'messages');
         let media = null, poll = null;
@@ -504,7 +506,7 @@ const server = http.createServer(async (req, res) => {
         const emojiKeys=stickers.tokens(sealed?emojiTokens(b.emoji):clean(b.body),user.id);if(emojiKeys.length)family.content(chatId,'',true);
         const messageId = id();
         const created=Math.max(now(),(one('SELECT MAX(created) n FROM messages WHERE chat_id=?',chatId)?.n||0)+1);
-        db.exec('BEGIN');try{run('INSERT INTO messages(id,chat_id,user_id,kind,body,media_id,reply_id,poll,created,client_id,e2e,ghost,game,topic_id,expires_at,live_until,quote,wave) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', messageId, chatId, user.id, kind, kind==='treat'?'':clean(b.body), media?.id || null, b.reply || null, poll ? JSON.stringify(poll) : null, created,clientId,sealed,ghost,kind==='treat'?'{}':null,features.topic,features.expires?created+features.expires:null,liveUntil,quoteWave.quote,quoteWave.wave);
+        db.exec('BEGIN');try{run('INSERT INTO messages(id,chat_id,user_id,kind,body,media_id,reply_id,poll,created,client_id,e2e,ghost,game,topic_id,expires_at,live_until,quote,wave,effect) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', messageId, chatId, user.id, kind, kind==='treat'?'':clean(b.body), media?.id || null, b.reply || null, poll ? JSON.stringify(poll) : null, created,clientId,sealed,ghost,kind==='treat'?'{}':null,features.topic,features.expires?created+features.expires:null,liveUntil,quoteWave.quote,quoteWave.wave,effect);
         if(clientId)run('INSERT INTO message_requests VALUES(?,?,?,?)',user.id,clientId,messageId,messageFingerprint(chatId,b));
         stickers.bind(messageId,emojiKeys);run('DELETE FROM drafts WHERE user_id=? AND chat_id=?',user.id,chatId);db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}chatFeatures.deliver(messageId,chat,user,features);bots.notify(one('SELECT * FROM messages WHERE id=?',messageId));broadcast(chatId, 'message', { chat: chatId, id: messageId });
         // The sent text is no longer a draft: other devices clear their composer without a separate request.

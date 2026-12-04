@@ -2,6 +2,8 @@
 // settings hold small, well-formed values (no foreign URLs, no oversized blobs).
 export const MOTIFS=['aurora','waves','dunes','stars','mesh','bokeh','poly','flow'];
 const PRESETS=new Set(['aurora','emerald','sunset','cosmos','peach','lagoon','city','crystal','lavender','desert','neon','mint']);
+// Live wallpapers: slowly flowing colour fields drawn by the client with CSS.
+export const LIVE_PRESETS=new Set(['theme','aurora','lava','ocean','neon','bloom']);
 const hex=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
 const media=v=>typeof v==='string'&&/^\/api\/media\/[A-Za-z0-9_-]{1,80}$/.test(v);
 const dimOk=v=>v===undefined||(typeof v==='number'&&v>=0&&v<=.7);
@@ -15,6 +17,7 @@ export function validWallpaper(v){
   if(!v||typeof v!=='object'||Array.isArray(v)||!dimOk(v.dim))return false;
   if(v.kind==='preset')return PRESETS.has(v.id);
   if(v.kind==='photo')return media(v.src);
+  if(v.kind==='live')return LIVE_PRESETS.has(v.id)&&Object.keys(v).every(k=>['kind','id','dim'].includes(k));
   if(v.kind==='ai'){const clean=cleanSpec(v);return!!clean&&clean.name===v.name&&clean.seed===v.seed&&JSON.stringify(v).length<400;}
   return false;
 }

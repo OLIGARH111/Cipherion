@@ -20,6 +20,18 @@ export const SYSTEM_WALLPAPERS=[
   {id:'mint',name:'Мята',motif:'bokeh',colors:['#effff8','#cdf5e5','#5fd4a8','#2a9d8f'],seed:6}
 ];
 
+// Live wallpapers: soft colour fields that slowly flow (CSS only, paused for less motion).
+// `theme` follows the accent of the current theme.
+export const LIVE_WALLPAPERS=[
+  {id:'theme',name:'Под цвет темы',colors:['var(--bg)','color-mix(in srgb,var(--bg) 70%,var(--accent))','var(--accent)','var(--glow,var(--accent))']},
+  {id:'aurora',name:'Живое сияние',colors:['#06141b','#0b2e33','#2de1a4','#7b5cff']},
+  {id:'lava',name:'Лава',colors:['#1a0505','#3d0d0d','#ff5f2e','#ffb347']},
+  {id:'ocean',name:'Океан',colors:['#021526','#03346e','#2fb7ff','#6eacda']},
+  {id:'neon',name:'Неоновый дым',colors:['#07040f','#1a0b2e','#00e5ff','#ff2bd6']},
+  {id:'bloom',name:'Цветение',colors:['#fff1f6','#ffe3ec','#ff9ec7','#b9a7ff'],light:true}
+];
+const liveImage=c=>`radial-gradient(60% 45% at 22% 20%,color-mix(in srgb,${c[2]} 70%,transparent),transparent 72%),radial-gradient(65% 50% at 82% 78%,color-mix(in srgb,${c[3]} 65%,transparent),transparent 72%),linear-gradient(160deg,${c[0]},${c[1]})`;
+
 const W=1200,H=1600;
 function random(seed){let a=(Number(seed)>>>0)||1;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
@@ -66,11 +78,13 @@ export function resolveWallpaper(value){
   if(typeof value==='string')return{kind:'photo',src:value};
   if(value.kind==='preset'){const preset=SYSTEM_WALLPAPERS.find(p=>p.id===value.id);return preset?{...preset,kind:'preset',dim:value.dim}:null;}
   if(value.kind==='photo'&&typeof value.src==='string')return value;
+  if(value.kind==='live'){const live=LIVE_WALLPAPERS.find(p=>p.id===value.id);return live?{...live,kind:'live',dim:value.dim}:null;}
   if(value.kind==='ai'&&Array.isArray(value.colors))return value;
   return null;
 }
 function imageOf(spec){
   if(spec.kind==='photo')return`url("${accountURL(spec.src)}")`;
+  if(spec.kind==='live')return liveImage(spec.colors);
   const key=JSON.stringify([spec.motif,spec.colors,spec.seed]);
   if(!cache.has(key)){if(cache.size>40)cache.delete(cache.keys().next().value);cache.set(key,`url("data:image/svg+xml,${encodeURIComponent(wallpaperSVG(spec))}")`);}
   return cache.get(key);
@@ -81,7 +95,7 @@ export function wallpaperCSS(value){
   const dim=Math.min(.7,Math.max(0,Number(spec.dim)||0)),image=imageOf(spec);
   return dim?`linear-gradient(rgba(0,0,0,${dim}),rgba(0,0,0,${dim})),${image}`:image;
 }
-const isLight=spec=>{if(!spec||spec.kind==='photo')return false;const [r,g,b]=rgb(spec.colors[0]);return(r*.2126+g*.7152+b*.0722)>150&&!(Number(spec.dim)>.25);};
+const isLight=spec=>{if(!spec||spec.kind==='photo')return false;if(spec.kind==='live')return!!spec.light&&!(Number(spec.dim)>.25);const [r,g,b]=rgb(spec.colors[0]);return(r*.2126+g*.7152+b*.0722)>150&&!(Number(spec.dim)>.25);};
 
 // Applies this chat's own wallpaper to the open conversation, if it has one.
 export function applyChatWallpaper(state,chatId){
@@ -89,10 +103,29 @@ export function applyChatWallpaper(state,chatId){
   const value=state.settings.chatWallpapers?.[chatId],css=wallpaperCSS(value);
   el.classList.toggle('has-chat-wallpaper',css!=='none');el.classList.toggle('light-wallpaper',css!=='none'&&isLight(resolveWallpaper(value)));
   if(css==='none')el.style.removeProperty('--chat-wallpaper');else el.style.setProperty('--chat-wallpaper',css);
+  syncBackdrop(el,value??state.settings.wallpaper);
+}
+// A separate layer under the messages draws the wallpaper when it has to move: a live
+// wallpaper flows, and with parallax on any wallpaper shifts with the tilt of the phone.
+export function syncBackdrop(el,value){
+  const spec=resolveWallpaper(value),live=spec?.kind==='live',depth=document.body.classList.contains('fx-parallax');
+  let layer=el.querySelector(':scope>.fx-backdrop');
+  if(!spec||!live&&!depth){layer?.remove();return null;}
+  if(!layer){layer=document.createElement('div');layer.className='fx-backdrop';layer.setAttribute('aria-hidden','true');el.prepend(layer);}
+  layer.classList.toggle('live',live);
+  layer.style.setProperty('--fx-wp',wallpaperCSS(value));
+  if(live)spec.colors.forEach((c,i)=>layer.style.setProperty('--lw'+i,c));
+  layer.style.setProperty('--fx-dim',String(Math.min(.7,Math.max(0,Number(spec.dim)||0))));
+  return layer;
+}
+// A new message makes a live wallpaper glow for a moment.
+export function pulseBackdrop(){
+  const layer=document.querySelector('.conversation>.fx-backdrop.live');if(!layer)return;
+  layer.classList.remove('pulse');void layer.offsetWidth;layer.classList.add('pulse');setTimeout(()=>layer.classList.remove('pulse'),900);
 }
 
 const same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
-const tile=(value,label,selected,attrs='')=>`<button type="button" class="wp-tile${selected?' selected':''}" ${attrs} aria-pressed="${selected}" style="--wp:${esc(wallpaperCSS(value))}"><span>${esc(label)}</span></button>`;
+const tile=(value,label,selected,attrs='')=>`<button type="button" class="wp-tile${selected?' selected':''}${value?.kind==='live'?' live':''}" ${attrs} aria-pressed="${selected}" style="--wp:${esc(wallpaperCSS(value))}"><span>${esc(label)}</span></button>`;
 
 // Opens the wallpaper picker. `chat` set: wallpaper of that chat; otherwise the general one.
 export function wallpaperPicker(state,save,{chat=null,onApplied}={}){
@@ -102,17 +135,19 @@ export function wallpaperPicker(state,save,{chat=null,onApplied}={}){
   const render=()=>{
     const spec=resolveWallpaper(draft),dim=Number(spec?.dim)||0,mine=state.settings.aiWallpapers||[];
     const preview=draft?wallpaperCSS(draft):'none';
-    modal(chat?'Обои чата':'Обои',`<div class="wp-preview${preview==='none'?' empty':''}${isLight(spec)?' light':''}" style="--wp:${esc(preview)}"><div class="wp-bubble in">Привет! Как тебе новые обои?</div><div class="wp-bubble out">${spec?esc(spec.name||(spec.kind==='photo'?'Ваша фотография':'Обои')):(chat?'Как в общих настройках':'Без обоев')}</div></div>
+    modal(chat?'Обои чата':'Обои',`<div class="wp-preview${preview==='none'?' empty':''}${isLight(spec)?' light':''}${spec?.kind==='live'?' live':''}" style="--wp:${esc(preview)}"><div class="wp-bubble in">Привет! Как тебе новые обои?</div><div class="wp-bubble out">${spec?esc(spec.name||(spec.kind==='photo'?'Ваша фотография':'Обои')):(chat?'Как в общих настройках':'Без обоев')}</div></div>
       <label class="setting-row wp-dim">Затемнение<input type="range" id="wp-dim" min="0" max="0.7" step="0.05" value="${dim}" ${draft?'':'disabled'}></label>
       <h3 class="wp-head">${icon('sparkles')} Создать с ИИ</h3>
       <form class="wp-ai" id="wp-ai"><input id="wp-prompt" maxlength="200" value="${esc(prompt)}" placeholder="Например: ночной Токио в неоне" aria-label="Описание обоев" autocomplete="off"><button class="primary" id="wp-generate">Создать</button></form>
       ${results.length?`<div class="wp-grid">${results.map((v,i)=>tile(v,v.name,same(strip(draft),v),`data-result="${i}"`)).join('')}</div>`:''}
       ${mine.length?`<h3 class="wp-head">Мои ИИ-обои</h3><div class="wp-grid">${mine.map((v,i)=>tile(v,v.name,same(strip(draft),v),`data-mine="${i}"`)).join('')}</div>`:''}
+      <h3 class="wp-head">Живые</h3><div class="wp-grid">${LIVE_WALLPAPERS.map(p=>tile({kind:'live',id:p.id},p.name,draft?.kind==='live'&&draft.id===p.id,`data-live="${p.id}"`)).join('')}</div>
       <h3 class="wp-head">Системные</h3><div class="wp-grid">${SYSTEM_WALLPAPERS.map(p=>tile({kind:'preset',id:p.id},p.name,draft?.kind==='preset'&&draft.id===p.id,`data-preset="${p.id}"`)).join('')}</div>
-      <div class="wp-actions"><button type="button" class="secondary" id="wp-photo">${icon('image')}Своё фото</button>${spec&&spec.kind!=='photo'?`<button type="button" class="secondary" id="wp-shuffle">${icon('sparkles')}Другой вариант</button>`:''}<button type="button" class="secondary" id="wp-none">${chat?'Как в общих настройках':'Без обоев'}</button></div>
+      <div class="wp-actions"><button type="button" class="secondary" id="wp-photo">${icon('image')}Своё фото</button>${spec&&!['photo','live'].includes(spec.kind)?`<button type="button" class="secondary" id="wp-shuffle">${icon('sparkles')}Другой вариант</button>`:''}<button type="button" class="secondary" id="wp-none">${chat?'Как в общих настройках':'Без обоев'}</button></div>
       <button class="primary wide-button" id="wp-apply">Применить</button>`);
     const pick=value=>{const keep=Number(draft?.dim)||0;draft=value?{...value,...(keep?{dim:keep}:{})}:null;render();};
     document.querySelectorAll('[data-preset]').forEach(el=>el.onclick=()=>pick({kind:'preset',id:el.dataset.preset}));
+    document.querySelectorAll('[data-live]').forEach(el=>el.onclick=()=>pick({kind:'live',id:el.dataset.live}));
     document.querySelectorAll('[data-result]').forEach(el=>el.onclick=()=>pick(results[el.dataset.result]));
     document.querySelectorAll('[data-mine]').forEach(el=>el.onclick=()=>pick(mine[el.dataset.mine]));
     $('#wp-none').onclick=()=>pick(null);

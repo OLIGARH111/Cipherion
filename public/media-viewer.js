@@ -68,6 +68,7 @@ export function openMediaViewer(items,options={}){
 
   function close(){
     if(!current)return;current=null;closeMenu();
+    try{if(options.zoomBack?.(items[index],media()))root.classList.add('mv-zoom-back');}catch{}
     removeEventListener('keydown',onKey,true);
     slides.forEach(el=>el.querySelector('video')?.pause());
     root.classList.remove('open');root.classList.add('closing');document.body.classList.remove('media-viewing');

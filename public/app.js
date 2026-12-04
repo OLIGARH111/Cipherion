@@ -9,6 +9,9 @@ import {accountURL,accountFetch,draftKey} from './account-context.js';
 import {peopleCount,lastSeenText} from './ui.js';
 import './viewport.js';
 import {bindStickerEffects} from './sticker-effects.js';
+import {bindEffectPicker,playEffect,watchEffects} from './fx-effects.js';
+import {morphOpenChat,morphCloseChat,zoomFromThumbnail,zoomToThumbnail,flyReaction,launchSend,afterMessagesRender,bindJumbo} from './fx-motion.js';
+import {trackBubbleGradient} from './fx-depth.js';
 import {createSync,savedMessages} from './sync.js';
 import './motion.js';
 import {installLiquidGlass} from './liquid-glass.js';
@@ -29,7 +32,7 @@ import { $,esc,icon,button,avatar,tone,time,toast,api,upload,modal,guard,asSheet
 import {imageType} from './media-compress.js';
 import { applyTheme, settingsPage, themes } from './settings.js';
 import {navTabs,navSettingsDialog} from './nav-tabs.js';
-import {applyChatWallpaper,wallpaperPicker} from './wallpapers.js';
+import {applyChatWallpaper,wallpaperPicker,pulseBackdrop} from './wallpapers.js';
 import {popover,closePopover,popoverOpen,menuItem,longPress,swipeBack,dayKey,dayLabel,listTime,ticks,tickSVG,mobile} from './chat-ui.js';
 import { createCalls } from './calls.js';
 import { groupPanel,verifyDialog } from './groups.js';
@@ -158,6 +161,9 @@ function empty(){const w=$('.workspace');if(!w)return;w.innerHTML=`<div class="e
 function closeChat(){
   if(state.recording){toast('Завершите или отмените запись');return;}
   const shellEl=$('.shell');if(!shellEl||!state.chat)return;closePopover();
+  const leaving=state.chat;return morphCloseChat(leaving,()=>leaveChat(shellEl));
+}
+function leaveChat(shellEl){
   flushDrafts();state.chat=null;state.topic=null;state.topicChat=null;state.reply=null;state.editing=null;state.stashedDraft=null;state.selection=null;state.find=null;pageCache.delete('chat');
   shellEl.classList.remove('show-chat');renderChats();
   setTimeout(()=>{if(!state.chat&&state.tab==='chat')empty();},mobile()&&!calm()?260:0);
@@ -182,7 +188,7 @@ function renderChats(){
   const pins=state.settings.pins||[];const chats=folderChats(state,[...state.chats]);
   chats.sort((a,b)=>Number(pins.includes(b.id))-Number(pins.includes(a.id)));
   if(chats.length){
-    reconcileChatList(target,chats.map(c=>({id:c.id,html:chatItem(c,pins)})),el=>{el.onclick=guard(()=>openChat(el.dataset.chat));});
+    reconcileChatList(target,chats.map(c=>({id:c.id,html:chatItem(c,pins)})),el=>{el.onclick=guard(()=>el.dataset.chat===state.chat?openChat(el.dataset.chat):morphOpenChat(el,()=>openChat(el.dataset.chat)));});
     // Only the official chat (and Saved) so far: suggest bringing friends, under the list.
     const lonely=!state.user?.guest&&state.chats.every(c=>c.kind==='saved'||c.kind==='direct'&&chatPeer(c)?.official);
     let cta=target.parentElement?.querySelector(':scope > .growth-list-cta');
@@ -311,7 +317,8 @@ export async function openChat(chatId,fresh=false){
   if(c.kind==='channel'&&!c.canPost){$('.composer-wrap').remove();$('.conversation').insertAdjacentHTML('beforeend',`<div class="channel-actions"><button class="secondary" id="channel-mute">${c.muted?'Включить звук':'Выключить звук'}</button><button class="secondary" id="channel-leave">Покинуть канал</button></div>`);$('#channel-mute').onclick=guard(async()=>{await api('/chat-mute','POST',{chat:c.id,duration:c.muted?'off':'forever'});await refresh();await openChat(c.id);});$('#channel-leave').onclick=guard(async()=>{await api('/communities/'+c.id+'/leave','POST',{});await refresh();});renderMessages(true);await loadMessages();return;}
   if(c.needsVerify){$('.composer-wrap').innerHTML=`<div class="channel-actions verify-bar"><button class="primary" id="verify-member">${icon('shield')} Подтвердить, что вы не бот</button></div>`;$('#verify-member').onclick=guard(()=>verifyDialog(c,async()=>{await refresh();await openChat(chatId);}));renderMessages(true);await loadMessages();return;}
   warmKeys(state.user.id,chatId);
-  $('#composer').onsubmit=guard(async e=>{e.preventDefault();await sendText();});decorateComposer(state,c);
+  $('#composer').onsubmit=guard(async e=>{e.preventDefault();await sendText();});
+  bindEffectPicker($('#composer .send'),{popover,closePopover,canUse:()=>!state.editing&&!!$('#draft')?.value.trim(),send:effect=>{state.sendEffect=effect;$('#composer').requestSubmit();}});decorateComposer(state,c);
   $('#draft').value=chatDraft(c)?.body||'';
   bindFileInput($('.conversation'),$('#draft'),sendFiles);
   $('#draft').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!e.repeat&&state.settings.enter!==false){e.preventDefault();guard(sendText)();}else if(e.key==='ArrowUp'&&!e.target.value&&!e.shiftKey&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!state.editing){if(editLast())e.preventDefault();}};
@@ -337,6 +344,7 @@ function bindMessageList(){
   });
   box.addEventListener('keydown',e=>{const view=e.target.closest?.('[data-view]');if(view&&!state.selection&&(e.key==='Enter'||e.key===' ')){e.preventDefault();viewMedia(view.dataset.view);}});
   box.addEventListener('click',e=>{
+    const replay=e.target.closest('[data-fx-replay]');if(replay){e.preventDefault();playEffect(replay.dataset.fxReplay);return;}
     const jump=e.target.closest('[data-jump]');if(jump){e.preventDefault();jumpTo(jump.dataset.jump);return;}
     const react=e.target.closest('[data-react]');if(react){e.preventDefault();const m=state.messages.find(x=>x.id===react.dataset.message);guard(()=>setReaction(react.dataset.message,m?.myReaction===react.dataset.react?'':react.dataset.react))();return;}
     const sticker=e.target.closest('.sent-sticker');if(sticker&&!state.selection){const m=state.messages.find(x=>x.id===sticker.closest('.message')?.dataset.id);if(m?.sticker)guard(()=>showStickerPreview(state,{...m.sticker,id:m.sticker.id||m.body},{fromChat:true}))();return;}
@@ -352,7 +360,9 @@ function viewMedia(id){
   const items=list.map(m=>({id:m.id,kind:m.kind,message:m,author:channel?(c.title||authorName(m)):authorName(m),created:m.created,caption:m.deleted||m.e2e&&m.e2eState!=='ok'?'':plainText(String(m.body||'')).trim(),
     name:m.media.type===SEALED_TYPE?m.file.n:m.media.name,get source(){return this._s??=(m.media.type===SEALED_TYPE?sealedURL(m.media.id,m.file):Promise.resolve(accountURL('/api/media/'+m.media.id)));}}));
   stopRoundNote();
-  openMediaViewer(items,{index,locked:restricted(c),
+  const thumb=id=>document.querySelector(`.messages .message[data-id="${CSS.escape(String(id))}"] [data-view]`);
+  zoomFromThumbnail(thumb(id));
+  openMediaViewer(items,{index,locked:restricted(c),zoomBack:(item,media)=>zoomToThumbnail(media,thumb(item.id)),
     canDelete:()=>!channel||!!c?.canDelete,
     onDelete:async item=>{await api('/messages/'+item.id,'DELETE',{});await loadMessages(false);},
     onReply:post&&$('#draft')?item=>messageAction('reply',item.message):null,
@@ -411,7 +421,7 @@ function messageHTML(m,{first,last,kind,others}){
   m.status=m.pending?(m.error?'failed':'sending'):read?'read':delivered?'delivered':'sent';
   const status=m.pending?`<span class="send-status ${m.error?'failed':''}" title="${esc(m.error||'Отправляется')}">${m.error?'<b aria-hidden="true">!</b> Не отправлено':`${icon('clock')}<span class="sr-only">Отправляется…</span>`}</span>${m.error?`<button class="chip retry-send" data-client-id="${esc(m.clientMessageId)}">Повторить</button>`:''}<button class="chip cancel-send" data-client-id="${esc(m.clientMessageId)}" aria-label="Отменить отправку">Удалить</button>`:own&&others.length?ticks(m.status):'';
   const mediaOnly=visual&&!hasText&&!m.reply_id&&!m.forwarded&&!m.story&&(!tail.length||m.kind==='round')&&(!m.pending||!!jumbo||m.kind==='round');
-  const footer=`<span class="message-footer${mediaOnly?' overlay':''}">${m.pinned?`<span class="footer-pin" aria-label="Закреплено">${icon('pin')}</span>`:''}${m.e2eState==='ok'?`<span class="footer-e2e" title="Сквозное шифрование" aria-label="Зашифровано">${icon('lock')}</span>`:''}${m.expires_at&&!m.deleted?`<span class="footer-timer" title="Удалится ${esc(new Date(m.expires_at).toLocaleString('ru'))}" aria-label="Сообщение с таймером">${icon('timer')}</span>`:''}${m.edited&&m.kind!=='location'?'<span class="edited">изменено</span>':''}<time datetime="${new Date(m.created).toISOString()}">${time(m.created)}</time>${status}</span>`;
+  const footer=`<span class="message-footer${mediaOnly?' overlay':''}">${m.pinned?`<span class="footer-pin" aria-label="Закреплено">${icon('pin')}</span>`:''}${m.e2eState==='ok'?`<span class="footer-e2e" title="Сквозное шифрование" aria-label="Зашифровано">${icon('lock')}</span>`:''}${m.expires_at&&!m.deleted?`<span class="footer-timer" title="Удалится ${esc(new Date(m.expires_at).toLocaleString('ru'))}" aria-label="Сообщение с таймером">${icon('timer')}</span>`:''}${m.effect&&!m.pending?`<button type="button" class="fx-replay" data-fx-replay="${esc(m.effect)}" aria-label="Повторить эффект" title="Повторить эффект">✨</button>`:''}${m.edited&&m.kind!=='location'?'<span class="edited">изменено</span>':''}<time datetime="${new Date(m.created).toISOString()}">${time(m.created)}</time>${status}</span>`;
   const reactions=!m.deleted&&m.reactions?.length?`<div class="message-reactions">${m.reactions.map(r=>`<button type="button" class="reaction${r.emoji===m.myReaction?' mine':''}" data-react="${esc(r.emoji)}" data-message="${m.id}" aria-label="Реакция ${esc(r.emoji)}: ${r.count}">${renderCustom(r.emoji)}<span>${r.count}</span></button>`).join('')}${footer}</div>`:'';
   if(m.deleted)content=`<div class="body deleted">${icon('trash')}<span>Сообщение удалено</span>${footer}</div>`;
   else if(jumbo)content+=`<div class="jumbo-emoji jumbo-${jumbo}">${renderCustom(m.body.trim())}</div>`;
@@ -454,6 +464,8 @@ function renderMessages(scroll){
   box.querySelectorAll('audio').forEach(audio=>{audio.onplay=()=>audio.closest('.bubble').classList.add('playing');audio.onpause=()=>audio.closest('.bubble').classList.remove('playing');const speed=audio.nextElementSibling;speed.onclick=()=>{audio.playbackRate=audio.playbackRate===1?1.5:audio.playbackRate===1.5?2:1;speed.textContent=audio.playbackRate+'×';};});
   if($('#older'))$('#older').onclick=guard(loadOlder);
   renderPinned();updateScrollDown();
+  const fresh=afterMessagesRender(box);if(fresh.some(el=>!el.classList.contains('own')))pulseBackdrop();
+  bindJumbo(box);trackBubbleGradient(box);watchEffects(box,()=>state.messages,state.user.id);
 }
 async function loadOlder(){
   const box=$('.messages'),chat=state.chat,first=state.messages.find(m=>!m.pending&&inTopic(m)),generation=chatGeneration;if(!box||!first)return 0;
@@ -475,13 +487,14 @@ async function joinRoom(c){if(!c)return;if(calls)await calls.room(c);else{await 
 window.addEventListener('voice-room',e=>{const r=e.detail;if(['ended'].includes(r.state))rooms.delete(r.chat);else rooms.set(r.chat,r);roomBar(r.chat);});
 function renderPinned(){const bar=$('#pinned-bar');if(!bar)return;const m=[...state.messages].reverse().find(x=>x.pinned&&!x.deleted);const key=m?m.id+':'+preview(m):'';if(bar.dataset.key===key)return;bar.dataset.key=key;if(!m){bar.innerHTML='';return;}bar.innerHTML=`<button type="button" class="pinned-bar"><span class="pinned-text"><b>Закреплённое сообщение</b><span>${esc(preview(m))}</span></span>${icon('pin')}</button>`;bar.firstElementChild.onclick=()=>jumpTo(m.id);}
 async function sendText(){
- const input=$('#draft'),text=input.value.trim(),chat=state.chat;if(!text||!chat)return;
+ const input=$('#draft'),text=input.value.trim(),chat=state.chat,effect=state.sendEffect;state.sendEffect=null;if(!text||!chat)return;
  const editing=state.editing,current=selected();if(!editing&&!slowGuard(current))return;
- const mentioned=mentionIds(text,current,state.user.id),payload={body:text,reply:state.reply,...(state.reply&&state.quote?{quote:state.quote}:{}),...(mentioned.length?{mentions:mentioned}:{}),...(state.ghostMode&&!state.editing?{ghost:true}:{})};
+ if(!editing)launchSend($('#composer'));
+ const mentioned=mentionIds(text,current,state.user.id),payload={...(effect&&!editing?{effect}:{}),body:text,reply:state.reply,...(state.reply&&state.quote?{quote:state.quote}:{}),...(mentioned.length?{mentions:mentioned}:{}),...(state.ghostMode&&!state.editing?{ghost:true}:{})};
  // Capture and clear before the first await: Enter + submit cannot send twice.
  input.value='';input.dispatchEvent(new Event('input'));if(!editing)forgetDraft(chat);// the server drops the saved draft when the message arrives
  state.reply=null;state.quote=null;state.editing=null;$('#reply-area').innerHTML='';
- if(!editing){markSent(current);await queueOutgoing(chat,payload);return;}
+ if(!editing){markSent(current);if(effect)playEffect(effect);await queueOutgoing(chat,payload);return;}
  restoreStashedDraft();
  try{const original=state.messages.find(m=>m.id===editing),envelope=original?.e2e?await seal(state.user.id,chat,text):null;if(original?.e2e&&!envelope)throw new Error('Не удалось зашифровать изменённое сообщение для всех участников');await api('/messages/'+editing,'PATCH',envelope?{e2e:envelope,emoji:emojiKeys(text)}:{body:text});const updated=await api('/messages/'+editing);acceptMessages(chat,[updated]);}
  catch(error){if(state.chat===chat){state.stashedDraft=input.value;input.value=text;state.editing=editing;replyBar('Редактирование',text,'edit');input.dispatchEvent(new Event('input'));}throw error;}
@@ -524,7 +537,7 @@ function messageMenu(messageId,at={}){
   article?.classList.add('menu-open');m.menuQuote=quote;
   const el=popover({...at,align:'end',className:'message-ctx',label:'Действия с сообщением',onClose:()=>article?.classList.remove('menu-open'),html:`${reactions?`<div class="ctx-reactions" role="group" aria-label="Реакции">${quickReactions.map((e,i)=>`<button type="button" data-quick-reaction="${e}" aria-label="Реакция ${e}" ${i>5?'class="extra"':''}>${e}</button>`).join('')}<button type="button" class="extra" data-quick-reaction="" aria-label="Убрать реакцию" title="Убрать реакцию">${icon('close')}</button><button type="button" class="more-reactions" aria-label="Все реакции" aria-expanded="false">${icon('down')}</button></div>`:''}${items.map(([action,ic,label])=>action==='sep'?'<div class="ctx-sep" role="separator"></div>':menuItem(`data-action="${action}"`,icon(ic),label,action==='delete'?'data-danger':'')).join('')}`});
   el.querySelector('.more-reactions')?.addEventListener('click',e=>{const row=el.querySelector('.ctx-reactions');row.classList.toggle('expanded');e.currentTarget.setAttribute('aria-expanded',String(row.classList.contains('expanded')));});
-  el.querySelectorAll('[data-quick-reaction]').forEach(b=>b.onclick=guard(async()=>{closePopover();await api('/reactions','POST',{message:m.id,emoji:b.dataset.quickReaction});await loadMessages(false);}));
+  el.querySelectorAll('[data-quick-reaction]').forEach(b=>b.onclick=guard(async()=>{const emoji=b.dataset.quickReaction,from=b.getBoundingClientRect(),adding=!!emoji&&m.myReaction!==emoji;closePopover();const done=setReaction(m.id,emoji);if(adding)flyReaction(from,emoji,m.id);await done;}));
   el.querySelectorAll('[data-action]').forEach(b=>b.onclick=guard(async()=>{closePopover();await messageAction(b.dataset.action,m);}));
 }
 async function messageAction(action,m){
