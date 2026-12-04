@@ -7,8 +7,15 @@ import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
 import {safeFetch,checkURL} from './safe-fetch.js';
 
 const digest=text=>createHash('sha256').update(String(text)).digest('hex');
+// Address of a mini app: a public https page, or one of the apps bundled with Cipherion (/miniapps/…),
+// which run in a sandbox without access to Cipherion's own origin.
+export function webAppURL(raw){
+  const value=String(raw??'').trim();if(!value||value.length>512)return null;
+  if(/^\/miniapps\/[A-Za-z0-9_\-/.]+$/.test(value)&&!value.includes('..'))return value;
+  const url=checkURL(value);return url&&url.protocol==='https:'?url.href:null;
+}
 // Inline keyboard under a bot message: rows of buttons that either send callback_data back to
-// the bot (callback_query update) or open a link.
+// the bot (callback_query update), open a link, or open the bot's mini app (web_app).
 export function parseMarkup(raw){
   if(raw===undefined||raw===null||raw==='')return null;
   let value=raw;if(typeof value==='string'){try{value=JSON.parse(value);}catch{value=null;}}
@@ -20,8 +27,9 @@ export function parseMarkup(raw){
     return row.map(b=>{
       const text=String(b?.text??'').trim().slice(0,64);if(!text)bad('у кнопки нет текста');
       if(typeof b.url==='string'){let url;try{url=new URL(b.url);}catch{bad('некорректная ссылка');}if(!['https:','http:'].includes(url.protocol)||b.url.length>512)bad('ссылка должна начинаться с https://');return {text,url:url.href};}
+      if(b.web_app!==undefined){const url=webAppURL(b.web_app?.url);if(!url)bad('web_app.url: публичный адрес https://');return {text,web_app:{url}};}
       if(typeof b.callback_data==='string'){if(!b.callback_data||Buffer.byteLength(b.callback_data)>64)bad('callback_data: от 1 до 64 байт');return {text,callback_data:b.callback_data};}
-      bad('кнопке нужен url или callback_data');
+      bad('кнопке нужен url, callback_data или web_app');
     });
   });
   return out.length?{inline_keyboard:out}:null;
@@ -34,6 +42,13 @@ export function createBots({db,one,all,run,fail,now,id,clean,rate,family,privacy
     CREATE INDEX IF NOT EXISTS bot_updates_queue ON bot_updates(bot_id,id);
     CREATE TABLE IF NOT EXISTS bot_callbacks(id TEXT PRIMARY KEY,bot_id TEXT NOT NULL,user_id TEXT NOT NULL,message_id TEXT NOT NULL,created INTEGER NOT NULL,answered INTEGER DEFAULT 0);`);
   if(!all('PRAGMA table_info(messages)').some(c=>c.name==='markup'))db.exec('ALTER TABLE messages ADD COLUMN markup TEXT');
+  if(!all('PRAGMA table_info(bots)').some(c=>c.name==='menu_button'))db.exec('ALTER TABLE bots ADD COLUMN menu_button TEXT');
+  // The menu button next to the composer opens the bot's mini app. Kept in memory: every chat list asks.
+  const menus=new Map(all("SELECT user_id,menu_button FROM bots WHERE menu_button IS NOT NULL AND menu_button!=''").map(r=>{try{return [r.user_id,JSON.parse(r.menu_button)];}catch{return [r.user_id,null];}}).filter(([,v])=>v));
+  const menuOf=botId=>menus.get(botId)||null;
+  function setMenu(botId,value){if(value)menus.set(botId,value);else menus.delete(botId);run('UPDATE bots SET menu_button=? WHERE user_id=?',value?JSON.stringify(value):null,botId);}
+  // Bots that live inside the server answer through a function instead of polling or a webhook.
+  const local=new Map(),extraMethods=[];
   // A person pressed a button and waits a few seconds for answerCallbackQuery.
   const answers=new Map();
   const ids=new Set(all('SELECT user_id FROM bots').map(r=>r.user_id));
@@ -47,7 +62,7 @@ export function createBots({db,one,all,run,fail,now,id,clean,rate,family,privacy
     const row=one('SELECT b.*,u.username,u.name FROM bots b JOIN users u ON u.id=b.user_id WHERE b.token_hash=?',digest(token));
     return row&&timingSafeEqual(Buffer.from(row.token_hash),Buffer.from(digest(token)))?row:null;
   }
-  const view=row=>({id:row.user_id,username:row.username,name:row.name,description:row.description||'',webhook:row.webhook||'',created:row.created});
+  const view=row=>({id:row.user_id,username:row.username,name:row.name,description:row.description||'',webhook:row.webhook||'',menu:menuOf(row.user_id),created:row.created});
   const ownBot=(owner,botId)=>{const row=one('SELECT b.*,u.username,u.name FROM bots b JOIN users u ON u.id=b.user_id WHERE b.user_id=? AND b.owner_id=?',botId,owner);if(!row)fail(404,'Бот не найден');return row;};
 
   function chatPayload(chat){return {id:chat.id,type:chat.kind==='direct'?'private':chat.kind,title:chat.kind==='direct'?undefined:chat.title};}
@@ -61,9 +76,15 @@ export function createBots({db,one,all,run,fail,now,id,clean,rate,family,privacy
     if(!m||m.deleted)return;
     for(const r of all("SELECT user_id FROM members WHERE chat_id=? AND role!='banned'",m.chat_id)){
       if(!isBot(r.user_id)||r.user_id===m.user_id)continue;
-      run('INSERT INTO bot_updates(bot_id,payload,created) VALUES(?,?,?)',r.user_id,JSON.stringify({message:messagePayload(m)}),now());
-      wake(r.user_id);
+      enqueue(r.user_id,{message:messagePayload(m)});
     }
+  }
+  // Hands an update to the bot: queued for getUpdates or a webhook, or passed to a built-in bot.
+  function enqueue(botId,update){
+    const handler=local.get(botId);
+    if(handler){queueMicrotask(()=>Promise.resolve().then(()=>handler(update)).catch(error=>logFailure('local_bot_failed',error)));return;}
+    run('INSERT INTO bot_updates(bot_id,payload,created) VALUES(?,?,?)',botId,JSON.stringify(update),now());
+    wake(botId);
   }
   function memberChat(bot,chatId){
     const chat=one('SELECT * FROM chats WHERE id=?',String(chatId||''));
@@ -123,8 +144,18 @@ export function createBots({db,one,all,run,fail,now,id,clean,rate,family,privacy
         run('UPDATE bots SET webhook=?,secret=? WHERE user_id=?',url,secret||'',bot.user_id);return true;
       }
       case 'deleteWebhook':{run("UPDATE bots SET webhook='' WHERE user_id=?",bot.user_id);if(b.drop_pending_updates)run('DELETE FROM bot_updates WHERE bot_id=?',bot.user_id);return true;}
+      case 'setChatMenuButton':{
+        let button=b.menu_button;if(typeof button==='string'){try{button=JSON.parse(button);}catch{button=null;}}
+        if(!button||button.type==='default'||button.type==='commands'){setMenu(bot.user_id,null);return true;}
+        if(button.type!=='web_app')fail(400,'menu_button.type: web_app или default');
+        const text=clean(button.text,32),url=webAppURL(button.web_app?.url);
+        if(!text)fail(400,'menu_button.text: от 1 до 32 символов');if(!url)fail(400,'menu_button.web_app.url: публичный адрес https://');
+        setMenu(bot.user_id,{text,url});return true;
+      }
+      case 'getChatMenuButton':{const m=menuOf(bot.user_id);return m?{type:'web_app',text:m.text,web_app:{url:m.url}}:{type:'default'};}
       case 'getWebhookInfo':{const q=one('SELECT COUNT(*) n,MAX(attempts) a FROM bot_updates WHERE bot_id=?',bot.user_id);return {url:bot.webhook||'',pending_update_count:q.n,last_error_attempts:q.a||0};}
     }
+    for(const extra of extraMethods){const result=await extra(bot,method,b);if(result!==undefined)return result;}
     fail(404,'Неизвестный метод');
   }
 
@@ -183,7 +214,14 @@ export function createBots({db,one,all,run,fail,now,id,clean,rate,family,privacy
       const description=b.description===undefined?row.description:clean(b.description,500);
       if(b.webhook!==undefined&&b.webhook&&(!checkURL(b.webhook)||!String(b.webhook).startsWith('https://')))fail(400,'Вебхук должен быть публичным адресом https://');
       run('UPDATE users SET name=?,bio=? WHERE id=?',name,description,row.user_id);
+      let menu;
+      if(b.menu_url!==undefined){
+        const url=String(b.menu_url||'').trim();
+        if(url){menu={text:clean(b.menu_text,32)||'Открыть',url:webAppURL(url)};if(!menu.url)fail(400,'Адрес мини-приложения: публичный адрес https://');}
+        else menu=null;
+      }
       run('UPDATE bots SET description=?,webhook=? WHERE user_id=?',description,b.webhook===undefined?row.webhook:String(b.webhook||''),row.user_id);
+      if(menu!==undefined)setMenu(row.user_id,menu);
       json(view(ownBot(user.id,row.user_id)));return true;
     }
     if(!match[2]&&req.method==='DELETE'){
@@ -193,7 +231,7 @@ export function createBots({db,one,all,run,fail,now,id,clean,rate,family,privacy
         run('DELETE FROM sessions WHERE user_id=?',row.user_id);
         run("UPDATE users SET username=NULL,name='Удалённый бот',bio='' WHERE id=?",row.user_id);
         run('DELETE FROM bots WHERE user_id=?',row.user_id);db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}
-      ids.delete(row.user_id);json({ok:true});return true;
+      ids.delete(row.user_id);menus.delete(row.user_id);json({ok:true});return true;
     }
     fail(405,'Метод не поддерживается');
   }
@@ -206,8 +244,7 @@ export function createBots({db,one,all,run,fail,now,id,clean,rate,family,privacy
     const queryId=randomBytes(12).toString('hex'),from=one('SELECT id,username,name FROM users WHERE id=?',user.id);
     run('DELETE FROM bot_callbacks WHERE created<?',now()-3600_000);
     run('INSERT INTO bot_callbacks(id,bot_id,user_id,message_id,created) VALUES(?,?,?,?,?)',queryId,m.user_id,user.id,m.id,now());
-    run('INSERT INTO bot_updates(bot_id,payload,created) VALUES(?,?,?)',m.user_id,JSON.stringify({callback_query:{id:queryId,from:{id:from.id,username:from.username,name:from.name,is_bot:false},message:messagePayload(m),chat_instance:m.chat_id,data}}),now());
-    wake(m.user_id);
+    enqueue(m.user_id,{callback_query:{id:queryId,from:{id:from.id,username:from.username,name:from.name,is_bot:false},message:messagePayload(m),chat_instance:m.chat_id,data}});
     return new Promise(resolve=>{answers.set(queryId,resolve);setTimeout(()=>{if(answers.get(queryId)===resolve){answers.delete(queryId);resolve({});}},8000).unref?.();});
   }
   // A bot made by the server on a person's behalf (the personal Cypher remote, server/cypher-link.js).
@@ -227,7 +264,11 @@ export function createBots({db,one,all,run,fail,now,id,clean,rate,family,privacy
     run('DELETE FROM members WHERE user_id=?',botId);run('DELETE FROM bot_updates WHERE bot_id=?',botId);
     run('DELETE FROM sessions WHERE user_id=?',botId);
     run("UPDATE users SET username=NULL,name='Удалённый бот',bio='' WHERE id=?",botId);
-    run('DELETE FROM bots WHERE user_id=?',botId);ids.delete(botId);
+    run('DELETE FROM bots WHERE user_id=?',botId);ids.delete(botId);menus.delete(botId);local.delete(botId);
   }
-  return {route,notify,isBot,tick,press,createOwned,issueToken,ownedBy,removeBot};
+  // Calls the bot API as a bot (used by built-in bots).
+  const call=(botId,method,params={})=>{const row=one('SELECT b.*,u.username,u.name FROM bots b JOIN users u ON u.id=b.user_id WHERE b.user_id=?',botId);if(!row)fail(404,'Бот не найден');return api(row,method,params);};
+  const attach=(botId,handler)=>local.set(botId,handler);
+  const extend=handler=>extraMethods.push(handler);
+  return {route,notify,isBot,tick,press,createOwned,issueToken,ownedBy,removeBot,enqueue,call,attach,extend,menuOf,setMenu,messagePayload,chatPayload};
 }

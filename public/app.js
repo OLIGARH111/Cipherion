@@ -57,6 +57,7 @@ import {initPasscode} from './passcode.js';
 import {translateMessage,translationHTML,translationOf,looksForeign,readersDialog,setupQuoteSelection,selectedQuote,waveformOf,waveHTML,bindWaves,quoteLabel} from './message-tools.js';
 import {folderTabsHTML,bindFolderTabs,folderChats,folderMenuDialog} from './folders.js';
 import {botKeyboard,bindBotButtons} from './bot-buttons.js';
+import {openMiniApp} from './miniapp.js';
 import {sendTransfer,historyPage} from './key-transfer.js';
 
 export const state={user:null,settings:{},chats:[],chat:null,messages:[],tab:'chat',reply:null,editing:null,events:null,recording:null,mode:'voice'};
@@ -306,10 +307,17 @@ export async function openChat(chatId,fresh=false){
   $('#draft').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!e.repeat&&state.settings.enter!==false){e.preventDefault();guard(sendText)();}else if(e.key==='ArrowUp'&&!e.target.value&&!e.shiftKey&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!state.editing){if(editLast())e.preventDefault();}};
   $('#draft').oninput=e=>{const el=$('#draft');warmKeys(state.user.id,chatId);if(!state.editing&&state.chat===chatId)saveDraft(chatId,el.value);el.style.height='auto';el.style.height=Math.min(el.scrollHeight,200)+'px';if(el.value&&c.kind!=='saved'&&Date.now()-typingAt>2500){typingAt=Date.now();api(`/chats/${chatId}/typing`,'POST',{}).catch(()=>{});}};
   $('#attach').onclick=attachments;$('#emoji').onclick=()=>toggleEmojiPanel(state,saveSettings);
+  // A bot with a mini app gets a menu button next to the composer, as in other messengers.
+  if(c.botMenu){$('#attach').insertAdjacentHTML('beforebegin',`<button type="button" class="bot-menu-button" id="bot-menu" title="${esc(c.botMenu.text)}">${icon('bot')}<span>${esc(c.botMenu.text)}</span></button>`);$('#bot-menu').onclick=guard(()=>openMiniApp({bot:c.botMenu.bot,chat:c.id}));}
   setupComposerAI();setupStickerSuggestions(state,saveSettings);setupRecorder();setupComposeTools({getChat:selected,me:()=>state.user.id});runSlowCountdown(c);if(state.topicInfo?.closed&&!c.staff){$('#draft').disabled=true;$('#draft').placeholder='Тема закрыта';}renderMessages(true);
   if($('#draft').value){const el=$('#draft');el.style.height=Math.min(el.scrollHeight,200)+'px';}
   if(!mobile())$('#draft').focus({preventScroll:true});
   await loadMessages();
+  // An empty chat with a bot starts with «Начать» (/start).
+  if(c.kind==='direct'&&c.hasBot&&state.chat===chatId&&!state.messages.length&&$('#composer')&&!$('#bot-start')){
+    $('#mode-bar')?.insertAdjacentHTML('beforeend',`<div class="bot-start-bar"><button type="button" class="primary" id="bot-start">Начать</button></div>`);
+    $('#bot-start').onclick=guard(async()=>{$('#draft').value='/start';$('.bot-start-bar')?.remove();await sendText();});
+  }
 }
 let quoteCleanup=null;
 function bindMessageList(){

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Неон-Бэй</title>
+<link rel="stylesheet" href="game.css">
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" aria-label="Игровое поле"></canvas>
+  <div id="hud" hidden>
+    <div class="hud-left">
+      <button type="button" id="pause-btn" class="round" aria-label="Пауза">⏸</button>
+      <div class="bars"><div class="bar health" title="Здоровье"><i id="hp"></i></div><div class="bar car" id="car-bar" hidden title="Состояние машины"><i id="car-hp"></i></div></div>
+      <div id="weapon" class="chip">👊</div>
+    </div>
+    <div class="hud-right">
+      <div id="money" class="money">$0</div>
+      <div id="stars" class="stars" aria-label="Розыск">☆☆☆☆☆</div>
+      <div id="clock" class="chip small">18:00</div>
+    </div>
+    <div id="mission" class="mission" hidden></div>
+    <div id="feed" class="feed" aria-live="polite"></div>
+  </div>
+  <div id="controls" hidden>
+    <div id="stick-zone"><div id="stick"><i></i></div></div>
+    <div class="buttons">
+      <button type="button" id="btn-attack" class="act attack">👊<small>Удар</small></button>
+      <button type="button" id="btn-brake" class="act brake" hidden>🛑<small>Тормоз</small></button>
+      <button type="button" id="btn-action" class="act action">🚗<small>Сесть</small></button>
+    </div>
+  </div>
+  <section id="title" class="screen">
+    <div class="logo"><span>НЕОН</span><b>БЭЙ</b></div>
+    <p class="tag">Открытый город у океана</p>
+    <ul class="how">
+      <li>🕹 Джойстик — ходьба и руль</li>
+      <li>🚗 «Сесть» — угнать машину рядом</li>
+      <li>📦 Жёлтые маркеры — заказы за деньги</li>
+      <li>🚨 Нарушения поднимают розыск, 🎨 покрасочная его сбрасывает</li>
+    </ul>
+    <p id="best" class="best"></p>
+    <button type="button" id="play" class="big">Играть</button>
+    <button type="button" id="sound" class="link">🔊 Звук: вкл</button>
+  </section>
+  <section id="pause" class="screen" hidden>
+    <h2>Пауза</h2>
+    <p id="pause-stats" class="stats"></p>
+    <button type="button" id="resume" class="big">Продолжить</button>
+    <button type="button" id="finish" class="big secondary">Завершить и отправить результат</button>
+    <button type="button" id="sound2" class="link">🔊 Звук: вкл</button>
+  </section>
+  <section id="over" class="screen" hidden>
+    <h2 id="over-title">Вы в больнице</h2>
+    <p id="over-text"></p>
+    <button type="button" id="again" class="big">Продолжить игру</button>
+    <button type="button" id="finish2" class="big secondary">Завершить и отправить результат</button>
+  </section>
+</div>
+<script src="../sdk.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

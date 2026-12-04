@@ -24,7 +24,7 @@ const B64=n=>Buffer.alloc(n,7).toString('base64');
 const point=()=>Buffer.concat([Buffer.from([4]),Buffer.alloc(64,3)]).toString('base64');
 
 test('bot inline buttons: markup is validated, presses reach the bot and its answer reaches the person',async()=>{
-  assert.throws(()=>parseMarkup({inline_keyboard:[[{text:'x'}]]}),/url или callback_data/);
+  assert.throws(()=>parseMarkup({inline_keyboard:[[{text:'x'}]]}),/url, callback_data или web_app/);
   assert.throws(()=>parseMarkup({inline_keyboard:[[{text:'x',url:'javascript:alert(1)'}]]}),/https/);
   assert.throws(()=>parseMarkup({inline_keyboard:[[{text:'x',callback_data:'y'.repeat(65)}]]}),/64/);
   assert.deepEqual(parseMarkup('{"inline_keyboard":[[{"text":"Да","callback_data":"yes"}]]}'),{inline_keyboard:[[{text:'Да',callback_data:'yes'}]]});
