@@ -331,11 +331,19 @@ export async function openChat(chatId,fresh=false){
   if($('#draft').value){const el=$('#draft');el.style.height=Math.min(el.scrollHeight,200)+'px';}
   if(!mobile())$('#draft').focus({preventScroll:true});
   await loadMessages();
-  // An empty chat with a bot starts with «Начать» (/start).
-  if(c.kind==='direct'&&c.hasBot&&state.chat===chatId&&!state.messages.length&&$('#composer')&&!$('#bot-start')){
-    $('#mode-bar')?.insertAdjacentHTML('beforeend',`<div class="bot-start-bar"><button type="button" class="primary" id="bot-start">Начать</button></div>`);
-    $('#bot-start').onclick=guard(async()=>{$('#draft').value='/start';$('.bot-start-bar')?.remove();await sendText();});
-  }
+  if(c.kind==='direct'&&c.hasBot&&state.chat===chatId&&!state.messages.length&&$('#composer')&&!$('#bot-start'))showBotStart(chatId);
+}
+// An empty chat with a bot shows one big «Старт» in place of the composer, in the colour of the
+// person's theme; it sends /start and brings the composer back.
+function showBotStart(chatId){
+  const wrap=$('.composer-wrap'),inner=wrap?.querySelector('.composer-inner');if(!inner)return;
+  inner.style.display='none';
+  wrap.insertAdjacentHTML('beforeend',`<div class="bot-start" id="bot-start-box"><div class="bot-start-hint" role="note">${icon('down')}<span>Чтобы использовать бота, нажмите здесь</span></div><button type="button" class="bot-start-button" id="bot-start">Старт</button></div>`);
+  $('#bot-start').onclick=guard(async()=>{
+    if(state.chat!==chatId)return;
+    $('#bot-start-box')?.remove();inner.style.display='';
+    $('#draft').value='/start';await sendText();
+  });
 }
 let quoteCleanup=null;
 function bindMessageList(){
