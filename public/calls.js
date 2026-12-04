@@ -103,6 +103,16 @@ export function createCalls(state,iceServers){
   function waitingFace(){const chat=chatOf();if(chat?.kind==='direct'){const m=chat.members?.find(x=>x.user_id!==state.user.id);return {name:m?.name||chat.title,avatar:m?.avatar||chat.avatar};}return {name:chat?.title||current.name||'Звонок',avatar:chat?.avatar};}
   function voiceFace(name,media){return `<div class="call-face"><div class="call-voice"><i></i><i></i>${avatar(name,media,'large')}</div><b>${esc(name)}</b></div>`;}
   function controlButton(id,name,label,extra=''){return `<button type="button" class="call-btn ${extra}" id="${id}" aria-label="${esc(label)}"><span>${icon(name)}</span><small>${esc(label)}</small></button>`;}
+  // The minimised call window can be dragged anywhere on the screen; it stays where it was dropped.
+  let miniPos=null,movedMini=false;
+  function clampMini(box,x,y){const r=box.getBoundingClientRect(),m=8;return [Math.max(m,Math.min(window.innerWidth-r.width-m,x)),Math.max(m,Math.min(window.innerHeight-r.height-m,y))];}
+  function placeMini(box){if(!box)return;if(!minimized||!miniPos){for(const k of ['left','top','right','bottom'])box.style.removeProperty(k);return;}const [x,y]=clampMini(box,miniPos[0],miniPos[1]);box.style.left=x+'px';box.style.top=y+'px';box.style.right='auto';box.style.bottom='auto';}
+  function dragMini(box){let start=null;
+    const move=e=>{if(!start||e.pointerId!==start.id)return;const dx=e.clientX-start.x,dy=e.clientY-start.y;if(!start.moved&&Math.hypot(dx,dy)<6)return;if(!start.moved){start.moved=true;box.classList.add('dragging');}e.preventDefault();miniPos=clampMini(box,start.left+dx,start.top+dy);placeMini(box);};
+    const end=e=>{if(!start||e.pointerId!==start.id)return;window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',end);window.removeEventListener('pointercancel',end);if(start.moved){movedMini=true;box.classList.remove('dragging');setTimeout(()=>{movedMini=false;},350);}start=null;};
+    box.addEventListener('pointerdown',e=>{if(!minimized||e.target.closest('#hangup')||e.button>0)return;const r=box.getBoundingClientRect();start={x:e.clientX,y:e.clientY,left:r.left,top:r.top,id:e.pointerId,moved:false};window.addEventListener('pointermove',move,{passive:false});window.addEventListener('pointerup',end);window.addEventListener('pointercancel',end);});
+  }
+  window.addEventListener('resize',()=>placeMini(root.querySelector('.call-overlay.minimized')));
   function render(){
     const face=waitingFace();
     root.innerHTML=`<section class="call-overlay tg-call ${minimized?'minimized':''}">
@@ -112,8 +122,10 @@ export function createCalls(state,iceServers){
       <div class="call-controls">${controlButton('toggle-camera','video','Камера')}${controlButton('toggle-mic','mic','Микрофон')}${controlButton('hangup','phone','Завершить','hangup')}</div>
     </section>`;
     $('#local-video').srcObject=local;
-    $('#minimize-call').onclick=e=>{e.stopPropagation();minimized=!minimized;$('.call-overlay').classList.toggle('minimized',minimized);};
-    $('.call-overlay').onclick=e=>{if(minimized&&!e.target.closest('#hangup')){minimized=false;$('.call-overlay').classList.remove('minimized');}};
+    const setMinimized=v=>{minimized=v;const box=$('.call-overlay');box.classList.toggle('minimized',v);placeMini(box);};
+    $('#minimize-call').onclick=e=>{e.stopPropagation();setMinimized(!minimized);};
+    $('.call-overlay').onclick=e=>{if(minimized&&!e.target.closest('#hangup')&&!movedMini){setMinimized(false);}movedMini=false;};
+    dragMini($('.call-overlay'));placeMini($('.call-overlay'));
     $('#toggle-mic').onclick=()=>{local.getAudioTracks().forEach(t=>t.enabled=!t.enabled);controls();};
     $('#toggle-camera').onclick=guard(async()=>{const track=local.getVideoTracks()[0];if(track)track.enabled=!track.enabled;else{const stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:960},height:{ideal:540},facingMode:facing}});const track=stream.getVideoTracks()[0];local.addTrack(track);for(const p of peers.values())if(p.attached)p.pc.addTrack(track,local);await sfuLink?.setTrack('video',track);$('#local-video').srcObject=local;}tellCamera();controls();});
     $('#flip-camera').onclick=guard(async e=>{e.stopPropagation();const old=local.getVideoTracks()[0];if(!old)throw new Error('Сначала включите камеру');const next=facing==='user'?'environment':'user';const stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:960},height:{ideal:540},facingMode:{exact:next}},audio:false}).catch(()=>navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:next}},audio:false}));const track=stream.getVideoTracks()[0];track.enabled=old.enabled;try{for(const p of peers.values()){const sender=p.pc.getSenders().find(s=>s.track===old);if(sender)await sender.replaceTrack(track);}await sfuLink?.setTrack('video',track);local.removeTrack(old);old.stop();local.addTrack(track);facing=track.getSettings().facingMode||next;$('#local-video').srcObject=local;controls();}catch(error){track.stop();throw error;}});
@@ -235,8 +247,11 @@ export function createCalls(state,iceServers){
     if(current?.room&&current.chat===chat.id)return;
     if(current||incoming||starting)throw new Error('Сначала завершите текущий звонок');
     starting=true;unlockAudio();
-    try{local=await media(video);const config=await api('/rtc-config');iceServers=config.iceServers;
-      const view=await api('/calls','POST',{chat:chat.id,room:true});current=view;render();status('Подключение к комнате…');
+    // Subscribers of a channel broadcast listen: their microphone stays off and the controls are hidden.
+    const listener=chat.kind==='channel'&&!chat.staff;
+    try{local=await media(video);if(listener)local.getAudioTracks().forEach(t=>t.enabled=false);const config=await api('/rtc-config');iceServers=config.iceServers;
+      const view=await api('/calls','POST',{chat:chat.id,room:true});current=view;render();status(listener?'Подключение к трансляции…':'Подключение к комнате…');
+      if(listener){for(const id of ['toggle-mic','toggle-camera'])$('#'+id)?.setAttribute('hidden','');$('.call-overlay')?.classList.add('listener');}
       await action('join');startPing();
       if(view.sfu)await connectSfu();else for(const remote of view.participants)if(remote!==state.user.id)peer(remote);
     }catch(error){stop();throw error;}finally{starting=false;}

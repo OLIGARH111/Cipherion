@@ -6,7 +6,7 @@ import {profileStudio,profileVisual,profileEffect,profileBackground} from './pro
 import {renderCustom,renderToken} from './stickers.js';
 import {pickBadge,setBadge} from './badge-picker.js';
 import {$,esc,avatar,api,upload,modal,guard,toast,lastSeenText,vipBadge} from './ui.js';
-import {showStories,storyArchive} from './stories.js';
+import {showStories,storyArchive,storyBackground,newStory} from './stories.js';
 import {prepareAvatar,pickImage,pickImages,preparePhoto} from './media-compress.js';
 let context;
 export function configureProfiles(c){context=c;}
@@ -22,7 +22,7 @@ function heroPattern(a){const list=(a.patternEmoji||[]).filter(Boolean);if(!list
  return `<div class="tgp-pattern ${a.patternMotion?'pattern-motion':''}" aria-hidden="true" style="filter:blur(${Number(a.patternBlur)||0}px)">${field}${ring}</div>`;}
 // Colours of a photo, read from a tiny copy: a gradient for the profile and a soft «spread» of the picture.
 const photoColors=new Map();
-function readPhoto(src){if(photoColors.has(src))return photoColors.get(src);const job=new Promise(resolve=>{const img=new Image();img.onload=()=>{try{const W=3,H=4,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,W,H);const d=x.getImageData(0,0,W,H).data;
+export function readPhoto(src){if(photoColors.has(src))return photoColors.get(src);const job=new Promise(resolve=>{const img=new Image();img.onload=()=>{try{const W=3,H=4,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,W,H);const d=x.getImageData(0,0,W,H).data;
  const at=(i,j)=>[d[(j*W+i)*4],d[(j*W+i)*4+1],d[(j*W+i)*4+2]],row=j=>[0,1,2].map(k=>Math.round((at(0,j)[k]+at(1,j)[k]+at(2,j)[k])/3));
  const hex=([r,g,b],dark=0)=>'#'+[r,g,b].map(v=>Math.round(v*(1-dark)).toString(16).padStart(2,'0')).join('');
  // Soft blobs of the photo's colours, each where it sits in the picture: the photo «spreads» without any pixels showing.
@@ -34,11 +34,24 @@ function mediaTab(kind,rows){
  if(kind==='links')return `<div class="tgp-list">${rows.map(m=>{const link=(String(m.body).match(/https?:\/\/\S+/)||[''])[0];return `<a class="tgp-row" href="${esc(link)}" target="_blank" rel="noopener noreferrer"><i>${icon('link')}</i><span><b>${esc(link.replace(/^https?:\/\//,'').slice(0,60))}</b><small>${esc(String(m.body).slice(0,90))}</small></span></a>`;}).join('')}</div>`;
  return `<div class="tgp-list">${rows.map(m=>`<a class="tgp-row" href="${accountURL('/api/media/'+encodeURIComponent(m.media_id))}" target="_blank" rel="noopener"><i>${icon(kind==='voice'?'mic':'file')}</i><span><b>${esc(m.body||(kind==='voice'?'Голосовое сообщение':'Файл'))}</b><small>${new Date(m.created).toLocaleString('ru',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</small></span></a>`).join('')}</div>`;
 }
+// Stories in a profile: a grid of tall tiles under «Публикации», as in Telegram, with the albums
+// (highlights) as filters above it instead of a single row of buttons.
+export function storyTileHTML(s,i){const d=s.design||{},label=s.highlight||'';
+ const face=s.kind==='photo'&&s.media?`<img src="${previewURL(s.media)}" alt="" loading="lazy" decoding="async">`:s.kind==='video'&&s.media?`<video src="${accountURL('/api/media/'+encodeURIComponent(s.media))}#t=0.1" muted playsinline preload="metadata"></video><i class="story-tile-kind">${icon('video')}</i>`:`<span class="story-tile-text" style="background:${esc(storyBackground(d))};color:${esc(d.color||'#fff')}">${esc(String(s.caption||'').slice(0,120))}</span>`;
+ const caption=s.kind!=='text'&&s.caption?`<small>${esc(s.caption.slice(0,60))}</small>`:'';
+ return `<button type="button" class="story-tile" data-profile-story="${i}" aria-label="${esc(label||'История')}${s.caption?': '+esc(s.caption.slice(0,60)):''}">${face}<span class="story-tile-foot">${label?`<b>${esc(label)}</b>`:''}${caption}<time>${new Date(s.created).toLocaleDateString('ru',{day:'numeric',month:'short'})}</time></span></button>`;}
+export function bindStoryGrid(pane,stories,own){const albums=[...new Set(stories.map(s=>s.highlight).filter(Boolean))];let album='';
+ const draw=()=>{const shown=stories.map((s,i)=>[s,i]).filter(([s])=>!album||s.highlight===album);
+  pane.innerHTML=`<div class="story-albums">${albums.length||own?`<button type="button" class="chip ${album?'':'active'}" data-story-album="">Все истории</button>`:''}${albums.map(a=>`<button type="button" class="chip ${album===a?'active':''}" data-story-album="${esc(a)}">${esc(a)}</button>`).join('')}${own?`<button type="button" class="story-add" id="story-add">+ Добавить историю</button>`:''}</div>${shown.length?`<div class="story-grid">${shown.map(([s,i])=>storyTileHTML(s,i)).join('')}</div>`:`<p class="tgp-empty">${own?'Здесь появятся ваши истории и подборки':'Историй пока нет'}</p>`}`;
+  pane.querySelectorAll('[data-story-album]').forEach(b=>b.onclick=()=>{album=b.dataset.storyAlbum;draw();});
+  pane.querySelectorAll('[data-profile-story]').forEach(b=>b.onclick=()=>{const list=shown.map(([s])=>s),at=shown.findIndex(([,i])=>i===Number(b.dataset.profileStory));showStories(list,Math.max(0,at));});
+  const add=pane.querySelector('#story-add');if(add)add.onclick=()=>{$('#modal').close();newStory();};};
+ draw();}
 export async function extendedProfile(user){const p=await api('/profile?user='+encodeURIComponent(user));const stories=await api('/stories?user='+encodeURIComponent(user));const a=p.profile||{};
  const full=[p.name,p.surname].filter(Boolean).join(' ')||'Без имени',expired=a.statusExpires&&a.statusExpires<Date.now(),badge=a.badge||p.vipBadge||'✦',statusText=expired?'':a.status||'';
  const muted=!!(p.chat&&context?.state.settings.muted?.includes(p.chat));
  const groups={media:[],files:[],voice:[],links:[]};for(const m of p.media||[])for(const [k,kinds]of Object.entries(mediaKinds))if(kinds.includes(m.kind)&&(k==='links'?/https?:\/\//.test(m.body||''):m.media_id))groups[k].push(m);
- const tabs=[['media','Медиа'],['files','Файлы'],['voice','Голосовые'],['links','Ссылки']].filter(([k])=>groups[k].length);if(p.shared?.length)tabs.push(['groups','Группы']);
+ const tabs=[['media','Медиа'],['files','Файлы'],['voice','Голосовые'],['links','Ссылки']].filter(([k])=>groups[k].length);if(p.shared?.length)tabs.push(['groups','Группы']);if(stories.length||p.own)tabs.unshift(['posts','Публикации']);
  const rows=[[p.username?'@'+p.username:'','имя пользователя'],[p.phone,'телефон'],[p.email,'email'],[a.description||p.bio,'о себе'],[p.birthday?new Date(p.birthday+'T00:00').toLocaleDateString('ru',{day:'numeric',month:'long',year:'numeric'}):'','день рождения'],[p.pinned,'закреплено']].filter(([v])=>v);
  const round=(id,ic,label,extra='')=>`<button type="button" class="tgp-action" ${id} aria-label="${label}" title="${label}" ${extra}><i>${icon(ic)}</i><small>${label}</small></button>`;
  const actions=p.own?round('id="profile-edit-all"','edit','Изменить')+round('id="tgp-set-badge"','star','Значок')+round('id="tgp-appearance"','palette','Оформление')+round('id="profile-story-archive"','history','Архив')
@@ -55,7 +68,6 @@ export async function extendedProfile(user){const p=await api('/profile?user='+e
   ${p.own?'':`<div class="tgp-more" id="tgp-more" hidden>${[['write','chat','Написать'],['share','arrow','Поделиться профилем'],['contact','plus','Добавить в контакты'],['block','lock','Заблокировать'],['report','info','Пожаловаться']].map(([k,ic,t])=>`<button type="button" class="pe-link ${k==='block'||k==='report'?'danger':''}" data-profile-action="${k}"><i>${icon(ic)}</i><span><b>${t}</b></span></button>`).join('')}</div>`}
  </header>
  ${rows.length||a.links?.length?`<section class="tgp-card">${rows.map(([v,k])=>`<div class="tgp-field"><small>${k}</small><p>${esc(v)}</p></div>`).join('')}${(a.links||[]).length?`<div class="tgp-field"><small>ссылки</small>${a.links.map(l=>`<p><a href="${esc(l)}" target="_blank" rel="noopener noreferrer">${esc(l.replace(/^https?:\/\//,''))}</a></p>`).join('')}</div>`:''}</section>`:''}
- ${stories.length?`<section class="tgp-stories">${stories.map((s,i)=>`<button type="button" class="chip" data-profile-story="${i}">${esc(s.highlight||'История')}${s.caption?' · '+esc(s.caption.slice(0,25)):''}</button>`).join('')}</section>`:''}
  ${tabs.length?`<nav class="tgp-tabs" role="tablist">${tabs.map(([k,t],i)=>`<button type="button" role="tab" data-tgp-tab="${k}" class="${i?'':'active'}" aria-selected="${!i}">${t}</button>`).join('')}</nav><div class="tgp-pane" id="tgp-pane"></div>`:`<p class="tgp-empty">${p.own?'Здесь появятся ваши истории и подборки':'Здесь появятся общие фото, файлы, ссылки и группы'}</p>`}
  </div>`,true);
  const dialog=$('#modal'),gestures=new AbortController();dialog.classList.add('tgp-modal');dialog.addEventListener('close',()=>{dialog.classList.remove('tgp-modal');dialog.style.removeProperty('--tgp-bg');gestures.abort();},{once:true});
@@ -73,10 +85,9 @@ export async function extendedProfile(user){const p=await api('/profile?user='+e
   else if(expanded&&dy<-24){e.preventDefault();startY=null;setExpanded(false);}},{...opts,passive:false});
  dialog.addEventListener('touchend',()=>{hero.style.transform='';if(pulled>70)setExpanded(true);startY=null;pulled=0;},opts);
  dialog.addEventListener('scroll',()=>{if(expanded&&dialog.scrollTop>140)setExpanded(false);},{...opts,passive:true});
- const showTab=k=>{document.querySelectorAll('[data-tgp-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tgpTab===k);b.setAttribute('aria-selected',b.dataset.tgpTab===k);});const pane=$('#tgp-pane');if(!pane)return;pane.innerHTML=k==='groups'?`<div class="tgp-list">${p.shared.map(c=>`<button type="button" class="tgp-row" data-shared-chat="${c.id}">${avatar(c.title,'','small')}<span><b>${esc(c.title)}</b><small>${c.kind==='channel'?'канал':'группа'}</small></span></button>`).join('')}</div>`:mediaTab(k,groups[k]);pane.querySelectorAll('[data-shared-chat]').forEach(b=>b.onclick=guard(async()=>{$('#modal').close();await context.openChat(b.dataset.sharedChat);}));};
+ const showTab=k=>{document.querySelectorAll('[data-tgp-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tgpTab===k);b.setAttribute('aria-selected',b.dataset.tgpTab===k);});const pane=$('#tgp-pane');if(!pane)return;if(k==='posts'){bindStoryGrid(pane,stories,p.own);return;}pane.innerHTML=k==='groups'?`<div class="tgp-list">${p.shared.map(c=>`<button type="button" class="tgp-row" data-shared-chat="${c.id}">${avatar(c.title,'','small')}<span><b>${esc(c.title)}</b><small>${c.kind==='channel'?'канал':'группа'}</small></span></button>`).join('')}</div>`:mediaTab(k,groups[k]);pane.querySelectorAll('[data-shared-chat]').forEach(b=>b.onclick=guard(async()=>{$('#modal').close();await context.openChat(b.dataset.sharedChat);}));};
  document.querySelectorAll('[data-tgp-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.tgpTab));if(tabs.length)showTab(tabs[0][0]);
  profileEffect(a,p.id,context?.state.settings);const gallery=()=>{const photos=[p.avatar,...(a.gallery||[])].filter(Boolean);if(!photos.length){if(stories.length)showStories(stories,0);return;}let index=0;modal('Фото профиля','<img id="full-avatar" style="width:100%;object-fit:contain;max-height:70dvh"><div class="row"><button class="secondary" id="prev-avatar">Назад</button><button class="secondary" id="next-avatar">Далее</button></div>',true);const draw=()=>{$('#full-avatar').src=accountURL('/api/media/'+encodeURIComponent(photos[index]));};$('#prev-avatar').onclick=()=>{index=(index+photos.length-1)%photos.length;draw();};$('#next-avatar').onclick=()=>{index=(index+1)%photos.length;draw();};draw();};$('.tgp-avatar').onclick=()=>photo?setExpanded(true):gallery();if($('.tgp-photo'))$('.tgp-photo').onclick=gallery;
- document.querySelectorAll('[data-profile-story]').forEach(b=>b.onclick=()=>showStories(stories,Number(b.dataset.profileStory)));
  if(p.own){const choose=guard(async()=>{if(!p.vip){toast('Значок у имени доступен с Cipherion VIP');await editExtendedProfile();return;}if(await setBadge(badge)!==null)await extendedProfile(user);});if($('#tgp-badge'))$('#tgp-badge').onclick=choose;$('#tgp-set-badge').onclick=choose;$('#profile-edit-all').onclick=guard(editProfile);$('#tgp-appearance').onclick=guard(editExtendedProfile);$('#profile-story-archive').onclick=guard(storyArchive);return;}
  $('#tgp-more-toggle').onclick=()=>{const more=$('#tgp-more');more.hidden=!more.hidden;$('#tgp-more-toggle').setAttribute('aria-expanded',!more.hidden);};
  async function chat(){const c=await api('/chats','POST',{users:[user]});await context.refresh();return c;}

@@ -72,6 +72,16 @@ const publicUser = (u, viewer) => ({...privacy.project(u, viewer, streams.has(u?
 const streams = new Map(), liveCalls = new Map(), limits = new Map();
 // Uploads are streamed to disk, so several can run at once; a per-user cap keeps one account from taking them all.
 let uploadsInFlight=0;const userUploads=new Map();
+// A phone number from a device's address book in the form the profiles keep it: +<country><number>.
+// Russian numbers written as 8XXXXXXXXXX or without a country code become +7XXXXXXXXXX.
+function normalizePhone(value) {
+  const raw = String(value ?? '').trim(); if (!raw || raw.length > 40) return '';
+  let digits = raw.replace(/\D/g, ''); const plus = raw.startsWith('+') || raw.startsWith('00');
+  if (raw.startsWith('00')) digits = digits.slice(2);
+  else if (!plus && digits.length === 11 && digits.startsWith('8')) digits = '7' + digits.slice(1);
+  else if (!plus && digits.length === 10 && digits.startsWith('9')) digits = '7' + digits;
+  return /^[1-9]\d{6,14}$/.test(digits) ? '+' + digits : '';
+}
 function rate(key, count, window = 60_000) {
   const entry = limits.get(key);
   if (!entry || entry.until < now()) { limits.set(key, { n: 1, until: now() + window }); return; }
@@ -149,7 +159,9 @@ function chatView(c, user) {
   const mine = members.find(m => m.user_id === user), cleared = mine?.cleared_at || 0;
   const last = one('SELECT * FROM messages WHERE chat_id=? AND created>? AND deleted=0 ORDER BY created DESC,id DESC LIMIT 1', c.id, cleared);
   return { ...c, invite_key:undefined, canPost:allowed(mine,c,'text'),canEdit:allowed(mine,c,'edit'),canDelete:allowed(mine,c,'delete'),canPin:allowed(mine,c,'pin'),canShare:canShare(c,mine), muted:!!one('SELECT 1 FROM chat_mutes WHERE user_id=? AND chat_id=? AND (until_at=-1 OR until_at>?)',user,c.id,now()), title: c.kind === 'direct' ? members.find(m => m.user_id !== user)?.name || 'Личный чат' : c.kind === 'saved' ? 'Избранное' : c.title, cleared_at: cleared, draft: chatTools.draft(user, c.id),
-    members: members.filter(m => m.role !== 'banned').map(m => ({ ...m, ...publicUser(one('SELECT * FROM users WHERE id=?',m.user_id),user), read_at:m.user_id===user||privacy.canRead(m.user_id,c.kind)?m.read_at:0 })),
+    // In a channel only the owner and administrators see who is subscribed; a subscriber sees the staff and themselves.
+    member_count: members.filter(m => m.role !== 'banned').length,
+    members: members.filter(m => m.role !== 'banned' && (c.kind !== 'channel' || ['owner','admin'].includes(mine?.role) || m.user_id === user || ['owner','admin'].includes(m.role))).map(m => ({ ...m, ...publicUser(one('SELECT * FROM users WHERE id=?',m.user_id),user), read_at:m.user_id===user||privacy.canRead(m.user_id,c.kind)?m.read_at:0 })),
     last: last ? message(last, user) : null,
     unread: one('SELECT COUNT(*) AS n FROM messages WHERE chat_id=? AND user_id!=? AND created>? AND deleted=0', c.id, user, Math.max(mine.read_at, cleared)).n,
     mentions: chatFeatures.mentionCount(c.id, user), slowWait: chatFeatures.slowWait(c, mine, user), staff: ['owner','admin'].includes(mine?.role), hasBot: members.some(m => bots.isBot(m.user_id)), botMenu: c.kind === 'direct' ? (members.map(m => m.user_id !== user && bots.menuOf(m.user_id) ? { bot: m.user_id, text: bots.menuOf(m.user_id).text } : null).find(Boolean) || null) : null, ...antispam.view(c, mine, user) };
@@ -402,6 +414,22 @@ const server = http.createServer(async (req, res) => {
       emit(user.id,'settings',{});
       return json({ user: {...publicUser(one('SELECT * FROM users WHERE id=?', user.id),user.id),vip:vip.active(user.id)}, settings });
     }
+    // Phone book sync: the device sends the numbers the person chose to share; people who allow being found
+    // by number become their contacts. The numbers are only compared, never stored.
+    if (path === '/api/contacts/sync' && req.method === 'POST') {
+      rate('contacts-sync:' + user.id, 5, 3600_000);
+      if (!Array.isArray(b.phones) || b.phones.length > 3000) fail(400, 'Не больше 3000 номеров за раз');
+      const phones = [...new Set(b.phones.map(normalizePhone).filter(Boolean))];
+      const found = new Map();
+      for (let i = 0; i < phones.length; i += 400) {
+        const part = phones.slice(i, i + 400);
+        for (const u of all(`SELECT u.* FROM users u JOIN private_profiles p ON p.user_id=u.id WHERE p.phone IN (${part.map(() => '?').join(',')}) AND u.id!=? AND (u.username IS NULL OR u.username NOT LIKE 'deleted:%')`, ...part, user.id))
+          if (privacy.permits(u.id, user.id, 'phoneDiscovery')) { try { family.contact(user.id, u.id); found.set(u.id, u); } catch {} }
+      }
+      let added = 0;
+      for (const u of found.values()) added += run('INSERT OR IGNORE INTO contacts VALUES(?,?)', user.id, u.id).changes ? 1 : 0;
+      return json({ checked: phones.length, added, users: [...found.values()].map(u => publicUser(u, user.id)) });
+    }
     if (path === '/api/users' && req.method === 'GET') {
       const q = clean(url.searchParams.get('q'), 80).toLowerCase();
       return json(q ? all('SELECT u.* FROM users u LEFT JOIN private_profiles p ON p.user_id=u.id WHERE u.id!=? AND (username IS NULL OR username NOT LIKE \'deleted:%\') AND (instr(lower(username),?)>0 OR instr(lower(name),?)>0 OR p.phone=?) LIMIT 30', user.id, q, q,q).filter(u=>!q.startsWith('+')||privacy.permits(u.id,user.id,'phoneDiscovery')).filter(u=>{try{family.contact(user.id,u.id);return true;}catch{return false;}}).map(u=>publicUser(u,user.id)) : []);
@@ -459,7 +487,7 @@ const server = http.createServer(async (req, res) => {
       for (const u of users) run('INSERT INTO members(chat_id,user_id,role) VALUES(?,?,?)', chatId, u, u === user.id && kind !== 'direct' ? 'owner' : kind==='channel'?'subscriber':'member');
       broadcast(chatId, 'refresh', { chat: chatId }); return json(chatView(one('SELECT * FROM chats WHERE id=?', chatId), user.id), 201);
     }
-    const chatMatch = /^\/api\/chats\/([^/]+)(?:\/(messages|read|typing|members|audit))?$/.exec(path);
+    const chatMatch = /^\/api\/chats\/([^/]+)(?:\/(messages|read|typing|members|audit|shared|pinned))?$/.exec(path);
     if (chatMatch) {
       const chatId = chatMatch[1], action = chatMatch[2]; const { chat, member } = membership(chatId, user.id); family.chatAccess(chatId,user.id);
       if (!action && req.method === 'PATCH') {
@@ -468,7 +496,7 @@ const server = http.createServer(async (req, res) => {
         const avatar = b.avatar === undefined ? chat.avatar : clean(b.avatar, 200);
         if (avatar && !one("SELECT id FROM media WHERE id=? AND user_id=? AND type IN ('image/png','image/jpeg','image/webp','image/gif')", avatar, user.id)) fail(400, 'Недопустимый аватар');
         if(b.reactionsEnabled!==undefined){if(member.role!=='owner')fail(403,'Только владелец управляет реакциями');run('UPDATE chats SET reactions_enabled=? WHERE id=?',b.reactionsEnabled===true?1:0,chatId);}
-        run('UPDATE chats SET title=?,avatar=? WHERE id=?', clean(b.title ?? chat.title, 80), avatar, chatId); audit(chatId, user.id, 'info'); return json({ ok: true });
+        run('UPDATE chats SET title=?,avatar=?,about=? WHERE id=?', clean(b.title ?? chat.title, 80), avatar, b.about === undefined ? chat.about || '' : clean(b.about, 500), chatId); audit(chatId, user.id, 'info'); broadcast(chatId, 'refresh', { chat: chatId }); return json({ ok: true });
       }
       if (action === 'messages' && req.method === 'GET') {
         const before = url.searchParams.has('before')?Number(url.searchParams.get('before')):Number.MAX_SAFE_INTEGER;
@@ -526,6 +554,24 @@ const server = http.createServer(async (req, res) => {
       }
       if (action === 'read' && req.method === 'POST') { const last = b.message ? one('SELECT created n FROM messages WHERE id=? AND chat_id=?',String(b.message),chatId)?.n : one('SELECT MAX(created) AS n FROM messages WHERE chat_id=?', chatId).n || 0;if(last===undefined)fail(400,'Сообщение не найдено'); run('UPDATE members SET read_at=MAX(read_at,?),delivered_at=MAX(delivered_at,?) WHERE chat_id=? AND user_id=?', last, last, chatId, user.id);messageExtras2.logRead(chatId,user.id,last,member.read_at||0);halloween.read(chatId,user.id,last);emit(user.id,'receipt',{chat:chatId,user:user.id,read:last,delivered:last}); if(privacy.canRead(user.id,chat.kind))broadcast(chatId, 'receipt', { chat: chatId, user: user.id, read: last, delivered: last }); return json({ ok: true }); }
       if (action === 'typing' && req.method === 'POST') { requirePermission(chatId, user.id, 'text'); broadcast(chatId, 'typing', { chat: chatId, user: user.id, name: user.name }); return json({ ok: true }); }
+      // Posts, media, files and voice of a group or channel for its profile tabs (not for encrypted chats: there the server sees no text).
+      if (action === 'shared' && req.method === 'GET') {
+        if (['direct','saved'].includes(chat.kind)) fail(400, 'Только для групп и каналов');
+        const rows = all("SELECT * FROM messages WHERE chat_id=? AND created>? AND deleted=0 AND kind IN ('text','photo','video','file','voice','round') ORDER BY created DESC,id DESC LIMIT 300", chatId, member.cleared_at || 0);
+        const extras = messageExtras(rows, user.id);
+        return json(rows.map(m => message(m, user.id, extras)));
+      }
+      // Every pinned message of the chat, newest first: a chat can keep several of them.
+      if (action === 'pinned' && req.method === 'GET') {
+        const rows = all('SELECT * FROM messages WHERE chat_id=? AND pinned=1 AND deleted=0 AND created>? ORDER BY created DESC,id DESC LIMIT 100', chatId, member.cleared_at || 0);
+        const extras = messageExtras(rows, user.id);
+        return json(rows.map(m => message(m, user.id, extras)));
+      }
+      if (action === 'pinned' && req.method === 'DELETE') {
+        requirePermission(chatId, user.id, 'pin');
+        run('UPDATE messages SET pinned=0 WHERE chat_id=? AND pinned=1', chatId); audit(chatId, user.id, 'unpin-all');
+        broadcast(chatId, 'refresh', { chat: chatId }); return json({ ok: true });
+      }
       if (action === 'audit' && req.method === 'GET') { if (!['owner','admin'].includes(member.role)) fail(403, 'Только для администраторов'); return json(all('SELECT a.*,u.name FROM audit a JOIN users u ON u.id=a.actor WHERE chat_id=? ORDER BY created DESC LIMIT 100', chatId)); }
       if (action === 'members' && req.method === 'GET') {
         if (!['owner','admin'].includes(member.role)) return json(chatView(chat,user.id).members);
@@ -684,15 +730,18 @@ const server = http.createServer(async (req, res) => {
     if(path==='/api/calls/active'&&req.method==='GET')return json([...liveCalls.values()].filter(c=>one("SELECT user_id FROM members WHERE chat_id=? AND user_id=? AND role!='banned'",c.chat,user.id)).map(c=>callView(c)));
     if(path==='/api/calls' && req.method==='GET') return json(all("SELECT c.*,h.title,h.kind,u.name FROM calls c JOIN members m ON m.chat_id=c.chat_id JOIN chats h ON h.id=c.chat_id JOIN users u ON u.id=c.user_id WHERE m.user_id=? AND m.role!='banned' ORDER BY c.created DESC LIMIT 100",user.id));
     if(path==='/api/calls' && req.method==='POST') {
-      const {chat}=membership(b.chat,user.id);family.chatAccess(b.chat,user.id,true);
-      if(['channel','saved'].includes(chat.kind))fail(400,'Звонки доступны в личных и групповых чатах');
+      const {chat,member:caller}=membership(b.chat,user.id);family.chatAccess(b.chat,user.id,true);
+      // A channel has no calls, only a live broadcast (a voice room) that its staff starts and subscribers join.
+      const broadcastRoom=chat.kind==='channel'&&!!b.room;
+      if(['channel','saved'].includes(chat.kind)&&!broadcastRoom)fail(400,'Звонки доступны в личных и групповых чатах');
+      if(broadcastRoom&&!['owner','admin'].includes(caller.role)&&![...liveCalls.values()].some(c=>c.chat===b.chat&&c.room))fail(403,'Трансляцию начинает владелец или администратор канала');
       if(official.isOfficialChat(b.chat))fail(400,'Официальному аккаунту нельзя позвонить');
       const members=all("SELECT user_id FROM members WHERE chat_id=? AND role!='banned'",b.chat);
-      for(const m of members)if(m.user_id!==user.id)privacy.assertContact(user.id,m.user_id,'calls');
+      if(!broadcastRoom)for(const m of members)if(m.user_id!==user.id)privacy.assertContact(user.id,m.user_id,'calls');
       if(members.some(m=>m.user_id!==user.id && one('SELECT * FROM blocks WHERE user_id=? AND target=?',m.user_id,user.id)))fail(403,'Звонок недоступен');
       // A voice room stays open: people join and leave whenever they like, nobody is called.
       if(b.room){
-        if(chat.kind!=='group')fail(400,'Голосовые комнаты есть только в группах');
+        if(!['group','channel'].includes(chat.kind))fail(400,'Голосовые комнаты есть только в группах и каналах');
         const existing=[...liveCalls.values()].find(c=>c.chat===b.chat);
         if(existing){if(!existing.room)fail(409,'В группе уже идёт звонок');return json(callView(existing));}
         if([...liveCalls.values()].some(c=>c.participants.has(user.id)))fail(409,'Вы уже в другом звонке');

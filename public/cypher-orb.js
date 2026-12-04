@@ -10,6 +10,10 @@ const STATES={
   error:{color:[255,84,97],energy:0.07,speed:0.5,brightness:0.95},
   offline:{color:[115,128,148],energy:0.015,speed:0.08,brightness:0.45},
 };
+// The calm states take the colour of the Cipherion theme (its accent), so the orb matches the app.
+function accentRGB(el){try{const probe=document.createElement('i');probe.style.cssText='position:absolute;width:0;height:0;color:var(--accent,#2bdf9a)';(el.parentElement||document.body).append(probe);const m=getComputedStyle(probe).color.match(/[\d.]+/g);probe.remove();return m&&m.length>=3?m.slice(0,3).map(Number):null;}catch{return null;}}
+const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+function themed(el){const accent=accentRGB(el);if(!accent)return STATES;return {...STATES,idle:{...STATES.idle,color:accent},thinking:{...STATES.thinking,color:mix(accent,[60,200,220],.3)},responding:{...STATES.responding,color:mix(accent,[255,255,255],.45)}};}
 const COUNT=1800,FOCAL=1/Math.tan(20*Math.PI/180),CAMERA=4.2;
 const RINGS=[{r:1.32,alpha:0.35,dash:true,rx:Math.PI/2.4,ry:0,spin:0.5},{r:1.48,alpha:0.18,dash:false,rx:0,ry:Math.PI/3,spin:-0.25},{r:1.62,alpha:0.28,dash:true,rx:-Math.PI/3.2,ry:0,spin:0.35}];
 
@@ -26,7 +30,7 @@ const smooth=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3
 
 export function createOrb(canvas,{size=320}={}){
   const ctx=canvas.getContext('2d'),points=sphere(),dot=sprite(),tinted=document.createElement('canvas');tinted.width=tinted.height=32;const tctx=tinted.getContext('2d');
-  let state='idle',current={...STATES.idle,color:[...STATES.idle.color]},yaw=0,pitch=0,dragVX=0,dragVY=0,dragging=false,last=performance.now(),time=0,raf=0,visible=true,lastTint='';
+  let palette=themed(canvas),paletteAt=performance.now(),state='idle',current={...palette.idle,color:[...palette.idle.color]},yaw=0,pitch=0,dragVX=0,dragVY=0,dragging=false,last=performance.now(),time=0,raf=0,visible=true,lastTint='';
   const ringAngles=RINGS.map(()=>0);
   const dpr=Math.min(window.devicePixelRatio||1,2);
   function resize(px){size=px;canvas.width=canvas.height=Math.round(px*dpr);canvas.style.width=canvas.style.height=px+'px';}
@@ -34,7 +38,7 @@ export function createOrb(canvas,{size=320}={}){
   function tint(color){const key=color.map(Math.round).join(',');if(key===lastTint)return;lastTint=key;tctx.clearRect(0,0,32,32);tctx.globalCompositeOperation='source-over';tctx.drawImage(dot,0,0);tctx.globalCompositeOperation='source-in';tctx.fillStyle=`rgb(${key})`;tctx.fillRect(0,0,32,32);}
   function frame(now){
     raf=requestAnimationFrame(frame);if(!visible||!canvas.isConnected)return;
-    const dt=Math.min((now-last)/1000,0.05);last=now;const target=STATES[state]||STATES.idle,k=1-Math.pow(0.02,dt);
+    const dt=Math.min((now-last)/1000,0.05);last=now;if(now-paletteAt>1500){paletteAt=now;palette=themed(canvas);}const target=palette[state]||palette.idle,k=1-Math.pow(0.02,dt);
     current.energy+=(target.energy-current.energy)*k;current.brightness+=(target.brightness-current.brightness)*k;current.speed+=(target.speed-current.speed)*k;
     for(let i=0;i<3;i++)current.color[i]+=(target.color[i]-current.color[i])*k;
     const speed=current.speed;time+=dt*(0.6+speed);

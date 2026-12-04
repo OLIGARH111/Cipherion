@@ -1,6 +1,7 @@
 // Use the existing memberships, permissions and SSE transport.
 export function createCommunities({db,one,all,run,fail,now,id,membership,family,chatView,emit,liveCalls,endCall}) {
  if(!all('PRAGMA table_info(chats)').some(c=>c.name==='invite_key'))db.exec('ALTER TABLE chats ADD COLUMN invite_key TEXT');
+ if(!all('PRAGMA table_info(chats)').some(c=>c.name==='about'))db.exec("ALTER TABLE chats ADD COLUMN about TEXT NOT NULL DEFAULT ''");
  if(!all('PRAGMA table_info(chats)').some(c=>c.name==='reactions_enabled'))db.exec('ALTER TABLE chats ADD COLUMN reactions_enabled INTEGER NOT NULL DEFAULT 1');
  run("UPDATE members SET role='subscriber' WHERE role='member' AND chat_id IN (SELECT id FROM chats WHERE kind='channel')");
  async function route({path,req,b,user,json}) {
