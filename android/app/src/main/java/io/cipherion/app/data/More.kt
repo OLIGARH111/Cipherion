@@ -229,14 +229,18 @@ suspend fun Repository.updateProfileDetails(change: JSONObject) { api.call("/pro
 
 // ---------- геопозиция в реальном времени (location.js) ----------
 
-suspend fun Repository.sendLiveLocation(chat: String, lat: Double, lng: Double, acc: Int, seconds: Int): String {
-    val point = JSONObject().put("lat", lat).put("lng", lng).put("acc", acc)
-    val r = api.obj("/chats/${enc(chat)}/messages", "POST", JSONObject().put("kind", "location").put("body", point.toString()).put("live", seconds))
+private fun point(lat: Double, lng: Double, acc: Int) = JSONObject().put("lat", Math.round(lat * 1e6) / 1e6).put("lng", Math.round(lng * 1e6) / 1e6).put("acc", acc).toString()
+
+/** Трансляция геопозиции: точка шифруется так же, как обычная геопозиция в зашифрованном чате. */
+suspend fun Repository.sendLiveLocation(chat: String, lat: Double, lng: Double, acc: Int, seconds: Int): Message {
+    val m = postText(chat, point(lat, lng, acc), JSONObject().put("live", seconds), kind = "location")
     runCatching { loadMessages(chat) }
-    return r.optString("id")
+    return m
 }
-suspend fun Repository.updateLiveLocation(message: String, lat: Double, lng: Double, acc: Int) {
-    api.call("/messages/${enc(message)}", "PATCH", JSONObject().put("body", JSONObject().put("lat", lat).put("lng", lng).put("acc", acc).toString()))
+suspend fun Repository.updateLiveLocation(m: Message, lat: Double, lng: Double, acc: Int) {
+    val text = point(lat, lng, acc)
+    val envelope = if (m.encrypted) sealFor(m.chatId, JSONObject().put("b", text).put("t", System.currentTimeMillis())) else null
+    api.call("/messages/${enc(m.id)}", "PATCH", if (envelope != null) JSONObject().put("e2e", envelope.toJson()) else JSONObject().put("body", text))
 }
 suspend fun Repository.stopLiveLocation(message: String) { api.call("/messages/${enc(message)}", "PATCH", JSONObject().put("stop", true)) }
 

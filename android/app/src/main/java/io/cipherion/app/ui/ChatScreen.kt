@@ -9,6 +9,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.FormatBold
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Subtitles
+import androidx.compose.material.icons.outlined.LocationOff
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.automirrored.outlined.Forward
@@ -39,6 +46,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.clickable
+import io.cipherion.app.data.chatRaw
+import io.cipherion.app.data.schedule
+import io.cipherion.app.data.transcribe
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -126,6 +136,7 @@ private fun toast(ctx: android.content.Context, text: String) = android.widget.T
 
 private val quickReactions = listOf("👍", "❤️", "🔥", "😂", "🙏", "🎉", "✨", "💎", "🚀", "🌟")
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.net.Uri> = emptyList(), onBack: () -> Unit) {
     val c = LocalCipher.current
@@ -162,12 +173,24 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
     var pinnedIndex by remember { mutableStateOf(0) }
     LaunchedEffect(chatId) { pinnedList = runCatching { repo.pinned(chatId) }.getOrDefault(emptyList()) }
     var attachMenu by remember { mutableStateOf(false) }
+    var commentsOf by remember { mutableStateOf<Message?>(null) }
+    var chatComments by remember { mutableStateOf(false) }
+    LaunchedEffect(chatId, chat?.isChannel) { if (chat?.isChannel == true) chatComments = runCatching { repo.chatRaw(chatId).optInt("comments") == 1 }.getOrDefault(false) }
+    var sendMenu by remember { mutableStateOf(false) }
+    var scheduling by remember { mutableStateOf(false) }
+    var rewriting by remember { mutableStateOf(false) }
+    var reportUser by remember { mutableStateOf<io.cipherion.app.data.User?>(null) }
+    var sel by remember { mutableStateOf(androidx.compose.ui.text.TextRange(text.length)) }
+    var liveAsk by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf(initialFiles.map { u -> u to (context.contentResolver.getType(u)?.let { it.startsWith("image/") || it.startsWith("video/") } == true) }) }
     val recorder = remember { io.cipherion.app.data.VoiceRecorder(context) }
     var recording by remember { mutableStateOf(false) }
     var recLevel by remember { mutableFloatStateOf(0f) }
     var recCancel by remember { mutableStateOf(false) }
     var cameraFile by remember { mutableStateOf<java.io.File?>(null) }
+    val recordRound = rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo()) { ok ->
+        cameraFile?.let { f -> if (ok && f.length() > 0) repo.sendFile(chatId, io.cipherion.app.data.Outgoing(f, "video/mp4", f.name), "round", replyTo = replyTo?.id).also { replyTo = null } }
+    }
     val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris -> if (uris.isNotEmpty()) picked = uris.map { it to true } }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) picked = uris.map { it to false } }
     val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> cameraFile?.let { f -> if (ok) picked = listOf(android.net.Uri.fromFile(f) to true) } }
@@ -195,7 +218,13 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                 }
             }) { Text("Отправить текущую", color = c.accent, fontWeight = FontWeight.SemiBold) }
         },
-        dismissButton = { androidx.compose.material3.TextButton(enabled = !locating, onClick = { askLocation = false }) { Text("Отмена", color = c.muted) } })
+        dismissButton = { androidx.compose.material3.TextButton(enabled = !locating, onClick = { askLocation = false; liveAsk = true }) { Text("Транслировать", color = c.accent) } })
+    if (liveAsk) androidx.compose.material3.AlertDialog(onDismissRequest = { liveAsk = false }, containerColor = MenuBg,
+        title = { Text("Трансляция геопозиции", color = c.text) },
+        text = { Text("Собеседники увидят, как вы перемещаетесь, пока приложение открыто. Остановить можно в любой момент.", color = c.muted) },
+        confirmButton = { Column { listOf(900 to "15 минут", 3600 to "1 час", 28800 to "8 часов").forEach { (secs, label) ->
+            androidx.compose.material3.TextButton({ liveAsk = false; LiveLocation.start(context, chatId, secs) }) { Text(label, color = c.accent) } } } },
+        dismissButton = { androidx.compose.material3.TextButton({ liveAsk = false }) { Text("Отмена", color = c.muted) } })
     LaunchedEffect(chatId) {
         repo.visibleChat = chatId
         repo.loadCachedMessages(chatId)
@@ -326,7 +355,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                             highlight = m.id == currentHit || m.id in chosenIds,
                             onTap = if (selecting) ({ if (m.state == SendState.SENT) { if (m.id in chosenIds) chosenIds.remove(m.id) else chosenIds.add(m.id) } }) else null,
                             onSwipeReply = { if (m.state == SendState.SENT && !m.deleted) { replyTo = m; editing = null } },
-                            onRetry = { repo.retry(m) }, onOpenMedia = { viewing = it })
+                            onRetry = { repo.retry(m) }, onOpenMedia = { viewing = it }, onComments = if (chatComments) ({ commentsOf = it }) else null)
                     }
                 }
             }
@@ -354,6 +383,11 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                         Icon(Icons.Outlined.Close, "Отменить", tint = c.muted, modifier = Modifier.size(20.dp))
                     }
                 }
+                if (!sel.collapsed && sel.end <= text.length) FormatBar { mark ->
+                    val a = minOf(sel.start, sel.end); val b = maxOf(sel.start, sel.end)
+                    text = text.substring(0, a) + mark + text.substring(a, b) + mark + text.substring(b)
+                    sel = androidx.compose.ui.text.TextRange(b + mark.length * 2)
+                }
                 if (emoji) EmojiStickerPanel(onEmoji = { text += it }) { st ->
                     emoji = false
                     scope.launch { runCatching { repo.sendSticker(chatId, st.id) }.onFailure { error = humanError(it) } }
@@ -364,6 +398,11 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                         attachMenu = false
                         val f = repo.media.fileFor("camera-${System.currentTimeMillis()}.jpg"); cameraFile = f
                         runCatching { takePhoto.launch(androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", f)) }.onFailure { toast(context, "Камера недоступна") }
+                    }
+                    AttachItem(Icons.Outlined.Videocam, "Кружок") {
+                        attachMenu = false
+                        val f = repo.media.fileFor("round-${System.currentTimeMillis()}.mp4"); cameraFile = f
+                        runCatching { recordRound.launch(androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", f)) }.onFailure { toast(context, "Камера недоступна") }
                     }
                     AttachItem(Icons.Outlined.AttachFile, "Файл") { attachMenu = false; pickFile.launch(arrayOf("*/*")) }
                     AttachItem(Icons.Outlined.Poll, "Опрос") { attachMenu = false; pollEditor = true }
@@ -389,7 +428,8 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                     Row(Modifier.weight(1f).heightIn(min = 48.dp).glass(RoundedCornerShape(24.dp), c).padding(start = 15.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
                             if (text.isEmpty()) Text(if (chat?.isChannel == true) "Публикация" else "Сообщение", color = c.muted, fontSize = 16.sp)
-                            BasicTextField(text, { text = it; if (it.isNotBlank()) repo.typing(chatId) }, textStyle = TextStyle(color = c.text, fontSize = 16.sp),
+                            BasicTextField(androidx.compose.ui.text.input.TextFieldValue(text, sel.let { androidx.compose.ui.text.TextRange(it.start.coerceAtMost(text.length), it.end.coerceAtMost(text.length)) }),
+                                { v -> val changed = v.text != text; text = v.text; sel = v.selection; if (changed && v.text.isNotBlank()) repo.typing(chatId) }, textStyle = TextStyle(color = c.text, fontSize = 16.sp),
                                 cursorBrush = SolidColor(c.accent), maxLines = 6, modifier = Modifier.fillMaxWidth())
                         }
                         Box(Modifier.size(40.dp).clip(CircleShape).clickable { emoji = !emoji }, contentAlignment = Alignment.Center) {
@@ -398,7 +438,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                     }
                     val canSend = text.isNotBlank()
                     val scale by animateFloatAsState(if (canSend) 1f else 0.85f, label = "send")
-                    val sendMod = if (canSend) Modifier.clickable {
+                    val sendMod = if (canSend) Modifier.combinedClickable(onLongClick = { if (editing == null) sendMenu = true }) {
                         val value = text.trim()
                         val e = editing
                         if (e != null) scope.launch { runCatching { repo.edit(e, value) }.onFailure { error = humanError(it) } }
@@ -486,10 +526,32 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                     MenuItem(Icons.Default.Delete, "Удалить", !m.deleted && (if (channel) chat?.canDelete == true else (mine || chat?.canDelete == true)), c.danger) { confirmDelete = m; selected = null }
                     MenuItem(Icons.Outlined.CheckCircleOutline, "Выбрать", sent) { chosenIds.clear(); chosenIds.add(m.id); selected = null }
                     MenuItem(Icons.Outlined.Visibility, "Кто прочитал", sent && mine && chat?.kind == "group") { readersOf = m; selected = null }
+                    MenuItem(Icons.Outlined.ChatBubbleOutline, "Комментарии", sent && chat?.isChannel == true && chatComments) { commentsOf = m; selected = null }
+                    MenuItem(Icons.Outlined.Subtitles, "Расшифровать", sent && (m.kind == "voice" || m.kind == "round")) {
+                        selected = null; scope.launch { runCatching { repo.transcribe(m) }.onSuccess { t -> toast(context, t.ifBlank { "Речь не распознана" }); runCatching { repo.loadMessages(chatId) } }.onFailure { error = humanError(it) } }
+                    }
+                    MenuItem(Icons.Outlined.LocationOff, "Остановить трансляцию", sent && mine && m.kind == "location" && m.liveUntil > System.currentTimeMillis()) {
+                        selected = null; LiveLocation.stop(m.id)
+                    }
+                    MenuItem(Icons.Outlined.Flag, "Пожаловаться", sent && !mine && m.author != null && chat?.kind != "saved", c.danger) { reportUser = m.author; selected = null }
                 }
             },
         )
     }
+    commentsOf?.let { p -> if (chat != null) CommentsScreen(p, chat) { commentsOf = null } }
+    reportUser?.let { u -> ReportDialog(u.id, u.name) { reportUser = null } }
+    if (sendMenu) AlertDialog(onDismissRequest = { sendMenu = false }, containerColor = MenuBg, confirmButton = {}, text = {
+        Column {
+            MenuItem(Icons.Default.Schedule, "Отправить позже", true) { sendMenu = false; scheduling = true }
+            MenuItem(Icons.Outlined.AutoAwesome, "Переписать с AI", true) { sendMenu = false; rewriting = true }
+            MenuItem(Icons.Outlined.FormatBold, "Форматирование: выделите текст", true) { sendMenu = false; sel = androidx.compose.ui.text.TextRange(0, text.length) }
+        }
+    })
+    if (scheduling) ScheduleDialog(onClose = { scheduling = false }) { due ->
+        val value = text.trim(); scheduling = false
+        scope.launch { runCatching { repo.schedule(chatId, value, due) }.onSuccess { text = ""; toast(context, "Сообщение будет отправлено " + dayLabel(due).lowercase() + " в " + time(due)) }.onFailure { error = humanError(it) } }
+    }
+    if (rewriting) RewriteDialog(text, onClose = { rewriting = false }) { text = it; sel = androidx.compose.ui.text.TextRange(it.length); rewriting = false }
     forwarding?.let { list -> ForwardPicker(list, onClose = { forwarding = null }) { toast(context, it) } }
     if (pollEditor) PollEditor(chatId) { pollEditor = false }
     if (info && chat != null) ChatInfoScreen(chat, onClose = { info = false }, onGone = { info = false; onBack() }, onSearch = { info = false; searching = true })
@@ -555,7 +617,7 @@ private fun TextWithFooter(text: @Composable (onLayout: (androidx.compose.ui.tex
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Bubble(m: Message, mine: Boolean, chat: Chat?, me: String, replied: Message?, first: Boolean, tail: Boolean, onLong: () -> Unit, onSwipeReply: () -> Unit, onRetry: () -> Unit, onOpenMedia: (Message) -> Unit = {}, highlight: Boolean = false, onTap: (() -> Unit)? = null) {
+private fun Bubble(m: Message, mine: Boolean, chat: Chat?, me: String, replied: Message?, first: Boolean, tail: Boolean, onLong: () -> Unit, onSwipeReply: () -> Unit, onRetry: () -> Unit, onOpenMedia: (Message) -> Unit = {}, highlight: Boolean = false, onTap: (() -> Unit)? = null, onComments: ((Message) -> Unit)? = null) {
     val c = LocalCipher.current
     val showAuthor = !mine && chat != null && chat.isGroup && first
     var drag by remember { mutableFloatStateOf(0f) }
@@ -631,8 +693,9 @@ private fun Bubble(m: Message, mine: Boolean, chat: Chat?, me: String, replied: 
             TextWithFooter(
                 text = { onLayout ->
                     val font = LocalMessageFont.current
-                    Text(body, color = if (m.deleted || m.locked) c.muted else if (mine) c.outText else c.text, fontSize = font.sp, lineHeight = (font * 1.4f).sp,
+                    if (m.deleted || m.locked || m.kind != "text" && body == m.preview) Text(body, color = if (m.deleted || m.locked) c.muted else if (mine) c.outText else c.text, fontSize = font.sp, lineHeight = (font * 1.4f).sp,
                         fontStyle = if (m.deleted) androidx.compose.ui.text.font.FontStyle.Italic else null, onTextLayout = onLayout)
+                    else RichText(body, if (mine) c.outText else c.text, font, onTextLayout = onLayout)
                 },
                 footer = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -651,6 +714,16 @@ private fun Bubble(m: Message, mine: Boolean, chat: Chat?, me: String, replied: 
                     }
                 },
             )
+            if (!m.deleted && !m.locked && !hasMedia) firstUrl(body)?.let { LinkPreviewCard(it, mine, minOf(maxW - 26.dp, 300.dp)) }
+            m.raw?.optString("transcript")?.ifBlank { null }?.takeUnless { it == "null" }?.let { Text("📝 $it", color = if (mine) c.outText else c.text, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp)) }
+            if (!m.deleted) BotButtons(m)
+            if (onComments != null && chat?.isChannel == true && m.state == SendState.SENT && !m.deleted) {
+                val n = m.raw?.optInt("comments") ?: 0
+                Row(Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onComments(m) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("💬", fontSize = 14.sp)
+                    Text(if (n == 0) "Прокомментировать" else commentsLabel(n), color = c.accent, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
+                }
+            }
             if (m.reactions.isNotEmpty()) Row(Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 m.reactions.forEach { (e, n) ->
                     val my = m.myReaction == e

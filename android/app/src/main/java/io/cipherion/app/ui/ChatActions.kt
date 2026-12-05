@@ -4,6 +4,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Wallpaper
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Flag
+import io.cipherion.app.data.chatRaw
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -317,13 +324,26 @@ fun ChatInfoScreen(chat: Chat, onClose: () -> Unit, onGone: () -> Unit, onSearch
     val startCall = rememberStartCall()
     val joinRoom = rememberJoinRoom()
     val callable = chat.kind == "direct" && chat.peer(me)?.bot != true || chat.kind == "group"
+    var extra by remember { mutableStateOf<String?>(null) }
+    var forum by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val peer = chat.peer(me)
+    LaunchedEffect(chat.id) { if (chat.isGroup) forum = runCatching { repo.chatRaw(chat.id).optInt("forum") == 1 }.getOrDefault(false) }
+    when (extra) {
+        "manage" -> { ManageChatScreen(chat) { extra = null; scope.launch { forum = runCatching { repo.chatRaw(chat.id).optInt("forum") == 1 }.getOrDefault(forum) } }; return }
+        "topics" -> { TopicsScreen(chat) { extra = null }; return }
+    }
     val actions = listOfNotNull(
         if (callable) MenuAction(Icons.Outlined.Call, "Аудиозвонок") { startCall(chat, false) } else null,
         if (callable) MenuAction(Icons.Outlined.Videocam, "Видеозвонок") { startCall(chat, true) } else null,
         if (chat.kind == "group" || chat.kind == "channel") MenuAction(Icons.Outlined.GraphicEq, if (chat.kind == "channel") "Трансляция" else "Голосовая комната") { joinRoom(chat) } else null,
         onSearch?.let { MenuAction(Icons.Outlined.Search, "Поиск в переписке", run = it) },
+        if (chat.staff && (chat.isGroup || chat.isChannel)) MenuAction(Icons.Outlined.Settings, if (chat.isChannel) "Управление каналом" else "Управление группой") { extra = "manage" } else null,
+        if (chat.isGroup && forum) MenuAction(Icons.Outlined.Forum, "Темы") { extra = "topics" } else null,
+        MenuAction(Icons.Outlined.Wallpaper, "Обои чата") { extra = "wallpaper" },
+        MenuAction(Icons.Outlined.FileDownload, "Экспорт переписки") { scope.launch { runCatching { exportChat(context, chat) }.onFailure { toast(humanError(it)) } } },
+        if (peer != null && !peer.bot) MenuAction(Icons.Outlined.Flag, "Пожаловаться", danger = true) { extra = "report" } else null,
     ) + chatActions(chat, toast, { confirm = it }, { mute = true })
-    val peer = chat.peer(me)
     LazyColumn(Modifier.fillMaxSize().ambient(c), contentPadding = PaddingValues(bottom = 32.dp)) {
         item {
             Row(Modifier.statusBarsPadding().padding(8.dp)) {
@@ -367,4 +387,6 @@ fun ChatInfoScreen(chat: Chat, onClose: () -> Unit, onGone: () -> Unit, onSearch
         item { Spacer(Modifier.height(16.dp)) }
     }
     ChatDialogs(chat, confirm, mute, onClose = { confirm = null; mute = false }, onToast = toast, onGone = onGone)
+    if (extra == "wallpaper") ChatWallpaperDialog(chat) { extra = null }
+    if (extra == "report" && peer != null) ReportDialog(peer.id, peer.name) { extra = null }
 }

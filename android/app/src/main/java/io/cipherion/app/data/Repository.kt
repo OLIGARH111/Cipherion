@@ -828,7 +828,7 @@ class Repository(private val context: Context) {
         return dev to targets
     }
 
-    private suspend fun sealFor(chat: String, content: JSONObject): E2E.Envelope? {
+    internal suspend fun sealFor(chat: String, content: JSONObject): E2E.Envelope? {
         val (dev, targets) = sealPlan(chat) ?: return null
         return withContext(Dispatchers.Default) { E2E.seal(chat, dev.id!!, dev.ecdsa, targets, content) }
     }
@@ -873,8 +873,8 @@ class Repository(private val context: Context) {
     internal suspend fun reveal(o: JSONObject): Message = Message.parse(revealRaw(o))
 
     /** Текст в чат с дополнительными полями (тема форума и т. п.), с шифрованием, если оно включено в чате. */
-    internal suspend fun postText(chat: String, text: String, extra: JSONObject = JSONObject()): Message {
-        val body = JSONObject(extra.toString()).put("kind", "text").put("clientMessageId", randomId())
+    internal suspend fun postText(chat: String, text: String, extra: JSONObject = JSONObject(), kind: String = "text"): Message {
+        val body = JSONObject(extra.toString()).put("kind", kind).put("clientMessageId", randomId())
         val plan = runCatching { sealPlan(chat) }.getOrNull()
         val envelope = plan?.let { withContext(Dispatchers.Default) { E2E.seal(chat, it.first.id!!, it.first.ecdsa, it.second, JSONObject().put("b", text).put("t", System.currentTimeMillis())) } }
         if (envelope != null) body.put("e2e", envelope.toJson()) else body.put("body", text)
