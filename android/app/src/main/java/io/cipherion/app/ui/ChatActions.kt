@@ -372,6 +372,7 @@ fun ChatInfoScreen(chat: Chat, onClose: () -> Unit, onGone: () -> Unit, onSearch
                     }
                 }
             }
+            if (peer != null && !peer.bot) PeerProfileCard(peer.id)
             if (chat.isGroup || (chat.isChannel && chat.staff)) Text("Участники · ${chat.memberCount}", color = c.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 28.dp, bottom = 6.dp))
         }
         if (chat.isGroup || (chat.isChannel && chat.staff)) items(chat.members, key = { it.user.id }) { m ->

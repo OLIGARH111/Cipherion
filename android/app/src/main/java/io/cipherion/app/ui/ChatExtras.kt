@@ -64,6 +64,7 @@ import io.cipherion.app.data.Topic
 import io.cipherion.app.data.addComment
 import io.cipherion.app.data.communityPreview
 import io.cipherion.app.data.joinCommunity
+import io.cipherion.app.data.profile
 import io.cipherion.app.data.comments
 import io.cipherion.app.data.createTopic
 import io.cipherion.app.data.deleteComment
@@ -344,4 +345,53 @@ fun JoinCommunityDialog(id: String, invite: String, onDone: (String?) -> Unit) {
             }, enabled = info != null) { Text(if (info?.optBoolean("subscribed") == true) "Открыть" else "Вступить", color = c.accent, fontWeight = FontWeight.SemiBold) }
         },
         dismissButton = { TextButton({ onDone(null) }) { Text("Отмена", color = c.muted) } })
+}
+
+// ---------- расширенный профиль собеседника (profiles.js → /profile?user=) ----------
+
+@Composable
+fun PeerProfileCard(userId: String) {
+    val c = LocalCipher.current
+    val context = LocalContext.current
+    var p by remember { mutableStateOf<JSONObject?>(null) }
+    LaunchedEffect(userId) { p = runCatching { CipherionApp.repo.profile(userId) }.getOrNull() }
+    val d = p ?: return
+    val prof = d.optJSONObject("profile") ?: JSONObject()
+    val rows = buildList {
+        prof.optString("status").takeIf { it.isNotBlank() }?.let { add("Статус" to it) }
+        prof.optString("description").takeIf { it.isNotBlank() }?.let { add("О себе" to it) }
+        d.optString("pinned").takeIf { it.isNotBlank() }?.let { add("Закреплено" to it) }
+        d.optString("surname").takeIf { it.isNotBlank() }?.let { add("Фамилия" to it) }
+        d.optString("email").takeIf { it.isNotBlank() }?.let { add("Почта" to it) }
+        d.optString("birthday").takeIf { it.isNotBlank() && it != "null" }?.let { add("День рождения" to it) }
+    }
+    val links = prof.optJSONArray("links")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+    val gallery = prof.optJSONArray("gallery")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+    val shared = d.optJSONArray("shared")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
+    if (rows.isEmpty() && links.isEmpty() && gallery.isEmpty() && shared.isEmpty()) return
+    Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().glass(RoundedCornerShape(20.dp), c, shadow = false).padding(vertical = 8.dp)) {
+        rows.forEach { (label, value) ->
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)) {
+                RichText(value, c.text, 15)
+                Text(label, color = c.muted, fontSize = 12.sp)
+            }
+        }
+        links.forEach { url ->
+            Text(url, color = c.accent, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth()
+                .clickable { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) } }.padding(horizontal = 18.dp, vertical = 8.dp))
+        }
+        if (gallery.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+            items(gallery) { id ->
+                coil.compose.AsyncImage(CipherionApp.repo.api.mediaUrl(id), null, imageLoader = CipherionApp.images, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)))
+            }
+        }
+        if (shared.isNotEmpty()) {
+            Text("Общие группы и каналы", color = c.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 18.dp, top = 8.dp))
+            shared.forEach { s ->
+                Text((if (s.optString("kind") == "channel") "📢 " else "👥 ") + s.optString("title"), color = c.text, fontSize = 14.sp, modifier = Modifier.fillMaxWidth()
+                    .clickable { pendingOpenChat = s.optString("id") }.padding(horizontal = 18.dp, vertical = 7.dp))
+            }
+        }
+    }
 }
