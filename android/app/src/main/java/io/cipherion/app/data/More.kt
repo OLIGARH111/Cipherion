@@ -1,0 +1,244 @@
+package io.cipherion.app.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Запросы 0.7.0: регистрация и вход по email, восстановление пароля, управление группами и
+ * каналами, отложенные публикации, комментарии, темы, кнопки ботов и мини-приложения,
+ * превью ссылок, AI-переписать, расшифровка голосовых, истории, приглашения, GIF.
+ * Пути и тела запросов — те же, что у веб-версии (файлы public/ на сайте).
+ */
+private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
+private fun JSONArray?.objects(): List<JSONObject> = this?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
+
+// ---------- вход и регистрация (email-auth.js, password-auth.js, recovery.js) ----------
+
+/** {email, passwordless, passwordRegistration}: включён ли на сервере вход по email. */
+suspend fun Repository.authConfig(): JSONObject = runCatching { api.obj("/auth/config") }.getOrElse { JSONObject().put("email", false).put("passwordRegistration", true) }
+
+data class EmailChallenge(val id: String, val email: String, val purpose: String)
+
+suspend fun Repository.emailStart(purpose: String, email: String, firstName: String = "", lastName: String = "", childBirth: String? = null): EmailChallenge {
+    val body = JSONObject().put("purpose", purpose).put("email", email.trim()).put("firstName", firstName.trim()).put("lastName", lastName.trim())
+    if (childBirth != null) body.put("child", true).put("birth", childBirth)
+    val r = api.obj("/auth/email/start", "POST", body)
+    return EmailChallenge(r.getString("challengeId"), r.optString("email", email), purpose)
+}
+
+/** Подтверждение кода. Если нужен облачный пароль или код 2FA — ApiException с need. Ответ {user, familyCode?}: войти — signedInWith(). */
+suspend fun Repository.emailConfirm(ch: EmailChallenge, code: String, cloudPassword: String? = null, secondFactor: String? = null): JSONObject {
+    val body = JSONObject().put("challengeId", ch.id).put("code", code.trim())
+    if (!cloudPassword.isNullOrEmpty()) body.put("cloudPassword", cloudPassword)
+    if (!secondFactor.isNullOrBlank()) body.put("secondFactor", secondFactor.trim())
+    return api.obj("/auth/email/confirm", "POST", body)
+}
+
+/** Регистрация по username и паролю, если email на сервере не настроен. */
+suspend fun Repository.registerWithPassword(name: String, username: String, password: String, childBirth: String? = null): JSONObject {
+    val body = JSONObject().put("register", true).put("name", name.trim()).put("username", username.trim().lowercase()).put("password", password)
+    if (childBirth != null) body.put("child", true).put("birth", childBirth)
+    return api.obj("/auth", "POST", body)
+}
+
+/** Новый пароль по ключу восстановления. Возвращает новый ключ — старый больше не действует. */
+suspend fun Repository.resetPassword(username: String, key: String, password: String, code: String?): JSONObject {
+    val body = JSONObject().put("username", username.trim().lowercase()).put("key", key.trim()).put("password", password)
+    if (!code.isNullOrBlank()) body.put("code", code.trim())
+    return api.obj("/auth/password-reset", "POST", body)
+}
+
+suspend fun Repository.recoveryKeyStatus(): JSONObject = api.obj("/recovery-key")
+suspend fun Repository.newRecoveryKey(): String = api.obj("/recovery-key", "POST", JSONObject()).optString("recoveryKey")
+suspend fun Repository.changePassword(next: String) { api.call("/password", "POST", JSONObject().put("newPassword", next)) }
+suspend fun Repository.cloudPasswordEnabled(): Boolean = api.obj("/auth/cloud-password").optBoolean("enabled")
+suspend fun Repository.setCloudPassword(current: String?, password: String?) {
+    val body = JSONObject().apply { current?.let { put("current", it) }; password?.let { put("password", it) } }
+    api.call("/auth/cloud-password", if (password == null) "DELETE" else "POST", body)
+}
+suspend fun Repository.twoFactorStatus(): JSONObject = api.obj("/security/2fa")
+suspend fun Repository.twoFactorSetup(): JSONObject = api.obj("/security/2fa/setup", "POST", JSONObject())
+suspend fun Repository.twoFactorConfirm(code: String): JSONObject = api.obj("/security/2fa/confirm", "POST", JSONObject().put("code", code.trim()))
+suspend fun Repository.twoFactorDisable(code: String) { api.call("/security/2fa", "DELETE", JSONObject().put("code", code.trim())) }
+
+// ---------- группы и каналы (groups.js) ----------
+
+suspend fun Repository.updateChatInfo(chat: String, title: String, about: String, avatar: String? = null) {
+    val body = JSONObject().put("title", title.trim()).put("about", about.trim())
+    if (avatar != null) body.put("avatar", avatar)
+    api.call("/chats/${enc(chat)}", "PATCH", body)
+    refreshChats()
+}
+
+data class MemberInfo(val user: User, val role: String, val tag: String, val rules: JSONObject)
+
+suspend fun Repository.chatMembers(chat: String): List<MemberInfo> = (api.call("/chats/${enc(chat)}/members") as? JSONArray).objects().mapNotNull { o ->
+    val u = User.parse(JSONObject(o.toString()).apply { put("id", o.optString("user_id", o.optString("id"))) }) ?: return@mapNotNull null
+    MemberInfo(u, o.optString("role"), o.optString("tag"), runCatching { JSONObject(o.optString("rules", "{}")) }.getOrDefault(JSONObject()))
+}
+
+/** action: invite, remove, ban, unban, admin (enabled + permissions), transfer, tag, restrict. */
+suspend fun Repository.memberAction(chat: String, user: String, action: String, extra: JSONObject.() -> Unit = {}) {
+    api.call("/chats/${enc(chat)}/members", "PATCH", JSONObject().put("action", action).put("user", user).apply(extra))
+    refreshChats()
+}
+
+suspend fun Repository.setDefaultPermissions(chat: String, perms: Map<String, Boolean>) {
+    api.call("/chats/${enc(chat)}/members", "PATCH", JSONObject().put("action", "defaults").put("permissions", JSONObject(perms as Map<*, *>)))
+}
+
+suspend fun Repository.chatFeatures(chat: String, change: JSONObject): JSONObject = api.obj("/chats/${enc(chat)}/features", "PATCH", change)
+
+/** Ссылка-приглашение в сообщество (только владелец), как на сайте: origin/#community=<id>&invite=<key>. */
+suspend fun Repository.inviteLink(chat: String): String {
+    val key = api.obj("/communities/${enc(chat)}/invite", "POST", JSONObject()).getString("invite")
+    return api.origin + "/#community=" + chat + "&invite=" + key
+}
+
+suspend fun Repository.communityPreview(chat: String, invite: String): JSONObject = api.obj("/communities/${enc(chat)}?invite=${enc(invite)}")
+suspend fun Repository.joinCommunity(chat: String, invite: String) { api.call("/communities/${enc(chat)}/join", "POST", JSONObject().put("invite", invite)); refreshChats() }
+
+suspend fun Repository.audit(chat: String): List<JSONObject> = (api.call("/chats/${enc(chat)}/audit") as? JSONArray).objects()
+suspend fun Repository.statistics(chat: String): JSONObject = api.obj("/statistics?chat=${enc(chat)}")
+suspend fun Repository.report(target: String, reason: String) { api.call("/reports", "POST", JSONObject().put("target", target).put("reason", reason)) }
+
+// ---------- отложенные публикации (social.js, VIP) ----------
+
+suspend fun Repository.schedule(chat: String, text: String, due: Long) { api.call("/scheduled", "POST", JSONObject().put("chat", chat).put("body", text).put("due", due)) }
+suspend fun Repository.scheduled(): List<JSONObject> = (api.call("/scheduled") as? JSONArray).objects()
+suspend fun Repository.cancelScheduled(id: String) { api.call("/scheduled", "DELETE", JSONObject().put("id", id)) }
+
+// ---------- комментарии и темы (chat-features.js) ----------
+
+data class Comment(val id: String, val user: User, val body: String, val replyId: String?, val created: Long, val mine: Boolean, val canDelete: Boolean)
+
+suspend fun Repository.comments(post: String): List<Comment> = (api.call("/messages/${enc(post)}/comments") as? JSONArray).objects().map { o ->
+    Comment(o.optString("id"), User(o.optString("user_id"), o.optString("username").ifBlank { null }, o.optString("name"), o.optString("avatar").ifBlank { null }?.takeUnless { it == "null" }),
+        o.optString("body"), o.optString("reply_id").ifBlank { null }?.takeUnless { it == "null" }, o.optLong("created"), o.optBoolean("mine"), o.optBoolean("canDelete"))
+}
+suspend fun Repository.addComment(post: String, text: String, reply: String? = null) { api.call("/messages/${enc(post)}/comments", "POST", JSONObject().put("body", text).apply { reply?.let { put("reply", it) } }) }
+suspend fun Repository.deleteComment(id: String) { api.call("/comments/${enc(id)}", "DELETE") }
+
+data class Topic(val id: String, val title: String, val icon: String, val closed: Boolean, val unread: Int, val last: String?)
+
+suspend fun Repository.topics(chat: String): List<Topic> = (api.call("/chats/${enc(chat)}/topics") as? JSONArray).objects().map { o ->
+    Topic(o.optString("id"), o.optString("title"), o.optString("icon").ifBlank { "💬" }, o.optInt("closed") == 1 || o.optBoolean("closed"), o.optInt("unread"),
+        o.optJSONObject("last")?.let { Message.parse(it).preview })
+}
+suspend fun Repository.createTopic(chat: String, title: String, icon: String) { api.call("/chats/${enc(chat)}/topics", "POST", JSONObject().put("title", title).put("icon", icon)) }
+
+/** Сообщения одной темы форума. */
+suspend fun Repository.topicMessages(chat: String, topic: String): List<Message> =
+    (api.call("/chats/${enc(chat)}/messages?topic=${enc(topic)}") as? JSONArray).objects().map { reveal(it) }
+
+suspend fun Repository.sendToTopic(chat: String, topic: String, text: String): Message = postText(chat, text, JSONObject().put("topic", topic))
+
+// ---------- кнопки ботов и мини-приложения (bot-buttons.js, miniapp.js) ----------
+
+/** Нажатие callback-кнопки: бот может ответить всплывающим текстом. */
+suspend fun Repository.pressButton(message: String, data: String): JSONObject = api.obj("/messages/${enc(message)}/callback", "POST", JSONObject().put("data", data))
+
+data class MiniAppLaunch(val url: String, val initData: String, val queryId: String, val botName: String)
+
+suspend fun Repository.launchMiniApp(bot: String, message: String?, url: String?): MiniAppLaunch {
+    val body = JSONObject().put("bot", bot)
+    message?.let { body.put("message", it) }; url?.let { body.put("url", it) }
+    val r = api.obj("/miniapps/launch", "POST", body)
+    val raw = r.getString("url")
+    return MiniAppLaunch(if (raw.startsWith("/")) api.origin + raw else raw, r.optString("init_data"), r.optString("query_id"), r.optJSONObject("bot")?.optString("name") ?: "Мини-приложение")
+}
+suspend fun Repository.miniAppData(query: String, data: String) { api.call("/miniapps/data", "POST", JSONObject().put("query_id", query).put("data", data)) }
+suspend fun Repository.miniAppStorage(query: String, payload: JSONObject): Any? = api.obj("/miniapps/storage", "POST", JSONObject(payload.toString()).put("query_id", query)).opt("result")
+
+// ---------- превью ссылок (link-cards.js) ----------
+
+data class LinkPreview(val url: String, val site: String, val title: String, val description: String, val image: String?, val large: Boolean)
+
+private val previewCache = java.util.concurrent.ConcurrentHashMap<String, LinkPreview?>()
+fun cachedPreview(url: String): LinkPreview? = previewCache[url]
+fun hasCachedPreview(url: String) = previewCache.containsKey(url)
+
+suspend fun Repository.linkPreview(url: String): LinkPreview? {
+    if (previewCache.containsKey(url)) return previewCache[url]
+    val p = runCatching { api.obj("/link-preview?url=${enc(url)}").optJSONObject("preview") }.getOrNull()
+    val result = p?.let { o ->
+        LinkPreview(o.optString("url", url), o.optString("site"), o.optString("title"), o.optString("description"),
+            o.optString("image").ifBlank { null }?.let { if (it.startsWith("/")) api.origin + it else it }, o.optBoolean("large"))
+    }
+    previewCache[url] = result
+    return result
+}
+
+// ---------- AI в поле ввода (composer-ai.js) ----------
+
+val RewriteActions = listOf("improve" to "Улучшить", "correct" to "Исправить ошибки", "rewrite" to "Перефразировать", "shorter" to "Сократить", "longer" to "Раскрыть",
+    "formal" to "Формальнее", "friendly" to "Дружелюбнее", "funny" to "С юмором", "translate" to "Перевести", "continue" to "Продолжить")
+
+suspend fun Repository.aiRewrite(text: String, action: String, language: String? = null): String {
+    val body = JSONObject().put("text", text).put("action", action)
+    language?.let { body.put("language", it) }
+    val r = api.obj("/ai/rewrite", "POST", body)
+    return r.optString("text").ifBlank { r.optString("result") }
+}
+
+/** Расшифровка голосового или кружка (нужно согласие и доступ AI к голосовым). */
+suspend fun Repository.transcribe(m: Message): String {
+    api.call("/messages/${enc(m.id)}/transcribe", "POST", JSONObject().put("consent", true))
+    return api.obj("/messages/${enc(m.id)}").optString("transcript")
+}
+
+// ---------- истории (stories.js) ----------
+
+suspend fun Repository.publishStory(kind: String, media: String?, caption: String, audience: String, design: JSONObject? = null, replies: Boolean = true) {
+    val body = JSONObject().put("kind", kind).put("caption", caption).put("audience", audience).put("replies", replies)
+    media?.let { body.put("media", it) }; design?.let { body.put("design", it) }
+    api.call("/stories", "POST", body)
+    runCatching { loadStories() }
+}
+
+suspend fun Repository.uploadMedia(out: Outgoing): String = media.upload(out.file, out.type, out.name, out.type.startsWith("image/")).getString("id")
+
+suspend fun Repository.storyReply(story: String, text: String) { api.call("/stories/${enc(story)}/reply", "POST", JSONObject().put("body", text)) }
+suspend fun Repository.storyReact(story: String, emoji: String) { api.call("/stories/${enc(story)}/reaction", "POST", JSONObject().put("emoji", emoji)) }
+suspend fun Repository.storyDelete(story: String) { api.call("/stories/${enc(story)}", "DELETE"); runCatching { loadStories() } }
+suspend fun Repository.storyViewers(story: String): JSONObject = api.obj("/stories/${enc(story)}/viewers")
+
+// ---------- приглашения и достижения (growth.js) ----------
+
+suspend fun Repository.growth(): JSONObject = api.obj("/growth/me")
+suspend fun Repository.resetInvite(): JSONObject = api.obj("/growth/invite/reset", "POST", JSONObject())
+suspend fun Repository.achievements(): List<JSONObject> = when (val r = api.call("/growth/achievements")) {
+    is JSONArray -> r.objects()
+    is JSONObject -> r.optJSONArray("items").objects().ifEmpty { r.optJSONArray("achievements").objects() }
+    else -> emptyList()
+}
+suspend fun Repository.callLink(enable: Boolean): JSONObject = api.obj("/growth/call-link", if (enable) "POST" else "DELETE", JSONObject())
+
+// ---------- GIF и избранные стикеры (sticker-panel.js) ----------
+
+/** «GIF» на сайте — анимированные стикеры из открытых наборов. */
+suspend fun Repository.gifs(): List<Sticker> = (api.call("/stickers/gifs") as? JSONArray).objects().mapNotNull { Sticker.parse(it, "sticker", it.optString("id")) }
+
+suspend fun Repository.favoriteStickers(): List<Sticker> = (api.call("/stickers/favorites") as? JSONArray).objects().mapNotNull { Sticker.parse(it, "sticker", it.optString("id")) }
+suspend fun Repository.toggleFavoriteSticker(id: String, on: Boolean) { api.call("/stickers/favorites", if (on) "POST" else "DELETE", JSONObject().put("id", id)) }
+
+// ---------- профиль (profiles.js) ----------
+
+suspend fun Repository.profile(user: String): JSONObject = api.obj("/profile?user=${enc(user)}")
+suspend fun Repository.updateProfileDetails(change: JSONObject) { api.call("/profile/details", "PATCH", change) }
+
+// ---------- геопозиция в реальном времени (location.js) ----------
+
+suspend fun Repository.sendLiveLocation(chat: String, lat: Double, lng: Double, acc: Int, seconds: Int): String {
+    val point = JSONObject().put("lat", lat).put("lng", lng).put("acc", acc)
+    val r = api.obj("/chats/${enc(chat)}/messages", "POST", JSONObject().put("kind", "location").put("body", point.toString()).put("live", seconds))
+    runCatching { loadMessages(chat) }
+    return r.optString("id")
+}
+suspend fun Repository.updateLiveLocation(message: String, lat: Double, lng: Double, acc: Int) {
+    api.call("/messages/${enc(message)}", "PATCH", JSONObject().put("body", JSONObject().put("lat", lat).put("lng", lng).put("acc", acc).toString()))
+}
+suspend fun Repository.stopLiveLocation(message: String) { api.call("/messages/${enc(message)}", "PATCH", JSONObject().put("stop", true)) }
+
+/** Полная запись чата с сервера (настройки: ttl, slow_mode, forum, comments, permissions, reactions_enabled). */
+suspend fun Repository.chatRaw(chat: String): JSONObject = (api.call("/chats?chat=${enc(chat)}") as? JSONArray)?.optJSONObject(0) ?: JSONObject()

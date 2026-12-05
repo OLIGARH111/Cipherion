@@ -103,7 +103,7 @@ class Repository(private val context: Context) {
     }
 
     /** Вход по QR-коду или ключу доступа: сервер уже поставил cookie сеанса и вернул {user}. */
-    private fun signedInWith(r: JSONObject) {
+    internal fun signedInWith(r: JSONObject) {
         val user = User.parse(r.getJSONObject("user"))!!
         File(cacheDir, "me.json").writeText(r.getJSONObject("user").toString())
         _auth.value = Auth.SignedIn(user)
@@ -157,6 +157,7 @@ class Repository(private val context: Context) {
     suspend fun passkeyDelete(id: String) { api.call("/passkeys", "DELETE", JSONObject().put("id", id)) }
 
     private fun afterSignIn() {
+        _adding.value = false; addingFrom = null
         scope.launch { runCatching { refreshMe() }.onFailure { if ((it as? ApiException)?.status == 401) signedOut() } }
         scope.launch { runCatching { ensureDevice() } }
         scope.launch { runCatching { refreshChats() } }
@@ -165,7 +166,52 @@ class Repository(private val context: Context) {
 
     suspend fun signOut() {
         runCatching { api.call("/logout", "POST") }
+        // Если на телефоне есть другие аккаунты, переходим в первый из них, как сайт.
+        val other = api.cookies.accountKeys().firstOrNull()
+        if (other != null && api.cookies.useAccountKey(other)) { resetLocal(); runCatching { refreshMe() }.onSuccess { afterSignIn(); return }; }
         signedOut()
+    }
+
+    // ---------- несколько аккаунтов (accounts.js: cookie session_<id> на каждый) ----------
+
+    private val _adding = MutableStateFlow(false)
+    /** Идёт вход в ещё один аккаунт: экран входа с кнопкой «Отмена». */
+    val adding: StateFlow<Boolean> = _adding.asStateFlow()
+    private var addingFrom: String? = null
+
+    private fun resetLocal() {
+        events.stop()
+        cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+        _chats.value = emptyList(); _messages.value = emptyMap(); _stories.value = emptyList(); device = null
+        senderKeys.clear(); chatKeyCache.clear(); visibleChat = null
+        _settings.value = JSONObject(); settingsLoaded = false
+    }
+
+    suspend fun accountsList(): JSONArray = api.call("/accounts") as? JSONArray ?: JSONArray()
+
+    suspend fun switchAccount(user: String) {
+        if (user == me?.id) return
+        if (!api.cookies.useAccount(user)) error("Сеанс этого аккаунта завершён — войдите снова")
+        resetLocal(); _auth.value = Auth.Unknown
+        try { refreshMe() } catch (e: Exception) { me?.let { api.cookies.useAccount(it.id) }; throw e }
+        afterSignIn()
+    }
+
+    fun beginAddAccount() {
+        addingFrom = me?.id
+        resetLocal(); api.cookies.detachCurrent()
+        _adding.value = true; _auth.value = Auth.SignedOut
+    }
+
+    fun cancelAddAccount() {
+        val from = addingFrom ?: return
+        _adding.value = false
+        scope.launch { runCatching { switchAccountFromSignedOut(from) }.onFailure { _auth.value = Auth.SignedOut } }
+    }
+
+    private suspend fun switchAccountFromSignedOut(user: String) {
+        if (!api.cookies.useAccount(user)) error("Сеанс завершён")
+        refreshMe(); afterSignIn()
     }
 
     private fun signedOut() {
@@ -824,7 +870,18 @@ class Repository(private val context: Context) {
         return out
     }
 
-    private suspend fun reveal(o: JSONObject): Message = Message.parse(revealRaw(o))
+    internal suspend fun reveal(o: JSONObject): Message = Message.parse(revealRaw(o))
+
+    /** Текст в чат с дополнительными полями (тема форума и т. п.), с шифрованием, если оно включено в чате. */
+    internal suspend fun postText(chat: String, text: String, extra: JSONObject = JSONObject()): Message {
+        val body = JSONObject(extra.toString()).put("kind", "text").put("clientMessageId", randomId())
+        val plan = runCatching { sealPlan(chat) }.getOrNull()
+        val envelope = plan?.let { withContext(Dispatchers.Default) { E2E.seal(chat, it.first.id!!, it.first.ecdsa, it.second, JSONObject().put("b", text).put("t", System.currentTimeMillis())) } }
+        if (envelope != null) body.put("e2e", envelope.toJson()) else body.put("body", text)
+        val r = api.obj("/chats/${enc(chat)}/messages", "POST", body)
+        if (envelope != null) { r.put("body", text); r.put("_enc", true); r.remove("e2e") }
+        return Message.parse(r)
+    }
 
     /** Только для тестов интерфейса: показать заданные данные без сервера. */
     @androidx.annotation.VisibleForTesting

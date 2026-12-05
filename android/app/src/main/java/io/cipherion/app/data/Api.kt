@@ -41,6 +41,22 @@ class SessionCookies(context: Context) : CookieJar {
 
     fun hasSession() = prefs.contains("session")
     fun clear() = prefs.edit().clear().apply()
+
+    /** Аккаунты этого телефона: сервер ставит cookie session_<id без дефисов> для каждого (accounts.js). */
+    fun accountKeys(): List<String> = prefs.all.keys.filter { Regex("^session_[a-f0-9]{32}$").matches(it) }
+    private fun keyOf(user: String) = "session_" + user.replace("-", "")
+    fun hasAccount(user: String) = prefs.contains(keyOf(user))
+    /** Сделать аккаунт текущим: его токен становится cookie session. */
+    fun useAccount(user: String): Boolean {
+        val token = prefs.getString(keyOf(user), null) ?: return false
+        prefs.edit().putString("session", token).commit(); return true
+    }
+    fun useAccountKey(key: String): Boolean {
+        val token = prefs.getString(key, null) ?: return false
+        prefs.edit().putString("session", token).commit(); return true
+    }
+    /** Перед входом в ещё один аккаунт: текущий остаётся в session_<id>, сама session убирается. */
+    fun detachCurrent() { prefs.edit().remove("session").commit() }
 }
 
 class Api(context: Context) {

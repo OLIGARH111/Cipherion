@@ -49,6 +49,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -99,12 +100,15 @@ private val features = listOf(
 fun AuthScreen() {
     val c = LocalCipher.current
     val context = LocalContext.current
-    var login by remember { mutableStateOf(false) }
+    // intro, login, register, email (вход по коду на почту), reset (новый пароль по ключу восстановления)
+    var screen by remember { mutableStateOf("intro") }
+    val login = screen != "intro"
+    val adding by CipherionApp.repo.adding.collectAsState()
     var qr by remember { mutableStateOf(false) }
     var passkeyBusy by remember { mutableStateOf(false) }
     var passkeyError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    BackHandler(enabled = login) { login = false }
+    BackHandler(enabled = login) { screen = "intro" }
     // Быстрый вход, как .auth-quick на сайте: QR-код и ключ доступа.
     val quick: @Composable () -> Unit = {
         Spacer(Modifier.height(10.dp))
@@ -121,17 +125,26 @@ fun AuthScreen() {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp)) {
             Column(Modifier.fillMaxWidth().heightIn(min = 640.dp).glass(RoundedCornerShape(28.dp), c, shadow = false).padding(horizontal = 24.dp, vertical = 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                AnimatedContent(login, label = "auth", transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) }) { form ->
-                    if (form) Column(horizontalAlignment = Alignment.CenterHorizontally) { LoginForm { login = false }; quick() }
-                    else Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Intro()
-                        Spacer(Modifier.height(36.dp))
-                        PrimaryPill("Создать аккаунт") { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CipherionApp.repo.api.origin + "/"))) }
-                        Spacer(Modifier.height(10.dp))
-                        SecondaryPill("Войти") { login = true }
-                        quick()
-                        Text("Создать детский аккаунт", color = c.accent, fontSize = 15.sp, modifier = Modifier.padding(top = 22.dp).clip(RoundedCornerShape(8.dp))
-                            .clickable { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CipherionApp.repo.api.origin + "/"))) }.padding(6.dp))
+                AnimatedContent(screen, label = "auth", transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) }) { form ->
+                    val back = { screen = "intro" }
+                    when (form) {
+                        "login" -> Column(horizontalAlignment = Alignment.CenterHorizontally) { LoginForm(back, onEmail = { screen = "email" }, onReset = { screen = "reset" }); quick() }
+                        "email" -> Column(horizontalAlignment = Alignment.CenterHorizontally) { EmailLoginForm(back, onPassword = { screen = "login" }); quick() }
+                        "register" -> RegisterForm(back, child = false)
+                        "child" -> RegisterForm(back, child = true)
+                        "reset" -> ResetPasswordForm(back)
+                        else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Intro()
+                            Spacer(Modifier.height(36.dp))
+                            PrimaryPill("Создать аккаунт") { screen = "register" }
+                            Spacer(Modifier.height(10.dp))
+                            SecondaryPill("Войти") { screen = "login" }
+                            quick()
+                            Text("Создать детский аккаунт", color = c.accent, fontSize = 15.sp, modifier = Modifier.padding(top = 22.dp).clip(RoundedCornerShape(8.dp))
+                                .clickable { screen = "child" }.padding(6.dp))
+                            if (adding) Text("Отмена — вернуться в текущий аккаунт", color = c.muted, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp).clip(RoundedCornerShape(8.dp))
+                                .clickable { CipherionApp.repo.cancelAddAccount() }.padding(6.dp))
+                        }
                     }
                 }
             }
@@ -184,7 +197,7 @@ private fun Orbit(f: Feature) {
 }
 
 @Composable
-private fun PrimaryPill(label: String, enabled: Boolean = true, busy: Boolean = false, onClick: () -> Unit) {
+internal fun PrimaryPill(label: String, enabled: Boolean = true, busy: Boolean = false, onClick: () -> Unit) {
     val c = LocalCipher.current
     val shape = RoundedCornerShape(50)
     Box(Modifier.fillMaxWidth().height(54.dp).shadow(14.dp, shape, ambientColor = c.accent.copy(alpha = .4f), spotColor = c.accent.copy(alpha = .4f)).clip(shape)
@@ -196,7 +209,7 @@ private fun PrimaryPill(label: String, enabled: Boolean = true, busy: Boolean = 
 }
 
 @Composable
-private fun SecondaryPill(label: String, onClick: () -> Unit) {
+internal fun SecondaryPill(label: String, onClick: () -> Unit) {
     val c = LocalCipher.current
     val shape = RoundedCornerShape(50)
     Box(Modifier.fillMaxWidth().height(54.dp).clip(shape).border(1.dp, c.text.copy(alpha = .09f), shape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
@@ -205,20 +218,20 @@ private fun SecondaryPill(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Field(value: String, onChange: (String) -> Unit, label: String, password: Boolean = false, last: Boolean = false, onDone: () -> Unit = {}) {
+internal fun Field(value: String, onChange: (String) -> Unit, label: String, password: Boolean = false, last: Boolean = false, type: KeyboardType = KeyboardType.Ascii, onDone: () -> Unit = {}) {
     val c = LocalCipher.current
     Text(label, color = c.muted, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 6.dp, top = 12.dp))
     Box(Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(14.dp)).background(c.text.copy(alpha = .06f)).border(1.dp, c.text.copy(alpha = .09f), RoundedCornerShape(14.dp))
         .padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
         BasicTextField(value, onChange, singleLine = true, textStyle = TextStyle(color = c.text, fontSize = 16.sp), cursorBrush = SolidColor(c.accent),
             visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-            keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else KeyboardType.Ascii, imeAction = if (last) ImeAction.Done else ImeAction.Next),
+            keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else type, imeAction = if (last) ImeAction.Done else ImeAction.Next),
             keyboardActions = KeyboardActions(onDone = { onDone() }), modifier = Modifier.fillMaxWidth())
     }
 }
 
 @Composable
-private fun LoginForm(onBack: () -> Unit) {
+private fun LoginForm(onBack: () -> Unit, onEmail: () -> Unit, onReset: () -> Unit) {
     val c = LocalCipher.current
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -254,7 +267,7 @@ private fun LoginForm(onBack: () -> Unit) {
         error?.let { Text(it, color = c.danger, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 14.dp)) }
         Spacer(Modifier.height(26.dp))
         PrimaryPill("Войти", enabled = username.length >= 3 && password.isNotEmpty(), busy = busy, onClick = ::submit)
-        Text("Забыли пароль? Восстановление — на сайте", color = c.accent, fontSize = 14.sp, modifier = Modifier.padding(top = 18.dp).clip(RoundedCornerShape(8.dp))
-            .clickable { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CipherionApp.repo.api.origin + "/"))) }.padding(6.dp))
+        Text("Войти по коду на почту", color = c.accent, fontSize = 14.sp, modifier = Modifier.padding(top = 18.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onEmail).padding(6.dp))
+        Text("Забыли пароль?", color = c.accent, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onReset).padding(6.dp))
     }
 }

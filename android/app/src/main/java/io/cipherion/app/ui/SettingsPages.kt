@@ -232,13 +232,13 @@ private fun users(a: JSONArray?): List<User> = a?.let { (0 until it.length()).ma
 private fun strings(a: JSONArray?): List<String> = a?.let { (0 until it.length()).map { i -> it.optString(i) } }.orEmpty()
 
 /** Действие с уведомлением об ошибке, как guard() на сайте. */
-private fun CoroutineScope.act(context: Context, ok: String? = null, block: suspend () -> Unit) = launch {
+internal fun CoroutineScope.act(context: Context, ok: String? = null, block: suspend () -> Unit) = launch {
     runCatching { block() }.onSuccess { ok?.let { toastText(context, it) } }.onFailure { toastText(context, humanError(it)) }
 }
 
-private fun openSite(context: Context) = context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CipherionApp.repo.api.origin + "/")))
+internal fun openSite(context: Context) = context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CipherionApp.repo.api.origin + "/")))
 
-private fun copyText(context: Context, text: String, label: String) {
+internal fun copyText(context: Context, text: String, label: String) {
     (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(label, text))
     toastText(context, "Скопировано")
 }
@@ -516,7 +516,7 @@ private fun PrivacyPage(onClose: () -> Unit) {
 
 /** Поиск людей по имени или @username (GET /users?q=). */
 @Composable
-private fun UserSearch(exclude: Set<String>, onFound: (List<User>) -> Unit, onPick: (User) -> Unit) {
+internal fun UserSearch(exclude: Set<String>, onFound: (List<User>) -> Unit, onPick: (User) -> Unit) {
     val c = LocalCipher.current
     var q by remember { mutableStateOf("") }
     var found by remember { mutableStateOf<List<User>>(emptyList()) }
