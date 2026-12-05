@@ -359,7 +359,7 @@ fun JoinCommunityDialog(id: String, invite: String, onDone: (String?) -> Unit) {
 // ---------- расширенный профиль собеседника (profiles.js → /profile?user=) ----------
 
 @Composable
-fun PeerProfileCard(userId: String) {
+fun PeerProfileCard(userId: String, onPhoto: (String) -> Unit = {}) {
     val c = LocalCipher.current
     val context = LocalContext.current
     var p by remember { mutableStateOf<JSONObject?>(null) }
@@ -392,7 +392,7 @@ fun PeerProfileCard(userId: String) {
         if (gallery.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 6.dp)) {
             items(gallery) { id ->
                 coil.compose.AsyncImage(CipherionApp.repo.api.mediaUrl(id), null, imageLoader = CipherionApp.images, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)))
+                    modifier = Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)).clickable { onPhoto(id) })
             }
         }
         if (shared.isNotEmpty()) {

@@ -13,10 +13,12 @@ class CipherionApp : Application() {
     companion object {
         lateinit var repo: Repository; private set
         lateinit var images: ImageLoader; private set
+        lateinit var instance: CipherionApp; private set
     }
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         repo = Repository(this)
         // Картинки грузятся тем же клиентом, что и API: с cookie сессии и общим кэшем.
         images = ImageLoader.Builder(this)

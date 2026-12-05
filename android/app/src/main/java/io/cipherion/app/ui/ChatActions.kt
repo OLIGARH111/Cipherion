@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.cipherion.app.CipherionApp
+import io.cipherion.app.data.profile
 import io.cipherion.app.data.Chat
 import io.cipherion.app.data.Message
 import io.cipherion.app.data.User
@@ -347,13 +348,32 @@ fun ChatInfoScreen(chat: Chat, onClose: () -> Unit, onGone: () -> Unit, onSearch
         if (!chat.restricted) MenuAction(Icons.Outlined.FileDownload, "Экспорт переписки") { scope.launch { runCatching { exportChat(context, chat) }.onFailure { toast(humanError(it)) } } } else null,
         if (peer != null && !peer.bot) MenuAction(Icons.Outlined.Flag, "Пожаловаться", danger = true) { extra = "report" } else null,
     ) + chatActions(chat, toast, { confirm = it }, { mute = true })
-    LazyColumn(Modifier.fillMaxSize().ambient(c), contentPadding = PaddingValues(bottom = 32.dp)) {
+    var peerData by remember(peer?.id) { mutableStateOf<org.json.JSONObject?>(null) }
+    val look = peerData?.takeIf { hasProfileLook(it) }
+    var photos by remember { mutableStateOf<Pair<List<String>, Int>?>(null) }
+    val gallery = peerData?.optJSONObject("profile")?.optJSONArray("gallery")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }.orEmpty()
+    val avatarPhotos = (listOfNotNull(chat.avatar?.takeIf { it.isNotBlank() }) + gallery).distinct()
+    val openAvatar = { if (avatarPhotos.isNotEmpty()) photos = avatarPhotos to 0 }
+    photos?.let { (ids, at) -> PhotoViewer(ids, at, chat.title) { photos = null } }
+    LaunchedEffect(peer?.id) {
+        if (peer != null && !peer.bot) peerData = runCatching { repo.profile(peer.id) }.getOrNull()
+        val look = peerData?.takeIf { hasProfileLook(it) }
+        look?.optJSONObject("profile")?.let { if (look?.optBoolean("vip") == true && profileEffectsOn()) profileEffect(it.optString("effect"), peer!!.id) }
+    }
+    val lookProfile = look?.optJSONObject("profile")
+    LazyColumn(Modifier.fillMaxSize().then(if (lookProfile != null && look?.optBoolean("vip") == true) Modifier.profileBackground(lookProfile) else Modifier.ambient(c)), contentPadding = PaddingValues(bottom = 32.dp)) {
         item {
             Row(Modifier.statusBarsPadding().padding(8.dp)) {
                 Box(Modifier.size(48.dp).glass(CircleShape, c).clickable(onClick = onClose), contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Outlined.ArrowBackIos, "Назад", tint = c.text, modifier = Modifier.padding(start = 6.dp).size(20.dp)) }
             }
-            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Avatar(chat.title, chat.avatar, 104.dp, saved = chat.kind == "saved")
+            val heroSub = when {
+                peer != null -> (peer.username?.let { "@$it · " } ?: "") + if (peer.bot) "бот" else lastSeen(peer.online, peer.lastSeen)
+                chat.kind == "saved" -> "заметки для себя"
+                else -> members(chat.memberCount, chat.isChannel)
+            }
+            if (look != null) ProfileHero(look, chat.title, chat.avatar, heroSub, peer?.online == true, onAvatar = openAvatar)
+            else Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.clip(CircleShape).clickable(enabled = avatarPhotos.isNotEmpty()) { openAvatar() }) { Avatar(chat.title, chat.avatar, 104.dp, saved = chat.kind == "saved") }
                 Text(chat.title, color = c.text, fontSize = 24.sp, fontWeight = FontWeight(650), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 14.dp))
                 val sub = when {
                     peer != null -> (peer.username?.let { "@$it · " } ?: "") + if (peer.bot) "бот" else lastSeen(peer.online, peer.lastSeen)
@@ -375,7 +395,7 @@ fun ChatInfoScreen(chat: Chat, onClose: () -> Unit, onGone: () -> Unit, onSearch
                     }
                 }
             }
-            if (peer != null && !peer.bot) PeerProfileCard(peer.id)
+            if (peer != null && !peer.bot) PeerProfileCard(peer.id) { id -> photos = avatarPhotos.ifEmpty { gallery } to maxOf(0, avatarPhotos.indexOf(id)) }
             if (chat.isGroup || (chat.isChannel && chat.staff)) Text("Участники · ${chat.memberCount}", color = c.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 28.dp, bottom = 6.dp))
         }
         if (chat.isGroup || (chat.isChannel && chat.staff)) items(chat.members, key = { it.user.id }) { m ->

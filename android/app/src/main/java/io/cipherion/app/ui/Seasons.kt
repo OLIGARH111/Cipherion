@@ -86,9 +86,11 @@ fun SeasonBanner(onReview: () -> Unit, onOpen: () -> Unit) {
     val colors = if (ny) listOf(Color(0x332B6CFF), Color(0x2EC13DFF), Color(0x26FFD166)) else listOf(Color(0x33FF8A2B), Color(0x2E7A3DC1), Color(0x2614051F))
     Box(Modifier.padding(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 4.dp).fillMaxWidth().clip(shape)
         .background(Brush.linearGradient(colors)).border(1.dp, if (ny) Color(0x449FC2FF) else Color(0x44FF9A3D), shape)
-        .clickable { if (ny && Season.reviewOpen) onReview() else onOpen() }) {
-        Row(Modifier.padding(start = 14.dp, end = 40.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (ny) "🎄" else "🎃", fontSize = 32.sp)
+        .shine().clickable { if (ny && Season.reviewOpen) onReview() else onOpen() }) {
+        if (ny && s.optBoolean("newYearGarland", true)) Garland(Modifier.align(Alignment.TopCenter))
+        val lit = ny && s.optBoolean("newYearGarland", true)
+        Row(Modifier.padding(start = 14.dp, end = 40.dp, top = if (lit) 22.dp else 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (ny) "🎄" else "🎃", fontSize = 32.sp, modifier = Modifier.bob(if (ny) 4f else 6f, if (ny) 3200 else 2600))
             Column(Modifier.padding(start = 12.dp)) {
                 if (ny) {
                     val left = ((Season.newYearAt - System.currentTimeMillis()) / 86_400_000).toInt()
@@ -130,6 +132,10 @@ fun SeasonsPage(onClose: () -> Unit) {
         Caption("Новый год")
         Group {
             ToggleRow("Новогоднее оформление", s.optBoolean("newYear", true), detail = if (Season.newYearOpen) "Баннер и темы до 14 февраля" else "Сезон начнётся 1 декабря") { set("newYear", it) }
+            RowDivider()
+            ToggleRow("Снегопад", s.optBoolean("newYearFx", true), detail = "Падающий снег поверх приложения") { set("newYearFx", it) }
+            RowDivider()
+            ToggleRow("Гирлянда", s.optBoolean("newYearGarland", true), detail = "Огоньки на новогоднем баннере") { set("newYearGarland", it) }
             if (Season.reviewOpen) { RowDivider(); NavRow("Итоги ${Season.reviewYear} года", detail = "Ваш год в цифрах") { review = true } }
         }
         Row(Modifier.padding(horizontal = 4.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -138,6 +144,8 @@ fun SeasonsPage(onClose: () -> Unit) {
         Caption("Хэллоуин")
         Group {
             ToggleRow("Хэллоуин-оформление", s.optBoolean("halloween", true), detail = if (Season.halloweenOpen) "Баннер и темы до 30 ноября" else "Сезон — с 1 по 30 ноября") { set("halloween", it) }
+            RowDivider()
+            ToggleRow("Летучие мыши и туман", s.optBoolean("halloweenFx", true), detail = "Анимация поверх приложения") { set("halloweenFx", it) }
             RowDivider()
             ToggleRow("Принимать призрачные сообщения", s.optBoolean("ghostMessages", true), detail = "Исчезают через минуту после прочтения") { set("ghostMessages", it) }
         }
@@ -172,7 +180,7 @@ fun TreatCard(m: Message, mine: Boolean) {
                         if (busy) return@Chip
                         busy = true
                         scope.launch {
-                            runCatching { repo.playTreat(m, k) }.onSuccess { r -> r?.let { playEffect(listOf(it.optString("emoji", "🎃"))) } }.onFailure { toastText(context, humanError(it)) }
+                            runCatching { repo.playTreat(m, k) }.onSuccess { r -> r?.let { emojiBurst(it.optString("emoji", "🎃")) } }.onFailure { toastText(context, humanError(it)) }
                             busy = false
                         }
                     }

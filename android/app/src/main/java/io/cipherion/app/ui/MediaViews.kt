@@ -308,3 +308,38 @@ fun MediaViewer(m: Message, onClose: () -> Unit) {
 
 /** Открыт чат с защитой контента: просмотр медиа без «Поделиться». */
 internal var contentRestricted by androidx.compose.runtime.mutableStateOf(false)
+
+/**
+ * Фото профиля на весь экран (на сайте аватар раскрывается на всю шапку): листание между аватаром и фото профиля,
+ * щипок и двойное касание — масштаб, касание по фону — закрыть.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun PhotoViewer(ids: List<String>, start: Int = 0, title: String = "", onClose: () -> Unit) {
+    if (ids.isEmpty()) return
+    androidx.compose.ui.window.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val pager = androidx.compose.foundation.pager.rememberPagerState(start.coerceIn(0, ids.lastIndex)) { ids.size }
+        val appear = remember { androidx.compose.animation.core.Animatable(if (io.cipherion.app.ui.motionOn()) 0f else 1f) }
+        LaunchedEffect(Unit) { appear.animateTo(1f, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = appear.value }.background(Color.Black)) {
+            androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
+                var scale by remember { mutableFloatStateOf(1f) }
+                var offset by remember { mutableStateOf(Offset.Zero) }
+                val state = rememberTransformableState { zoom, pan, _ -> scale = (scale * zoom).coerceIn(1f, 5f); offset = if (scale > 1f) offset + pan else Offset.Zero }
+                AsyncImage(CipherionApp.repo.api.mediaUrl(ids[page], preview = false), "Фото", imageLoader = CipherionApp.images, contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().transformable(state, canPan = { scale > 1f })
+                        .pointerInput(Unit) { detectTapGestures(onDoubleTap = { scale = if (scale > 1f) 1f else 2f; offset = Offset.Zero }, onTap = { if (scale <= 1f) onClose() }) }
+                        .graphicsLayer { val s = scale * (.92f + .08f * appear.value); scaleX = s; scaleY = s; translationX = offset.x; translationY = offset.y })
+            }
+            Row(Modifier.statusBarsPadding().padding(10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                    if (title.isNotBlank()) Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    if (ids.size > 1) Text("${pager.currentPage + 1} из ${ids.size}", color = Color.White.copy(alpha = .7f), fontSize = 13.sp)
+                }
+                Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0x66000000)).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Close, "Закрыть", tint = Color.White)
+                }
+            }
+        }
+    }
+}

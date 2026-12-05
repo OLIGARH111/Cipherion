@@ -168,6 +168,8 @@ private fun ChatsTab(onOpen: (String) -> Unit, sharedText: String?, onShareDone:
     val muted = settings.optJSONArray("muted")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty().toSet()
     val shown = if (searching && q.isNotEmpty()) ordered.filter { it.title.lowercase().contains(q) }
         else if (folder != null && sharedText == null) ordered.filter { inFolder(it, folder, me?.id ?: "") } else ordered
+    val rowTracker = remember { EnterTracker(lastN = 1, limit = 12) }
+    rowTracker.update(shown.map { it.id }.asReversed())
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
         item {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 24.dp, end = 20.dp, top = 22.dp), verticalAlignment = Alignment.Top) {
@@ -221,7 +223,8 @@ private fun ChatsTab(onOpen: (String) -> Unit, sharedText: String?, onShareDone:
             }
         }
         items(shown, key = { it.id }) { chat ->
-            ChatRow(chat, me?.id ?: "", typing[chat.id]?.takeIf { System.currentTimeMillis() - it.second < 6000 }?.first, pinned = chat.id in pins, onOpen = onOpen)
+            val enter = remember(chat.id) { rowTracker.take(chat.id) }
+            Box(Modifier.enterMotion(enter, list = true)) { ChatRow(chat, me?.id ?: "", typing[chat.id]?.takeIf { System.currentTimeMillis() - it.second < 6000 }?.first, pinned = chat.id in pins, onOpen = onOpen) }
         }
         if (searching && q.length >= 2) {
             item {

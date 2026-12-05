@@ -197,6 +197,8 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
         return members.filter { it.user.id != me && it.user.username?.lowercase() in names }.map { it.user.id }
     }
     var sel by remember { mutableStateOf(androidx.compose.ui.text.TextRange(text.length)) }
+    // Составляемое слово клавиатуры (composition) нужно отдавать полю обратно, иначе IME перезапускается на каждой букве.
+    var composing by remember { mutableStateOf<Pair<String, androidx.compose.ui.text.TextRange>?>(null) }
     var liveAsk by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf(initialFiles.map { u -> u to (context.contentResolver.getType(u)?.let { it.startsWith("image/") || it.startsWith("video/") } == true) }) }
     val recorder = remember { io.cipherion.app.data.VoiceRecorder(context) }
@@ -257,12 +259,12 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
         onDispose { contentRestricted = false; w?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
     }
 
-    // Эффект нового сообщения виден один раз, только для свежих (не при пролистывании истории).
+    // Эффект сообщения виден на телефоне один раз (playNewEffects на сайте): старше 48 часов — без показа.
     LaunchedEffect(messages.lastOrNull()?.id) {
-        val m = messages.lastOrNull { it.effect != null } ?: return@LaunchedEffect
-        if (m.id in shownEffects || System.currentTimeMillis() - m.created > 60_000) { shownEffects += m.id; return@LaunchedEffect }
-        shownEffects += m.id
-        if (repo.settings.value.optBoolean("profileEffects", true)) MessageEffects.firstOrNull { it.first == m.effect }?.let { playEffect(it.third) }
+        val m = messages.lastOrNull { it.effect != null && it.state == SendState.SENT } ?: return@LaunchedEffect
+        if (EffectsPlayed.was(context, m)) return@LaunchedEffect
+        EffectsPlayed.mark(context, m)
+        if (System.currentTimeMillis() - m.created < 48 * 3_600_000L) playEffect(m.effect!!)
     }
     // Новые сообщения внизу: держим ленту у последнего сообщения, если человек и так был внизу.
     val reversed = remember(messages) { messages.asReversed() }
@@ -371,6 +373,8 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
         }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
+            val tracker = remember(chatId) { EnterTracker() }
+            tracker.update(reversed.asReversed().map { it.clientId ?: it.id })
             LazyColumn(state = list, reverseLayout = true, verticalArrangement = Arrangement.Top, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 4.dp, bottom = 10.dp)) {
                 itemsIndexed(reversed, key = { _, m -> m.clientId ?: m.id }) { i, m ->
                     val older = reversed.getOrNull(i + 1)
@@ -378,14 +382,15 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                     val mine = m.userId == me
                     fun grouped(a: Message?, b: Message) = a != null && a.userId == b.userId && sameDay(a.created, b.created) && kotlin.math.abs(a.created - b.created) < 5 * 60_000
                     val newDay = older == null || !sameDay(older.created, m.created)
-                    Column(Modifier.padding(top = if (newDay) 0.dp else if (grouped(older, m)) 3.dp else 9.dp)) {
+                    val enter = remember(m.clientId ?: m.id) { tracker.take(m.clientId ?: m.id) }
+                    Column(Modifier.enterMotion(enter, own = mine).padding(top = if (newDay) 0.dp else if (grouped(older, m)) 3.dp else 9.dp)) {
                         if (newDay) DayChip(m.created)
                         val replied = m.replyTo?.let { id -> messages.firstOrNull { it.id == id } }
                         Bubble(m, mine, chat, me, replied, first = newDay || !grouped(older, m), tail = !grouped(newer, m),
                             onLong = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); if (selecting) { if (m.id in chosenIds) chosenIds.remove(m.id) else chosenIds.add(m.id) } else selected = m },
                             highlight = m.id == currentHit || m.id in chosenIds,
                             onTap = if (selecting) ({ if (m.state == SendState.SENT) { if (m.id in chosenIds) chosenIds.remove(m.id) else chosenIds.add(m.id) } })
-                                else stickerEffect(m.sticker?.id ?: m.body).takeIf { m.kind == "sticker" && repo.settings.value.optBoolean("profileEffects", true) }?.let { e -> { playEffect(listOf(e)) } },
+                                else stickerEffect(m.sticker?.id ?: m.body).takeIf { m.kind == "sticker" && repo.settings.value.optBoolean("profileEffects", true) }?.let { e -> { stickerBurst(e) } },
                             onSwipeReply = { if (m.state == SendState.SENT && !m.deleted) { replyTo = m; editing = null } },
                             onRetry = { repo.retry(m) }, onOpenMedia = { viewing = it }, onComments = if (chatComments) ({ commentsOf = it }) else null)
                     }
@@ -483,8 +488,9 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                     Row(Modifier.weight(1f).heightIn(min = 48.dp).glass(RoundedCornerShape(24.dp), c).padding(start = 15.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
                             if (text.isEmpty()) Text(if (chat?.isChannel == true) "Публикация" else "Сообщение", color = c.muted, fontSize = 16.sp)
-                            BasicTextField(androidx.compose.ui.text.input.TextFieldValue(text, sel.let { androidx.compose.ui.text.TextRange(it.start.coerceAtMost(text.length), it.end.coerceAtMost(text.length)) }),
-                                { v -> val changed = v.text != text; text = v.text; sel = v.selection; if (changed && v.text.isNotBlank()) repo.typing(chatId) }, textStyle = TextStyle(color = c.text, fontSize = 16.sp),
+                            BasicTextField(androidx.compose.ui.text.input.TextFieldValue(text, sel.let { androidx.compose.ui.text.TextRange(it.start.coerceAtMost(text.length), it.end.coerceAtMost(text.length)) },
+                                    composing?.takeIf { it.first == text }?.second),
+                                { v -> val changed = v.text != text; text = v.text; sel = v.selection; composing = v.composition?.let { v.text to it }; if (changed && v.text.isNotBlank()) repo.typing(chatId) }, textStyle = TextStyle(color = c.text, fontSize = 16.sp),
                                 cursorBrush = SolidColor(c.accent), maxLines = 6, modifier = Modifier.fillMaxWidth())
                         }
                         if (ghostReady && editing == null) Box(Modifier.size(40.dp).clip(CircleShape).background(if (ghostMode) c.accent.copy(alpha = .22f) else Color.Transparent)
@@ -615,7 +621,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
                         effectPick = false
                         val value = text.trim()
-                        if (value.isNotEmpty()) { repo.send(chatId, value, replyTo?.id, mentions = mentionIds(value), effect = key); text = ""; replyTo = null; playEffect(symbols) }
+                        if (value.isNotEmpty()) { repo.send(chatId, value, replyTo?.id, mentions = mentionIds(value), effect = key)?.let { EffectsPlayed.markId(context, it) }; text = ""; replyTo = null; playEffect(key) }
                     }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(symbols.first(), fontSize = 24.sp); Text(label, color = c.text, fontSize = 16.sp, modifier = Modifier.padding(start = 12.dp))
                     }
@@ -700,7 +706,8 @@ private fun Bubble(m: Message, mine: Boolean, chat: Chat?, me: String, replied: 
     val maxW = (LocalConfiguration.current.screenWidthDp * 0.82f).dp
     val meta = if (mine) c.metaOut else c.metaIn
     // Стикер показывается без пузыря, как на сайте.
-    val bare = m.kind == "sticker" && m.sticker != null && !m.deleted
+    val jumbo = if (m.kind == "text" && !m.deleted && !m.locked && m.replyTo == null && m.forwarded == null && m.mediaId == null && m.localPath == null) remember(m.body) { jumboSize(m.body) } else 0
+    val bare = m.kind == "sticker" && m.sticker != null && !m.deleted || jumbo > 0
 
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 18.dp)
@@ -756,6 +763,7 @@ private fun Bubble(m: Message, mine: Boolean, chat: Chat?, me: String, replied: 
                 m.poll != null -> PollCard(m, mine, minOf(maxW - 26.dp, 280.dp))
                 m.kind == "location" -> LocationCard(m, mine, minOf(maxW - 26.dp, 260.dp))
                 m.kind == "treat" -> TreatCard(m, mine)
+                jumbo > 0 -> JumboEmoji(m.body.trim(), jumbo, fresh = System.currentTimeMillis() - m.created < 15_000)
                 bare -> StickerContent(m)
             }
             if (m.ghost && !m.deleted) Text("👻 " + if (m.ghostUntil > 0) "исчезнет в " + time(m.ghostUntil) else "исчезнет через минуту после прочтения",

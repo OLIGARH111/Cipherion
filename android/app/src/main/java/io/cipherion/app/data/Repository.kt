@@ -745,13 +745,14 @@ class Repository(private val context: Context) {
         scope.launch { runCatching { api.call("/chats/${enc(chat)}/typing", "POST") } }
     }
 
-    fun send(chat: String, text: String, replyTo: String? = null, kind: String = "text", mentions: List<String> = emptyList(), effect: String? = null, ghost: Boolean = false) {
-        val user = me ?: return
+    fun send(chat: String, text: String, replyTo: String? = null, kind: String = "text", mentions: List<String> = emptyList(), effect: String? = null, ghost: Boolean = false): String? {
+        val user = me ?: return null
         val clientId = randomId()
         val pending = Message(id = "local-$clientId", chatId = chat, userId = user.id, author = user, kind = kind, body = text,
             created = System.currentTimeMillis(), replyTo = replyTo, clientId = clientId, state = SendState.PENDING, mentions = mentions, effect = effect, ghost = ghost)
         _messages.update { it + (chat to (it[chat].orEmpty() + pending)) }
         scope.launch { deliver(chat, pending) }
+        return clientId
     }
 
     /** Вложение: фото, видео, файл, голосовое или кружок. Сразу появляется в ленте, отправляется в фоне. */

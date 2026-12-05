@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(openChat) { openChat?.let { current = it; openChat = null } }
                 LaunchedEffect(current) { current?.let { Notifications.clear(this@MainActivity, it) } }
                 Box(Modifier.fillMaxSize().background(c.bg)) {
+                    if (auth is Repository.Auth.SignedIn) io.cipherion.app.ui.SeasonBackdrop()
                     when (auth) {
                         Repository.Auth.Unknown -> Unit
                         Repository.Auth.SignedOut -> AuthScreen()
@@ -76,6 +77,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     if (auth is Repository.Auth.SignedIn) io.cipherion.app.ui.CallOverlay()
+                    if (auth is Repository.Auth.SignedIn) io.cipherion.app.ui.SeasonOverlay()
                     io.cipherion.app.ui.EffectOverlay()
                     if (auth is Repository.Auth.SignedIn) io.cipherion.app.ui.pendingTransfer?.let { io.cipherion.app.ui.TransferLinkDialog(it) { io.cipherion.app.ui.pendingTransfer = null } }
                     if (auth is Repository.Auth.SignedIn) io.cipherion.app.ui.pendingInvite?.let { (id, key) -> io.cipherion.app.ui.JoinCommunityDialog(id, key) { chat -> io.cipherion.app.ui.pendingInvite = null; chat?.let { current = it } } }

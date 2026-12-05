@@ -36,6 +36,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -69,6 +71,40 @@ private val Accents = listOf("#83d9b5", "#7ecbff", "#a99bff", "#ff9ec4", "#ffb36
 private val Badges = listOf("✦", "💎", "👑", "⭐", "🔥", "⚡", "🌙", "🍀", "🦋", "🎧", "🚀", "❤️")
 private val PatternSets = listOf("✨⭐🌙", "❤️💖💕", "🎄❄️🎁", "🎃👻🦇", "🌸🌿🍃", "🔥⚡💥", "🐱🐾🧶", "🎮🕹️👾")
 
+private val AdaptiveSets = listOf("Новый год" to listOf(":ae[v5-newyear-0]", ":ae[v5-newyear-1]", ":ae[v5-newyear-7]"), "Хэллоуин" to listOf(":ae[v5-halloween-0]", ":ae[v5-halloween-1]", ":ae[v5-halloween-2]"),
+    "Сифа" to listOf(":ae[v4-sifa-0]", ":ae[v4-sifa-1]", ":ae[v4-sifa-6]"), "Мими" to listOf(":ae[v3-mimi-0]", ":ae[v3-mimi-1]", ":ae[v3-mimi-7]"), "Аура" to listOf(":ae[v3-aura-0]", ":ae[v3-aura-1]", ":ae[v3-aura-2]"))
+
+/** Ползунок студии: значение из профиля, шаг как на сайте. */
+@Composable
+private fun SliderRow(p: JSONObject, key: String, label: String, range: ClosedFloatingPointRange<Float>, def: Double, step: Float, set: (String, Double) -> Unit) {
+    val c = LocalCipher.current
+    val v = p.optDouble(key, def).toFloat().coerceIn(range)
+    Row(Modifier.padding(start = 6.dp, top = 8.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = c.muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Text(if (step >= 1f) v.toInt().toString() else "%.2f".format(v), color = c.text, fontSize = 13.sp)
+    }
+    Slider(v, { x -> set(key, (Math.round(x / step) * step).toDouble().let { Math.round(it * 100) / 100.0 }) }, valueRange = range,
+        colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent))
+}
+
+/** Цвет: готовые кружки и свой HEX (colorRow на сайте). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ColorRow(label: String, value: String, def: String, swatches: List<String>, set: (String) -> Unit) {
+    val c = LocalCipher.current
+    Caption(label)
+    val cur = value.ifBlank { def }.lowercase()
+    var custom by remember(cur) { mutableStateOf(cur) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        swatches.forEach { a ->
+            Box(Modifier.size(32.dp).clip(CircleShape).background(hex(a)).border(if (cur == a.lowercase()) 2.dp else 0.dp, c.text, CircleShape).clickable { set(a) })
+        }
+        Box(Modifier.size(32.dp).clip(CircleShape).background(Brush.sweepGradient(listOf(Color(0xFFFF6B6B), Color(0xFFFFD36E), Color(0xFF83D9B5), Color(0xFF7ECBFF), Color(0xFFA99BFF), Color(0xFFFF6B6B))))
+            .border(if (swatches.none { it.lowercase() == cur }) 2.dp else 0.dp, c.text, CircleShape))
+    }
+    InputField(null, custom, { v -> custom = v.take(7); if (Regex("^#[0-9a-fA-F]{6}$").matches(custom)) set(custom.lowercase()) }, "#83d9b5")
+}
+
 private fun hex(s: String?, fallback: Color = Color(0xFF83D9B5)) = runCatching { Color(android.graphics.Color.parseColor(s)) }.getOrDefault(fallback)
 private fun emojiList(s: String): List<String> {
     val it = java.text.BreakIterator.getCharacterInstance(); it.setText(s)
@@ -77,16 +113,15 @@ private fun emojiList(s: String): List<String> {
     return out
 }
 
-/** Фон и узор профиля — общий для студии и карточки собеседника. */
+/** Фон и узор профиля — превью в студии (profileVisual): анимированный фон, свечение, узор с движением и адаптивными эмодзи. */
 @Composable
 fun ProfileBackdrop(p: JSONObject, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val colors = ProfileColors[p.optString("background")] ?: ProfileColors.getValue("Emerald")
     val accent = hex(p.optString("accent").ifBlank { null })
-    val emoji = p.optJSONArray("patternEmoji")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { !it.startsWith(":") } }.orEmpty()
-    BoxWithConstraints(modifier.background(Brush.verticalGradient(colors))) {
-        Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(accent.copy(alpha = .3f), Color.Transparent), radius = 600f)))
-        p.optString("cover").takeIf { it.isNotBlank() }?.let { cover ->
-            coil.compose.AsyncImage(CipherionApp.repo.api.mediaUrl(cover), null, imageLoader = CipherionApp.images, contentScale = ContentScale.Crop, alpha = .55f, modifier = Modifier.matchParentSize())
+    val emoji = patternTokens(p)
+    BoxWithConstraints(modifier.profileBackground(p).profileGlow(p, 24.dp)) {
+        val bw = maxWidth; val bh = maxHeight
+        (p.optString("backgroundImage").ifBlank { p.optString("cover") }).takeIf { it.isNotBlank() && it != "null" }?.let { cover ->
+            coil.compose.AsyncImage(CipherionApp.repo.api.mediaUrl(cover), null, imageLoader = CipherionApp.images, contentScale = ContentScale.Crop, alpha = .4f, modifier = Modifier.matchParentSize())
         }
         if (emoji.isNotEmpty()) {
             var seed = 42L
@@ -94,11 +129,18 @@ fun ProfileBackdrop(p: JSONObject, modifier: Modifier = Modifier, content: @Comp
             val count = p.optDouble("patternDensity", 14.0).toInt().coerceIn(4, 60)
             val size = p.optDouble("patternSize", 30.0).toFloat()
             val opacity = p.optDouble("patternOpacity", .2).toFloat()
-            repeat(count) { i ->
-                val x = 6 + rand() * 88; val y = 4 + rand() * 60; val rot = if (p.optBoolean("patternRotation")) (rand() - .5f) * 60 else 0f
-                val big = i < 4
-                Text(emoji[i % emoji.size], fontSize = (size * if (big) .8f else .5f).sp, color = Color.White.copy(alpha = if (big) 1f else maxOf(.25f, opacity + .15f)),
-                    modifier = Modifier.offset(maxWidth * (x / 100f) - 12.dp, maxHeight * (y / 100f) - 12.dp).rotate(rot))
+            val drift = p.optBoolean("patternMotion") && motionOn()
+            val blur = p.optDouble("patternBlur", 0.0).toFloat().coerceIn(0f, 8f)
+            Box(Modifier.matchParentSize().then(if (blur > 0) Modifier.blur(blur.dp) else Modifier)) {
+                repeat(count) { i ->
+                    val x = 6 + rand() * 88; val y = 4 + rand() * 60; val rot = if (p.optBoolean("patternRotation")) (rand() - .5f) * 60 else 0f
+                    val big = i < 4
+                    val fs = size * if (big) .8f else .5f
+                    Box(Modifier.offset(bw * (x / 100f) - (fs * .6f).dp, bh * (y / 100f) - (fs * .6f).dp).patternDrift(drift, i)
+                        .graphicsLayer { alpha = if (big) 1f else maxOf(.25f, opacity + .15f) }.rotate(rot)) {
+                        ProfileToken(emoji[i % emoji.size], fs, accent)
+                    }
+                }
             }
         }
         content()
@@ -147,116 +189,181 @@ fun ProfileStudioPage(onClose: () -> Unit) {
         // Предпросмотр
         ProfileBackdrop(cur, Modifier.padding(top = 8.dp).fillMaxWidth().height(260.dp).clip(RoundedCornerShape(24.dp))) {
             Column(Modifier.fillMaxWidth().padding(top = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                val frame = cur.optString("frame", "None")
-                Box(if (frame != "None") Modifier.border(3.dp, Brush.sweepGradient(listOf(hex(cur.optString("accent")), Color.White, hex(cur.optString("accent")))), CircleShape).padding(4.dp) else Modifier) {
-                    Avatar(me.name, me.avatar, 86.dp)
+                val accent = hex(cur.optString("accent").ifBlank { null })
+                Box(Modifier.avatarFrame(cur.optString("frame", "None"), accent)) {
+                    val video = cur.optString("videoAvatar").takeIf { it.isNotBlank() && it != "null" }
+                    if (video != null) VideoAvatar(video, 86.dp) { Avatar(me.name, me.avatar, 86.dp) } else Avatar(me.name, me.avatar, 86.dp)
                 }
-                val nameColor = hex(cur.optString("nameColor").ifBlank { "#ffffff" }, Color.White)
-                Text(me.name + "  " + cur.optString("badge").ifBlank { if (vip) "✦" else "" },
-                    style = androidx.compose.ui.text.TextStyle(brush = if (cur.optString("nameStyle") == "gradient") Brush.horizontalGradient(listOf(nameColor, hex(cur.optString("accent")))) else null),
-                    color = if (cur.optString("nameStyle") == "gradient") Color.Unspecified else nameColor, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
-                Text("в сети" + cur.optString("status").takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty(), color = Color.White.copy(alpha = .8f), fontSize = 13.sp)
-            }
-        }
-        if (!vip) Hint("Фон, узор, рамки, эффекты, значок и видео-аватар доступны с Cipherion VIP. Статус, «О себе», ссылки и 2 фото — бесплатно.")
-        Caption("Статус и о себе")
-        InputField("Статус", cur.optString("status"), { v -> edit { put("status", v.take(80)) } })
-        InputField("О себе", cur.optString("description"), { v -> edit { put("description", v.take(if (vip) 2000 else 300)) } }, singleLine = false)
-        Caption("Ссылки (до ${if (vip) 10 else 3})")
-        val links = cur.optJSONArray("links")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
-        InputField(null, links.joinToString("\n"), { v -> edit { put("links", JSONArray(v.split("\n").map { it.trim() }.take(if (vip) 10 else 3))) } }, "https://…  (каждая с новой строки)", singleLine = false)
-        Caption("Фото профиля (до ${if (vip) 10 else 2})")
-        val gallery = cur.optJSONArray("gallery")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            gallery.forEach { id ->
-                coil.compose.AsyncImage(repo.api.mediaUrl(id), null, imageLoader = CipherionApp.images, contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(74.dp).clip(RoundedCornerShape(12.dp)).clickable { edit { put("gallery", JSONArray(gallery - id)) } })
-            }
-            Box(Modifier.size(74.dp).clip(RoundedCornerShape(12.dp)).background(c.text.copy(alpha = .07f)).clickable(enabled = !busy) { uploadTarget = "gallery"; pick.launch("image/*") }, contentAlignment = Alignment.Center) {
-                Text(if (busy) "…" else "+", color = c.text, fontSize = 26.sp)
-            }
-        }
-        Hint("Нажмите на фото, чтобы убрать его.")
-        Caption("Фон")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ProfileColors.forEach { (k, cols) ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { edit { put("background", k) } }) {
-                    Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(Brush.verticalGradient(cols))
-                        .border(if (cur.optString("background", "Emerald") == k) 2.dp else 0.dp, c.accent, RoundedCornerShape(14.dp)))
-                    Text(Labels[k] ?: k, color = c.muted, fontSize = 10.sp)
+                Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val nameColor = hex(cur.optString("nameColor").ifBlank { "#ffffff" }, Color.White)
+                    Text(me.name, style = if (cur.optString("nameStyle") == "gradient") androidx.compose.ui.text.TextStyle(brush = Brush.horizontalGradient(listOf(nameColor, accent))) else androidx.compose.ui.text.TextStyle(color = nameColor),
+                        fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                    cur.optString("badge").ifBlank { if (vip) "✦" else "" }.takeIf { it.isNotBlank() }?.let { ProfileToken(it, 20f, accent, color = accent) }
+                }
+                Text("в сети", color = Color.White.copy(alpha = .8f), fontSize = 13.sp)
+                cur.optString("status").takeIf { it.isNotBlank() && cur.optLong("statusExpires").let { e -> e == 0L || e > System.currentTimeMillis() } }?.let {
+                    Text(it, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = .14f)).padding(horizontal = 12.dp, vertical = 3.dp))
                 }
             }
         }
-        Caption("Акцент")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Accents.forEach { a -> Box(Modifier.size(32.dp).clip(CircleShape).background(hex(a)).border(if (cur.optString("accent") == a) 2.dp else 0.dp, c.text, CircleShape).clickable { edit { put("accent", a) } }) }
+        if (!vip) Hint("Рамки, эффекты, анимация фона, свечение, значок и видео-аватар доступны с Cipherion VIP. Фон, цвета, узор и статус — бесплатно.")
+        var tab by remember { mutableStateOf("look") }
+        Row(Modifier.padding(top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("look" to "Фон", "pattern" to "Узор", "status" to "Статус", "vip" to "✦ VIP").forEach { (k, t) -> Chip(t, tab == k) { tab = k } }
         }
-        Caption("Цвет и стиль имени")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("#ffffff", "#ffd36e", "#83d9b5", "#7ecbff", "#ff9ec4", "#a99bff").forEach { a ->
-                Box(Modifier.size(32.dp).clip(CircleShape).background(hex(a)).border(if (cur.optString("nameColor") == a) 2.dp else 0.dp, c.accent, CircleShape).clickable { edit { put("nameColor", a) } })
+        when (tab) {
+            "look" -> {
+                Caption("Фон")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ProfileColors.forEach { (k, cols) ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { edit { put("background", k) } }) {
+                            Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(Brush.verticalGradient(cols))
+                                .border(if (cur.optString("background", "Emerald") == k) 2.dp else 0.dp, c.accent, RoundedCornerShape(14.dp)))
+                            Text(Labels[k] ?: k, color = c.muted, fontSize = 10.sp)
+                        }
+                    }
+                }
+                Group {
+                    NavRow(if (cur.optString("cover").isBlank()) "Фото обложки" else "Заменить фото обложки", detail = "Своё изображение вместо фона") { uploadTarget = "cover"; pick.launch("image/*") }
+                    if (cur.optString("cover").isNotBlank()) { RowDivider(); NavRow("Убрать обложку", danger = true) { edit { put("cover", "") } } }
+                }
+                ColorRow("Акцент", cur.optString("accent"), "#83d9b5", Accents) { v -> edit { put("accent", v) } }
+                ColorRow("Цвет имени", cur.optString("nameColor"), "#b8f9dc", listOf("#ffffff", "#b8f9dc", "#ffd36e", "#7ecbff", "#ff9ec4", "#a99bff")) { v -> edit { put("nameColor", v) } }
+                SliderRow(cur, "blur", "Размытие стекла", 0f..40f, 20.0, 1f) { k, v -> edit { put(k, v) } }
+                SliderRow(cur, "opacity", "Плотность стекла", .25f..1f, .8, .05f) { k, v -> edit { put(k, v) } }
+                if (presets.isNotEmpty()) {
+                    Caption("Мои пресеты")
+                    Group {
+                        presets.forEachIndexed { i, pr ->
+                            if (i > 0) RowDivider()
+                            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(pr.optString("title"), color = c.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                                TextButton({ val d = pr.optJSONObject("data") ?: JSONObject(); edit { d.keys().forEach { k -> put(k, d.get(k)) } } }) { Text("Применить", color = c.accent, fontSize = 13.sp) }
+                                TextButton({ scope.act(context) { repo.api.call("/profile-presets", "DELETE", JSONObject().put("id", pr.getString("id"))); tick++ } }) { Text("Удалить", color = c.danger, fontSize = 13.sp) }
+                            }
+                        }
+                    }
+                }
+            }
+            "pattern" -> {
+                Caption("Быстрый выбор")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val now = patternTokens(cur)
+                    PatternSets.forEach { set -> Chip(set, now == emojiList(set)) { edit { put("patternEmoji", JSONArray(emojiList(set))) } } }
+                    Chip("Без узора", now.isEmpty()) { edit { put("patternEmoji", JSONArray()) } }
+                }
+                Caption("Адаптивные эмодзи")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val accent = hex(cur.optString("accent").ifBlank { null })
+                    AdaptiveSets.forEach { (title, set) ->
+                        val active = patternTokens(cur) == set
+                        Row(Modifier.clip(RoundedCornerShape(50)).background(if (active) c.accent.copy(alpha = .18f) else c.text.copy(alpha = .07f))
+                            .border(1.dp, if (active) c.accent else Color.Transparent, RoundedCornerShape(50))
+                            .clickable { edit { put("patternEmoji", JSONArray(set)) } }.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            set.forEach { t -> ProfileToken(t, 16f, accent) }
+                            Text(title, color = c.text, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp))
+                        }
+                    }
+                }
+                Hint("Окрашиваются в цвет акцента профиля.")
+                Caption("Элементы узора · ${patternTokens(cur).size}/6")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val accent = hex(cur.optString("accent").ifBlank { null })
+                    val items = patternTokens(cur)
+                    items.forEachIndexed { i, t ->
+                        Box(Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF2A3A35)).clickable { edit { put("patternEmoji", JSONArray(items.filterIndexed { j, _ -> j != i })) } }, contentAlignment = Alignment.Center) {
+                            ProfileToken(t, 22f, accent)
+                            Text("×", color = Color.White, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopEnd).padding(end = 4.dp))
+                        }
+                    }
+                }
+                InputField("Добавить эмодзи", "", { v -> val add = emojiList(v); if (add.isNotEmpty()) edit { put("patternEmoji", JSONArray((patternTokens(this) + add).distinct().take(6))) } }, "🌟🌈🍓")
+                Hint("Нажмите на элемент, чтобы убрать его.")
+                SliderRow(cur, "patternSize", "Размер", 14f..80f, 30.0, 1f) { k, v -> edit { put(k, v) } }
+                SliderRow(cur, "patternDensity", "Плотность", 4f..60f, 24.0, 1f) { k, v -> edit { put(k, v) } }
+                SliderRow(cur, "patternOpacity", "Прозрачность", 0f..1f, .2, .05f) { k, v -> edit { put(k, v) } }
+                SliderRow(cur, "patternBlur", "Размытие", 0f..8f, 0.0, .5f) { k, v -> edit { put(k, v) } }
+                Caption("Расположение")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("grid", "random", "diagonal", "wave").forEach { k -> Chip(Labels.getValue(k), cur.optString("patternLayout", "diagonal") == k) { edit { put("patternLayout", k) } } } }
+                Group { ToggleRow("Случайный поворот", cur.optBoolean("patternRotation")) { v -> edit { put("patternRotation", v) } } }
+            }
+            "status" -> {
+                Caption("Статус")
+                InputField(null, cur.optString("status"), { v -> edit { put("status", v.take(80)) } }, "Чем заняты?")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("🎧" to "Слушаю музыку", "💻" to "Работаю", "✈️" to "В пути", "😴" to "Отдыхаю", "📚" to "Учусь").forEach { (e, t) ->
+                        Chip("$e $t", cur.optString("status") == t) { edit { put("status", t) } }
+                    }
+                }
+                Caption("Удалить статус")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val exp = cur.optLong("statusExpires")
+                    Chip("Не удалять", exp == 0L) { edit { put("statusExpires", 0) } }
+                    listOf(3_600_000L to "Через час", 14_400_000L to "Через 4 часа", 86_400_000L to "Через день", 604_800_000L to "Через неделю").forEach { (ms, t) ->
+                        Chip(t, exp > 0 && kotlin.math.abs(exp - System.currentTimeMillis() - ms) < 60_000) { edit { put("statusExpires", System.currentTimeMillis() + ms) } }
+                    }
+                }
+                if (cur.optLong("statusExpires") > System.currentTimeMillis()) Hint("Статус исчезнет " + java.text.SimpleDateFormat("d MMM в HH:mm", java.util.Locale("ru")).format(java.util.Date(cur.optLong("statusExpires"))))
+                Caption("О себе")
+                InputField(null, cur.optString("description"), { v -> edit { put("description", v.take(if (vip) 2000 else 300)) } }, singleLine = false)
+                Caption("Ссылки (до ${if (vip) 10 else 3})")
+                val links = cur.optJSONArray("links")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+                InputField(null, links.joinToString("\n"), { v -> edit { put("links", JSONArray(v.split("\n").map { it.trim() }.take(if (vip) 10 else 3))) } }, "https://…  (каждая с новой строки)", singleLine = false)
+                Caption("Фото профиля (до ${if (vip) 10 else 2})")
+                val gallery = cur.optJSONArray("gallery")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    gallery.forEach { id ->
+                        coil.compose.AsyncImage(repo.api.mediaUrl(id), null, imageLoader = CipherionApp.images, contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(74.dp).clip(RoundedCornerShape(12.dp)).clickable { edit { put("gallery", JSONArray(gallery - id)) } })
+                    }
+                    Box(Modifier.size(74.dp).clip(RoundedCornerShape(12.dp)).background(c.text.copy(alpha = .07f)).clickable(enabled = !busy) { uploadTarget = "gallery"; pick.launch("image/*") }, contentAlignment = Alignment.Center) {
+                        Text(if (busy) "…" else "+", color = c.text, fontSize = 26.sp)
+                    }
+                }
+                Hint("Нажмите на фото, чтобы убрать его.")
+            }
+            else -> if (!vip) {
+                Column(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.accent.copy(alpha = .1f)).padding(16.dp)) {
+                    Text("✦ VIP-оформление", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text("Рамки, эффекты открытия, анимация фона, свечение и градиентное имя доступны с VIP. Фон, цвета, узор и статус — бесплатно.", color = c.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                }
+            } else {
+                Caption("Значок у имени")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Badges.forEach { b -> Chip(b, cur.optString("badge", "✦").ifBlank { "✦" } == b) { edit { put("badge", b) } } }
+                }
+                InputField("Любой эмодзи", Badges.none { it == cur.optString("badge") }.let { if (it) cur.optString("badge").takeIf { b -> !b.startsWith(":") } ?: "" else "" },
+                    { v -> emojiList(v).lastOrNull()?.let { b -> edit { put("badge", b) } } }, "🦄")
+                Caption("Рамка")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Frames.forEach { k -> Chip(Labels[k] ?: k, cur.optString("frame", "None") == k) { edit { put("frame", k) } } }
+                }
+                Caption("Эффект открытия")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Effects.forEach { k -> Chip(Labels[k] ?: k, cur.optString("effect", "None") == k) { edit { put("effect", k) }; profileEffect(k, me.id, preview = true) } }
+                }
+                Caption("Движение фона")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("off", "slow", "normal").forEach { k -> Chip(Labels.getValue(k), cur.optString("motion", "off").ifBlank { "off" } == k) { edit { put("motion", k) } } } }
+                Group { ToggleRow("Движение эмодзи", cur.optBoolean("patternMotion"), "Элементы узора плавно покачиваются") { v -> edit { put("patternMotion", v) } } }
+                SliderRow(cur, "glow", "Свечение", 0f..1f, .2, .05f) { k, v -> edit { put(k, v) } }
+                Caption("Стиль имени")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("plain", "gradient").forEach { k -> Chip(Labels.getValue(k), cur.optString("nameStyle", "plain") == k) { edit { put("nameStyle", k) } } } }
+                Caption("Видео-аватар")
+                Group {
+                    NavRow(if (cur.optString("videoAvatar").isBlank()) "Видео-аватар (MP4)" else "Сменить видео-аватар") { uploadTarget = "videoAvatar"; pick.launch("video/mp4") }
+                    if (cur.optString("videoAvatar").isNotBlank()) { RowDivider(); NavRow("Убрать видео-аватар", danger = true) { edit { put("videoAvatar", "") } } }
+                    RowDivider()
+                    NavRow("Сохранить как пресет") { presetName = "Мой стиль" }
+                }
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("plain", "gradient").forEach { k -> Chip(Labels.getValue(k), cur.optString("nameStyle", "plain") == k) { edit { put("nameStyle", k) } } } }
-        Caption("VIP-значок")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Badges.forEach { b -> Chip(b, cur.optString("badge") == b) { edit { put("badge", b) } } }
-        }
-        Caption("Рамка аватара")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Frames.forEach { k -> Chip(Labels[k] ?: k, cur.optString("frame", "None") == k) { edit { put("frame", k) } } }
-        }
-        Caption("Эффект")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Effects.forEach { k -> Chip(Labels[k] ?: k, cur.optString("effect", "None") == k) { edit { put("effect", k) } } }
-        }
-        Caption("Узор из эмодзи (до 6)")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Chip("Без узора", (cur.optJSONArray("patternEmoji")?.length() ?: 0) == 0) { edit { put("patternEmoji", JSONArray()) } }
-            PatternSets.forEach { set -> Chip(set) { edit { put("patternEmoji", JSONArray(emojiList(set))) } } }
-        }
-        InputField("Свои эмодзи", (0 until (cur.optJSONArray("patternEmoji")?.length() ?: 0)).joinToString("") { cur.getJSONArray("patternEmoji").optString(it) }.takeIf { !it.contains(":") } ?: "",
-            { v -> edit { put("patternEmoji", JSONArray(emojiList(v).take(6))) } }, "🌟🌈🍓")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("grid", "random", "diagonal", "wave").forEach { k -> Chip(Labels.getValue(k), cur.optString("patternLayout", "diagonal") == k) { edit { put("patternLayout", k) } } } }
-        listOf(Triple("patternSize", "Размер узора", 14f..80f), Triple("patternDensity", "Плотность узора", 4f..60f), Triple("patternOpacity", "Прозрачность узора", 0f..1f), Triple("glow", "Свечение", 0f..1f)).forEach { (key, label, range) ->
-            Text(label, color = c.muted, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp, top = 6.dp))
-            Slider(cur.optDouble(key, range.start.toDouble()).toFloat().coerceIn(range), { v -> edit { put(key, if (range.endInclusive > 1f) Math.round(v).toDouble() else Math.round(v * 100) / 100.0) } },
-                valueRange = range, colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent))
-        }
-        Group {
-            ToggleRow("Поворот элементов узора", cur.optBoolean("patternRotation")) { v -> edit { put("patternRotation", v) } }
-            RowDivider()
-            ToggleRow("Плавное движение фона", cur.optString("motion", "off") != "off", "На телефоне показывается без анимации") { v -> edit { put("motion", if (v) "slow" else "off") } }
-        }
-        Caption("Обложка и видео-аватар")
-        Group {
-            NavRow(if (cur.optString("cover").isBlank()) "Выбрать обложку" else "Сменить обложку") { uploadTarget = "cover"; pick.launch("image/*") }
-            if (cur.optString("cover").isNotBlank()) { RowDivider(); NavRow("Убрать обложку", danger = true) { edit { put("cover", "") } } }
-            RowDivider()
-            NavRow(if (cur.optString("videoAvatar").isBlank()) "Видео-аватар (MP4)" else "Сменить видео-аватар") { uploadTarget = "videoAvatar"; pick.launch("video/mp4") }
-            if (cur.optString("videoAvatar").isNotBlank()) { RowDivider(); NavRow("Убрать видео-аватар", danger = true) { edit { put("videoAvatar", "") } } }
-        }
+        Group { NavRow("Сбросить оформление", danger = true) { edit { listOf("background", "frame", "effect", "patternLayout", "motion", "nameStyle", "patternSize", "patternDensity", "patternOpacity", "patternBlur", "glow", "patternRotation", "patternMotion", "patternEmoji", "accent", "nameColor", "badge", "cover", "blur", "opacity").forEach { remove(it) } } } }
         PrimaryButton(if (busy) "Загрузка…" else "Сохранить оформление", enabled = !busy) {
             scope.act(context, "Профиль обновлён") {
                 val body = JSONObject(cur.toString()).apply {
                     put("links", JSONArray((0 until (optJSONArray("links")?.length() ?: 0)).map { getJSONArray("links").optString(it) }.filter { it.isNotBlank() }))
                 }
                 p = repo.api.obj("/profile", "PATCH", body)
-            }
-        }
-        if (vip) {
-            Caption("Мои стили")
-            Group {
-                presets.forEachIndexed { i, pr ->
-                    if (i > 0) RowDivider()
-                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(pr.optString("title"), color = c.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                        TextButton({ val d = pr.optJSONObject("data") ?: JSONObject(); edit { d.keys().forEach { k -> put(k, d.get(k)) } } }) { Text("Применить", color = c.accent, fontSize = 13.sp) }
-                        TextButton({ scope.act(context) { repo.api.call("/profile-presets", "DELETE", JSONObject().put("id", pr.getString("id"))); tick++ } }) { Text("Удалить", color = c.danger, fontSize = 13.sp) }
-                    }
-                }
-                if (presets.isNotEmpty()) RowDivider()
-                NavRow("Сохранить текущий стиль") { presetName = "Мой стиль" }
             }
         }
     }
