@@ -1,6 +1,8 @@
 name: Android APK
 on:
   push:
+    branches:
+      - '**'
     paths:
       - 'android/**'
       - '.github/workflows/android.yml'
@@ -71,4 +73,5 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/android-v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/Cipherion.apk" --title "Cipherion для Android $GITHUB_REF_NAME" --notes "APK для Android. Установка: docs/ANDROID.md"
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/Cipherion.apk" --title "Cipherion для Android $GITHUB_REF_NAME" --notes "APK для Android. Установка — docs/ANDROID.md"
