@@ -271,8 +271,12 @@ fun SettingsSection(key: String, onClose: () -> Unit) {
         "security" -> SecurityPage(onClose)
         "growth" -> GrowthPage(onClose)
         "passcode" -> PasscodePage(onClose)
-        "family" -> SitePage("Семья и дети", "Правила и защита ребёнка: расписание, контакты, сигналы риска. Родительская панель и привязка детского аккаунта открываются на сайте Cipherion — настройки общие для всех устройств.", onClose)
-        "admin-access" -> SitePage("Администрирование", "Управление Cipherion — пользователи, промокоды, VIP и модели AI — доступно в веб-версии.", onClose)
+        "history" -> HistoryTransferPage(onClose)
+        "stickers" -> StickerStudioPage(onClose)
+        "studio" -> ProfileStudioPage(onClose)
+        "family" -> FamilyPage(onClose)
+        "admin-access" -> AdminPage(onClose)
+        "cloud" -> CloudPage(onClose)
         "about" -> AboutPage(onClose)
         else -> onClose()
     }
@@ -305,6 +309,19 @@ private fun NotificationsPage(onClose: () -> Unit) {
     SettingsPageFrame("Уведомления и звуки", onClose) {
         val p = prefs
         if (p == null) { LoadingBox(error) { tick++ }; return@SettingsPageFrame }
+        Caption("Когда приложение закрыто")
+        var keep by remember { mutableStateOf(io.cipherion.app.data.KeepAliveService.enabled(context)) }
+        Group {
+            ToggleRow("Получать сообщения в фоне", keep, "Приложение держит соединение с сервером и показывает уведомления, даже когда закрыто. Немного расходует заряд.") { on ->
+                keep = on; io.cipherion.app.data.KeepAliveService.set(context, on)
+            }
+            if (keep && android.os.Build.VERSION.SDK_INT >= 23) {
+                RowDivider()
+                NavRow("Не ограничивать в фоне", detail = "Разрешите Cipherion работать без ограничений батареи, чтобы система не закрывала соединение") {
+                    runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                }
+            }
+        }
         Caption("Что присылать")
         Group {
             NotificationKeys.take(6).forEach { (k, t) ->
@@ -819,17 +836,48 @@ private fun WallpapersPage(onClose: () -> Unit) {
     fun apply(v: JSONObject?) = scope.setting(context) { if (v == null) it.remove("wallpaper") else it.put("wallpaper", v.also { o -> if (dim > 0) o.put("dim", dim.toDouble()) }) }
     fun isSel(kind: String, id: String) = (value as? JSONObject)?.let { it.optString("kind") == kind && it.optString("id") == id } == true
     SettingsPageFrame("Обои", onClose) {
-        Hint("Обои показываются под всеми чатами. Для отдельного чата их можно выбрать на сайте.")
+        Hint("Обои показываются под всеми чатами. Для отдельного чата их можно выбрать в его профиле: «Обои чата».")
         Caption("Системные")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             WallTile("Без обоев", null, value == null) { apply(null) }
-            SystemWallpapers.forEach { p -> WallTile(p.name, wallpaperColors(JSONObject().put("kind", "preset").put("id", p.id), c), isSel("preset", p.id)) { apply(JSONObject().put("kind", "preset").put("id", p.id)) } }
+            SystemWallpapers.forEach { p -> WallTile(p.name, wallpaperColors(JSONObject().put("kind", "preset").put("id", p.id), c), isSel("preset", p.id), JSONObject().put("kind", "preset").put("id", p.id)) { apply(JSONObject().put("kind", "preset").put("id", p.id)) } }
         }
         Caption("Цветовые поля")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             LiveWallpapers.forEach { p -> WallTile(p.name, wallpaperColors(JSONObject().put("kind", "live").put("id", p.id), c), isSel("live", p.id)) { apply(JSONObject().put("kind", "live").put("id", p.id)) } }
         }
         Hint("На сайте эти обои медленно переливаются; в приложении они неподвижны, чтобы не нагружать телефон.")
+        Caption("Обои от ИИ")
+        var prompt by remember { mutableStateOf("") }
+        var variants by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+        var generating by remember { mutableStateOf(false) }
+        InputField(null, prompt, { prompt = it.take(200) }, "Например: ночной город под дождём")
+        PrimaryButton(if (generating) "Создаём…" else "Создать варианты", enabled = prompt.isNotBlank() && !generating) {
+            generating = true
+            scope.launch {
+                runCatching { repo.api.obj("/ai/wallpaper", "POST", JSONObject().put("prompt", prompt.trim())) }
+                    .onSuccess { r -> variants = r.optJSONArray("variants")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty() }
+                    .onFailure { toastText(context, humanError(it)) }
+                generating = false
+            }
+        }
+        fun aiSpec(v: JSONObject) = JSONObject().put("kind", "ai").put("name", v.optString("name")).put("motif", v.optString("motif")).put("colors", v.optJSONArray("colors")).put("seed", v.optLong("seed"))
+        fun applyAi(v: JSONObject) {
+            val spec = aiSpec(v)
+            scope.setting(context) { st ->
+                val mine = st.optJSONArray("aiWallpapers") ?: JSONArray()
+                val list = (0 until mine.length()).map { mine.getJSONObject(it) }.filter { it.toString() != spec.toString() }
+                st.put("aiWallpapers", JSONArray((listOf(JSONObject(spec.toString())) + list).take(12)))
+                st.put("wallpaper", JSONObject(spec.toString()).also { o -> if (dim > 0) o.put("dim", dim.toDouble()) })
+            }
+        }
+        val mine = s.optJSONArray("aiWallpapers")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
+        if (variants.isNotEmpty() || mine.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            (variants + mine).distinctBy { it.optString("motif") + it.optJSONArray("colors") + it.optLong("seed") }.forEach { v ->
+                val sel = (value as? JSONObject)?.let { it.optString("kind") == "ai" && it.optLong("seed") == v.optLong("seed") && it.optString("motif") == v.optString("motif") } == true
+                WallTile(v.optString("name"), wallpaperColors(aiSpec(v), c), sel, aiSpec(v)) { applyAi(v) }
+            }
+        }
         PrimaryButton(if (uploading) "Загрузка…" else "Своё фото", enabled = !uploading) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
         if (value != null) {
             Caption("Затемнение: ${(dim * 100).toInt()}%")
@@ -844,11 +892,12 @@ private fun WallpapersPage(onClose: () -> Unit) {
 }
 
 @Composable
-private fun WallTile(name: String, colors: List<Color>?, selected: Boolean, onClick: () -> Unit) {
+private fun WallTile(name: String, colors: List<Color>?, selected: Boolean, value: JSONObject? = null, onClick: () -> Unit) {
     val c = LocalCipher.current
     Column(Modifier.width(98.dp).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(98.dp, 130.dp).clip(RoundedCornerShape(14.dp)).then(if (colors != null) Modifier.wallpaperFill(colors) else Modifier.background(c.text.copy(alpha = .06f)))
             .border(2.dp, if (selected) c.accent else c.line, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+            wallpaperSpec(value)?.let { WallpaperArt(it, Modifier.matchParentSize(), 240) }
             if (colors == null) Icon(Icons.Outlined.Image, null, tint = c.muted)
             if (selected) Box(Modifier.size(26.dp).clip(CircleShape).background(c.accent), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Check, null, tint = c.onAccent, modifier = Modifier.size(16.dp)) }
         }
@@ -1203,6 +1252,8 @@ private fun VipPage(onClose: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableIntStateOf(0) }
     var code by remember { mutableStateOf("") }
+    var sub by remember { mutableStateOf<String?>(null) }
+    when (sub) { "cloud" -> { CloudPage { sub = null }; return }; "studio" -> { ProfileStudioPage { sub = null }; return }; "admin" -> { AdminPage { sub = null }; return } }
     LaunchedEffect(tick) { runCatching { repo.api.obj("/vip") }.onSuccess { v = it; error = null }.onFailure { error = humanError(it) } }
     SettingsPageFrame("Cipherion VIP", onClose) {
         val vip = v
@@ -1231,6 +1282,12 @@ private fun VipPage(onClose: () -> Unit) {
         PrimaryButton("Применить", enabled = code.isNotEmpty()) {
             scope.act(context, "Промокод применён") { repo.api.call("/vip/redeem", "POST", JSONObject().put("code", code)); code = ""; tick++ }
         }
+        Spacer(Modifier.height(8.dp))
+        Group {
+            NavRow(if (active) "Выбрать VIP-значок и оформление" else "Оформление профиля") { sub = "studio" }
+            if (active) { RowDivider(); NavRow("Открыть Cloud", detail = "Личные заметки и файлы") { sub = "cloud" } }
+            if (vip.optBoolean("admin")) { RowDivider(); NavRow("Управление VIP") { sub = "admin" } }
+        }
     }
 }
 
@@ -1247,6 +1304,6 @@ private fun AboutPage(onClose: () -> Unit) {
             Text("Версия ${BuildConfig.VERSION_NAME} · Android", color = c.muted, fontSize = 13.sp)
             Text("Личное пространство для настоящих разговоров.", color = c.text, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
         }
-        Hint("Этот выпуск поддерживает сообщения со сквозным шифрованием, медиа, голосовые и кружки, группы, каналы с комментариями, темы, опросы, стикеры, истории (просмотр и публикацию), звонки WebRTC и голосовые комнаты, ботов с кнопками и мини-приложениями, AI-ассистента, несколько аккаунтов, код-пароль и все разделы настроек сайта. Надёжные звонки через разные сети требуют TURN на сервере.")
+        Hint("Этот выпуск поддерживает сообщения со сквозным шифрованием, медиа, голосовые и кружки, группы, каналы с комментариями, темы, опросы, стикеры, истории (просмотр и публикацию), звонки WebRTC и голосовые комнаты, ботов с кнопками и мини-приложениями, AI-ассистента, несколько аккаунтов, перенос истории между устройствами, семейную панель, администрирование, VIP Cloud, студию профиля, свои наборы стикеров, код-пароль и все разделы настроек сайта. Надёжные звонки через разные сети требуют TURN на сервере.")
     }
 }

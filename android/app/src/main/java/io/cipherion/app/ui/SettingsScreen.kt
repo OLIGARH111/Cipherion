@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
@@ -237,9 +238,11 @@ internal fun DevicesScreen(onClose: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<String?>(null) }
     var approve by remember { mutableStateOf(false) }
+    var history by remember { mutableStateOf(false) }
     suspend fun load() { runCatching { repo.sessions() }.onSuccess { list = it; error = null }.onFailure { error = humanError(it) } }
     LaunchedEffect(Unit) { load() }
     if (approve) ApproveDeviceDialog { approve = false; scope.launch { load() } }
+    if (history) { HistoryTransferPage { history = false }; return }
     BackHandler(onBack = onClose)
     Column(Modifier.fillMaxSize().ambient(c).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -265,6 +268,8 @@ internal fun DevicesScreen(onClose: () -> Unit) {
                 }
                 item {
                     Spacer(Modifier.height(6.dp))
+                    GlassAction(Icons.Outlined.History, "Перенос истории") { history = true }
+                    Spacer(Modifier.height(10.dp))
                     GlassAction(Icons.Outlined.Devices, "Подключить устройство") { approve = true }
                     Text("На новом устройстве нажмите «Войти по QR-коду» и введите код с его экрана.", color = c.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
                 }
@@ -293,8 +298,10 @@ private val SettingsSections = listOf(
     listOf(SectionRow(Icons.Outlined.Notifications, Color(0xFFE0444B), "Уведомления", "Звуки и ваш ритм общения", "notifications"), SectionRow(Icons.Outlined.Lock, Color(0xFF6F7B85), "Конфиденциальность", "Правила, контакты и защита", "privacy"),
         SectionRow(Icons.Outlined.Key, Color(0xFF2B9A5A), "Безопасность", "Пароль, 2FA, ключи доступа, код-пароль", "security"),
         SectionRow(Icons.Outlined.ChatBubbleOutline, Color(0xFF2B9A5A), "Чаты", "Ввод текста и анимации", "chats"), SectionRow(Icons.Outlined.Folder, Color(0xFF2F7DE1), "Папки чатов", "Личные, работа, каналы — вкладки над списком", "folders"),
+        SectionRow(Icons.Outlined.EmojiEmotions, Color(0xFFD6457E), "Стикеры и эмодзи", "Свои наборы и каталог", "stickers"),
         SectionRow(Icons.Outlined.DarkMode, Color(0xFF5662D8), "Ночной режим", "Ночной «Изумруд» или дневная White", "night"),
-        SectionRow(Icons.Outlined.Palette, Color(0xFF5662D8), "Оформление", "Темы, акцент, размер текста", "appearance"), SectionRow(Icons.Outlined.Wallpaper, Color(0xFF1A95A3), "Обои", "Системные и своё фото", "wallpapers"),
+        SectionRow(Icons.Outlined.Palette, Color(0xFF5662D8), "Оформление", "Темы, акцент, размер текста", "appearance"),
+        SectionRow(Icons.Outlined.AutoAwesome, Color(0xFF8A56D8), "Студия профиля", "Фон, узор, рамка, значок", "studio"), SectionRow(Icons.Outlined.Wallpaper, Color(0xFF1A95A3), "Обои", "Системные и своё фото", "wallpapers"),
         SectionRow(Icons.Outlined.Devices, Color(0xFFD9730D), "Устройства", "Где выполнен вход в аккаунт", "devices"), SectionRow(Icons.Outlined.Storage, Color(0xFF1A95A3), "Данные и память", "Кэш и локальные данные", "storage"),
         SectionRow(Icons.Outlined.Language, Color(0xFF8A56D8), "Язык", "Русский", "language")),
     listOf(SectionRow(Icons.Outlined.History, Color(0xFFD9730D), "Архив историй", "Ваши истории спустя 24 часа", "story-archive"), SectionRow(Icons.Outlined.AutoStories, Color(0xFFD6457E), "Настройки историй", "Близкие друзья и уведомления", "story-settings")),

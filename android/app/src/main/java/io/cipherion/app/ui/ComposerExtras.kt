@@ -26,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.cipherion.app.data.scheduled
+import io.cipherion.app.data.cancelScheduled
 import io.cipherion.app.CipherionApp
 import io.cipherion.app.data.Geo
 import io.cipherion.app.data.RewriteActions
@@ -142,4 +144,39 @@ object LiveLocation {
     }
 
     private fun toastOnMain(context: Context, text: String) = android.os.Handler(android.os.Looper.getMainLooper()).post { toastText(context, text) }
+}
+
+/** Отложенные сообщения этого чата (/api/scheduled): время и отмена. */
+@Composable
+fun ScheduledDialog(chat: String, onClose: () -> Unit) {
+    val c = LocalCipher.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val repo = io.cipherion.app.CipherionApp.repo
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var list by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<List<org.json.JSONObject>?>(null) }
+    var tick by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(tick) {
+        list = runCatching { repo.scheduled().filter { it.optString("chat_id") == chat && it.optString("status") == "pending" }.sortedBy { it.optLong("due") } }.getOrDefault(emptyList())
+    }
+    androidx.compose.material3.AlertDialog(onDismissRequest = onClose, containerColor = MenuBg,
+        title = { androidx.compose.material3.Text("Отложенные сообщения", color = c.text) },
+        text = {
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                val l = list
+                when {
+                    l == null -> androidx.compose.material3.Text("Загрузка…", color = c.muted)
+                    l.isEmpty() -> androidx.compose.material3.Text("Нет запланированных сообщений. Удерживайте кнопку отправки и выберите «Отправить позже» (нужен VIP).", color = c.muted, fontSize = 13.sp)
+                    else -> l.forEach { s ->
+                        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(vertical = 6.dp)) {
+                            androidx.compose.material3.Text(s.optString("body"), color = c.text, fontSize = 14.sp, maxLines = 4)
+                            androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                androidx.compose.material3.Text(java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale("ru")).format(java.util.Date(s.optLong("due"))), color = c.muted, fontSize = 12.sp, modifier = androidx.compose.ui.Modifier.weight(1f))
+                                androidx.compose.material3.TextButton({ scope.act(context, "Отменено") { repo.cancelScheduled(s.getString("id")); tick++ } }) { androidx.compose.material3.Text("Отменить", color = c.danger, fontSize = 13.sp) }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClose) { androidx.compose.material3.Text("Закрыть", color = c.muted) } })
 }

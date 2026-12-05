@@ -55,7 +55,7 @@ jobs:
       - name: Тесты (шифрование совместимо с веб-версией)
         run: |
           chmod +x gradlew
-          if ! E2E_NATIVE_VECTOR="$RUNNER_TEMP/native-vector.json" ./gradlew --no-daemon testDebugUnitTest > "$RUNNER_TEMP/test.log" 2>&1; then
+          if ! E2E_NATIVE_VECTOR="$RUNNER_TEMP/native-vector.json" HISTORY_NATIVE_VECTOR="$RUNNER_TEMP/history-vector.json" ./gradlew --no-daemon testDebugUnitTest > "$RUNNER_TEMP/test.log" 2>&1; then
             # Причина — в аннотации сборки: упавшие тесты или ошибка Gradle.
             python3 - "$RUNNER_TEMP/test.log" <<'PY'
           import glob, sys, xml.etree.ElementTree as E
@@ -73,6 +73,7 @@ jobs:
             exit 1
           fi
           node tools/e2e-vectors.mjs verify "$RUNNER_TEMP/native-vector.json"
+          node tools/history-vectors.mjs verify "$RUNNER_TEMP/history-vector.json"
       - name: Сборка
         run: |
           ./gradlew --no-daemon assembleRelease \

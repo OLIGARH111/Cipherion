@@ -27,6 +27,7 @@ class CipherionApp : Application() {
             .crossfade(true)
             .build()
         Notifications.setup(this)
+        io.cipherion.app.data.KeepAliveService.start(this)
         repo.onIncoming = { chat, message -> Notifications.message(this, chat, message) }
         io.cipherion.app.data.Calls.init(this, repo)
         io.cipherion.app.data.Calls.onEnded = { text -> Notifications.clearCall(this); android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_SHORT).show() }

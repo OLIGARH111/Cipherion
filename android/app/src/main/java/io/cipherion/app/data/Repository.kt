@@ -2,6 +2,7 @@ package io.cipherion.app.data
 
 import android.content.Context
 import io.cipherion.app.crypto.E2E
+import io.cipherion.app.crypto.History
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,7 +24,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 class Repository(private val context: Context) {
     val api = Api(context)
-    private val keys = DeviceKeys(context)
+    internal val keys = DeviceKeys(context)
     val media by lazy { Media(context, api) }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val cacheDir = File(context.filesDir, "cache").apply { mkdirs() }
@@ -183,7 +184,7 @@ class Repository(private val context: Context) {
         events.stop()
         cacheDir.listFiles()?.forEach { it.deleteRecursively() }
         _chats.value = emptyList(); _messages.value = emptyMap(); _stories.value = emptyList(); device = null
-        senderKeys.clear(); chatKeyCache.clear(); visibleChat = null
+        senderKeys.clear(); chatKeyCache.clear(); visibleChat = null; history = null; grantQueue.clear()
         _settings.value = JSONObject(); settingsLoaded = false
     }
 
@@ -222,7 +223,7 @@ class Repository(private val context: Context) {
         _auth.value = Auth.SignedOut
     }
 
-    private suspend fun ensureDevice(): DeviceKeys.Device? {
+    internal suspend fun ensureDevice(): DeviceKeys.Device? {
         val user = me?.id ?: return null
         device?.takeIf { it.user == user && it.id != null }?.let { return it }
         return deviceLock.withLock {
@@ -850,9 +851,16 @@ class Repository(private val context: Context) {
             val sender = senderKeys[env.from] ?: api.obj("/e2e/devices/" + enc(env.from)).also { senderKeys[env.from] = it }
             if (sender.optString("user") != o.optString("user_id")) throw SecurityException("foreign device")
             val result = withContext(Dispatchers.Default) { E2E.open(o.optString("chat_id"), env, sender.getString("ecdsa"), dev?.id, dev?.ecdh) }
-            if (result == null) JSONObject().put("body", "🔒 Сообщение зашифровано для другого устройства").put("_locked", true)
+            // Нет ключа для этого устройства: сообщение написано до входа — открыть через грант ключа истории.
+            val got = result ?: o.optJSONObject("grant")?.let { g ->
+                val h = historyKey()?.takeIf { it.keyId == g.optString("key") } ?: return@let null
+                val raw = History.openGrant(h, o.optString("id"), g.getString("iv"), g.getString("k"))
+                E2E.Opened(E2E.decryptContent(o.optString("chat_id"), env, raw), raw)
+            }
+            if (result != null && o.optJSONObject("grant") == null) grantLater(o.optString("id"), result.contentKey)
+            if (got == null) JSONObject().put("body", "🔒 Сообщение отправлено до входа на этом устройстве. Перенесите историю: Настройки → Устройства → Перенос истории").put("_locked", true)
             else {
-                val x = result.content
+                val x = got.content
                 JSONObject().apply {
                     put("body", x.optString("b"))
                     x.optString("q").ifBlank { null }?.let { put("quote", it.take(1000)) }
@@ -881,6 +889,95 @@ class Repository(private val context: Context) {
         val r = api.obj("/chats/${enc(chat)}/messages", "POST", body)
         if (envelope != null) { r.put("body", text); r.put("_enc", true); r.remove("e2e") }
         return Message.parse(r)
+    }
+
+    // ---------- ключ истории (public/e2e.js: historyKey, grantLater) ----------
+
+    private var history: Pair<Long, History.Key?>? = null
+    private val historyLock = kotlinx.coroutines.sync.Mutex()
+    private val grantQueue = ConcurrentHashMap<String, Pair<String, History.Grant>>()
+    private var grantJob: kotlinx.coroutines.Job? = null
+
+    /** Ключ истории этого устройства или null, если его нужно перенести с другого устройства. */
+    internal suspend fun historyKey(refresh: Boolean = false): History.Key? = historyLock.withLock {
+        val user = me?.id ?: return@withLock null
+        history?.takeIf { !refresh && System.currentTimeMillis() - it.first < 300_000 }?.let { return@withLock it.second }
+        val result = runCatching {
+            val local = withContext(Dispatchers.IO) { keys.loadHistory(user) }
+            val dev = ensureDevice() ?: return@runCatching null
+            val server = api.obj("/e2e/history")
+            val serverId = server.optString("keyId").takeIf { it.isNotBlank() && it != "null" }
+            when {
+                local != null && serverId == local.keyId -> local
+                local != null && serverId != null -> { keys.dropHistory(user); null }
+                serverId == null -> {
+                    // Ключа ещё нет: его создаёт самое старое устройство (или это, если ключ уже был здесь).
+                    val key = local ?: History.newKey()
+                    val r = api.obj("/e2e/history", "POST", JSONObject().put("keyId", key.keyId).put("device", dev.id))
+                    if (r.optString("keyId") == key.keyId) key.also { keys.saveHistory(user, it) } else null
+                }
+                else -> null
+            }
+        }.getOrElse { return@withLock history?.second }
+        history = System.currentTimeMillis() to result
+        result
+    }
+
+    /** Перечитать открытый чат (после переноса ключа истории старые сообщения открываются). */
+    fun refreshVisible() { visibleChat?.let { scope.launch { runCatching { loadMessages(it) } } } }
+
+    internal fun historyStored(key: History.Key) {
+        val user = me?.id ?: return
+        keys.saveHistory(user, key); history = System.currentTimeMillis() to key; opened.clear()
+    }
+
+    private fun grantLater(messageId: String, contentKey: ByteArray) {
+        if (messageId.isBlank() || messageId.startsWith("local:")) return
+        scope.launch {
+            val h = historyKey() ?: return@launch
+            grantQueue[messageId] = h.keyId to History.grant(h, messageId, contentKey)
+            grantJob?.cancel()
+            grantJob = scope.launch { kotlinx.coroutines.delay(1500); flushGrants() }
+        }
+    }
+
+    internal suspend fun flushGrants() {
+        val items = grantQueue.entries.toList(); items.forEach { grantQueue.remove(it.key) }
+        items.groupBy { it.value.first }.forEach { (keyId, list) ->
+            list.chunked(500).forEach { part ->
+                runCatching {
+                    api.obj("/e2e/grants", "POST", JSONObject().put("keyId", keyId).put("items", JSONArray().apply {
+                        part.forEach { put(JSONObject().put("m", it.key).put("iv", it.value.second.iv).put("k", it.value.second.k)) }
+                    }))
+                }
+            }
+        }
+    }
+
+    /** Проходит недавнюю переписку, чтобы для неё были гранты до переезда на новый телефон (prepareHistory). */
+    internal suspend fun prepareHistory(progress: (Int) -> Unit) {
+        historyKey() ?: return
+        var done = 0
+        val list = api.arr("/chats")
+        for (i in 0 until list.length()) {
+            val chat = list.getJSONObject(i)
+            if (chat.optString("kind") !in setOf("direct", "group", "saved")) continue
+            var before: Long? = null; var beforeId: String? = null
+            for (page in 0 until 50) {
+                val q = if (before != null) "?before=$before&beforeId=" + enc(beforeId!!) else ""
+                val rows = runCatching { api.arr("/chats/${enc(chat.getString("id"))}/messages$q") }.getOrNull() ?: break
+                if (rows.length() == 0) break
+                var first: JSONObject? = null
+                for (j in 0 until rows.length()) {
+                    val r = rows.getJSONObject(j); runCatching { revealRaw(r) }
+                    if (first == null || r.optLong("created") < first.optLong("created") || (r.optLong("created") == first.optLong("created") && r.optString("id") < first.optString("id"))) first = r
+                }
+                done += rows.length(); progress(done)
+                before = first!!.optLong("created"); beforeId = first.optString("id")
+                if (rows.length() < 60) break
+            }
+        }
+        kotlinx.coroutines.delay(1700); flushGrants()
     }
 
     /** Только для тестов интерфейса: показать заданные данные без сервера. */

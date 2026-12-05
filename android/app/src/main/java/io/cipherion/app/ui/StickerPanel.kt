@@ -50,7 +50,7 @@ private val panelEmoji = listOf(
 )
 
 /** Кэш на время работы приложения: наборы не меняются от открытия к открытию панели. */
-private object StickerCache {
+internal object StickerCache {
     var packs: List<Repository.StickerPack>? = null
     val items = mutableMapOf<String, List<Sticker>>()
 }

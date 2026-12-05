@@ -14,7 +14,7 @@ import coil.compose.AsyncImage
 import io.cipherion.app.CipherionApp
 import org.json.JSONObject
 
-/** Обои из public/wallpapers.js. На телефоне рисуются неподвижным градиентом из тех же цветов — без анимации. */
+/** Обои из public/wallpapers.js. Системные и ИИ-обои рисуются тем же узором, что на сайте (WallpaperArt); «живые» — неподвижным кадром. */
 class WallpaperPreset(val id: String, val name: String, val colors: List<String>, val light: Boolean = false)
 
 val SystemWallpapers = listOf(
@@ -81,7 +81,9 @@ fun ChatWallpaper(value: Any?) {
     val photo = photoOf(value)
     if (colors == null && photo == null) return
     Box(Modifier.fillMaxSize()) {
-        if (colors != null) Box(Modifier.fillMaxSize().wallpaperFill(colors))
+        val art = wallpaperSpec(value)
+        if (art != null) { Box(Modifier.fillMaxSize().wallpaperFill(colors ?: listOf(Color.Black, Color.Black, Color.Black, Color.Black))); WallpaperArt(art, Modifier.fillMaxSize()) }
+        else if (colors != null) Box(Modifier.fillMaxSize().wallpaperFill(colors))
         else AsyncImage(model = CipherionApp.repo.api.origin + photo, contentDescription = null, imageLoader = CipherionApp.images, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         if (dim > 0) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
     }

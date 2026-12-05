@@ -76,6 +76,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     if (auth is Repository.Auth.SignedIn) io.cipherion.app.ui.CallOverlay()
+                    if (auth is Repository.Auth.SignedIn) io.cipherion.app.ui.pendingTransfer?.let { io.cipherion.app.ui.TransferLinkDialog(it) { io.cipherion.app.ui.pendingTransfer = null } }
                     if (auth is Repository.Auth.SignedIn) io.cipherion.app.ui.pendingInvite?.let { (id, key) -> io.cipherion.app.ui.JoinCommunityDialog(id, key) { chat -> io.cipherion.app.ui.pendingInvite = null; chat?.let { current = it } } }
                     if (auth is Repository.Auth.SignedIn && io.cipherion.app.ui.Passcode.locked) io.cipherion.app.ui.PasscodeLock()
                 }
@@ -102,6 +103,9 @@ class MainActivity : ComponentActivity() {
             val q = f.split('&').mapNotNull { p -> p.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to android.net.Uri.decode(it[1]) } }.toMap()
             val community = q["community"]; val invite = q["invite"]
             if (community != null && invite != null) io.cipherion.app.ui.pendingInvite = community to invite
+            // QR-код переноса истории, отсканированный камерой телефона: #e2e-transfer=<код>&k=<ключ>
+            val transfer = q["e2e-transfer"]; val k = q["k"]
+            if (transfer != null && k != null) io.cipherion.app.ui.pendingTransfer = transfer to k
         }
         if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
             val uris = if (intent.action == Intent.ACTION_SEND) listOfNotNull(intentUri(intent)) else intentUris(intent)

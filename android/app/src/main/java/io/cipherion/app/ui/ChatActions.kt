@@ -8,6 +8,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Flag
 import io.cipherion.app.data.chatRaw
 import kotlinx.coroutines.launch
@@ -341,6 +342,7 @@ fun ChatInfoScreen(chat: Chat, onClose: () -> Unit, onGone: () -> Unit, onSearch
         if (chat.staff && (chat.isGroup || chat.isChannel)) MenuAction(Icons.Outlined.Settings, if (chat.isChannel) "Управление каналом" else "Управление группой") { extra = "manage" } else null,
         if (chat.isGroup && forum) MenuAction(Icons.Outlined.Forum, "Темы") { extra = "topics" } else null,
         MenuAction(Icons.Outlined.Wallpaper, "Обои чата") { extra = "wallpaper" },
+        MenuAction(Icons.Outlined.Schedule, "Отложенные сообщения") { extra = "scheduled" },
         MenuAction(Icons.Outlined.FileDownload, "Экспорт переписки") { scope.launch { runCatching { exportChat(context, chat) }.onFailure { toast(humanError(it)) } } },
         if (peer != null && !peer.bot) MenuAction(Icons.Outlined.Flag, "Пожаловаться", danger = true) { extra = "report" } else null,
     ) + chatActions(chat, toast, { confirm = it }, { mute = true })
@@ -389,5 +391,6 @@ fun ChatInfoScreen(chat: Chat, onClose: () -> Unit, onGone: () -> Unit, onSearch
     }
     ChatDialogs(chat, confirm, mute, onClose = { confirm = null; mute = false }, onToast = toast, onGone = onGone)
     if (extra == "wallpaper") ChatWallpaperDialog(chat) { extra = null }
+    if (extra == "scheduled") ScheduledDialog(chat.id) { extra = null }
     if (extra == "report" && peer != null) ReportDialog(peer.id, peer.name) { extra = null }
 }

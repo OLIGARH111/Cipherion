@@ -173,7 +173,7 @@ fun ApproveDeviceDialog(onDismiss: () -> Unit) {
                 Text(agentLabel(i.optString("agent")), color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Text("Подтверждайте, только если вы сами открыли Cipherion на этом устройстве. Если код вам прислал кто-то другой, это попытка получить доступ к вашему аккаунту.",
                     color = c.danger, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp))
-                Text("История зашифрованных сообщений с телефона не переносится: перенести её можно с сайта.", color = c.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                Text("Старую зашифрованную переписку потом перенесите: Устройства → Перенос истории.", color = c.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
             }
         },
         confirmButton = {

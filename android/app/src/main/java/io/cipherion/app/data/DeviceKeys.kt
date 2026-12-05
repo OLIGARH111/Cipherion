@@ -68,5 +68,19 @@ class DeviceKeys(context: Context) {
             .put("ecdhRaw", d.ecdhRaw).put("ecdsaRaw", d.ecdsaRaw).toString()).apply()
     }
 
+    /** Ключ истории аккаунта (public/e2e.js historyKey) — так же закрыт ключом из Android Keystore. */
+    @Synchronized
+    fun loadHistory(user: String): io.cipherion.app.crypto.History.Key? = prefs.getString("history:" + user, null)?.let { stored ->
+        runCatching { val o = JSONObject(stored); io.cipherion.app.crypto.History.Key(o.getString("keyId"), unseal(o.getString("raw"))) }.getOrNull()
+    }
+
+    @Synchronized
+    fun saveHistory(user: String, key: io.cipherion.app.crypto.History.Key) {
+        prefs.edit().putString("history:" + user, JSONObject().put("keyId", key.keyId).put("raw", seal(key.raw)).toString()).apply()
+    }
+
+    @Synchronized
+    fun dropHistory(user: String) { prefs.edit().remove("history:" + user).apply() }
+
     fun withId(d: Device, id: String) = Device(d.user, id, d.ecdh, d.ecdsa, d.ecdhRaw, d.ecdsaRaw).also { save(it) }
 }

@@ -153,4 +153,14 @@ class ScreenshotTest {
         rule.setContent { CipherionTheme(dark = true) { SettingsSection("wallpapers") {} } }
         rule.waitForIdle(); save("settings-wallpapers")
     }
+
+    @Test
+    fun wallpaperArt() {
+        val dir = System.getenv("SCREENSHOT_DIR") ?: return
+        // Те же узоры, что wallpaperSVG() на сайте: по картинке на каждый системный набор.
+        listOf("aurora", "emerald", "sunset", "cosmos", "peach", "lagoon", "city", "crystal", "lavender", "desert", "neon", "mint").forEach { id ->
+            val spec = wallpaperSpec(org.json.JSONObject().put("kind", "preset").put("id", id))!!
+            File(dir).mkdirs(); File(dir, "wp-$id.png").outputStream().use { renderWallpaper(spec, 300).compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
 }
