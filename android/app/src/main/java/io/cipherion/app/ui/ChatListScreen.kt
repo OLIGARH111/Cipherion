@@ -32,7 +32,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -149,7 +149,7 @@ private fun ChatRow(chat: Chat, me: String, typing: String?, onClick: () -> Unit
                 if (last?.encrypted == true) Icon(Icons.Default.Lock, null, tint = c.accent, modifier = Modifier.size(14.dp).padding(end = 3.dp))
                 Text(chat.title, color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (chat.verified) Icon(Icons.Default.Verified, "Подтверждён", tint = Color(0xFF4DA3FF), modifier = Modifier.padding(start = 4.dp).size(16.dp))
-                if (chat.muted) Icon(Icons.Default.VolumeOff, "Без звука", tint = c.muted, modifier = Modifier.padding(start = 4.dp).size(14.dp))
+                if (chat.muted) Icon(Icons.AutoMirrored.Filled.VolumeOff, "Без звука", tint = c.muted, modifier = Modifier.padding(start = 4.dp).size(14.dp))
                 }
                 if (last != null && last.userId == me && !last.deleted) {
                     val read = chat.members.any { it.user.id != me && it.readAt >= last.created }
