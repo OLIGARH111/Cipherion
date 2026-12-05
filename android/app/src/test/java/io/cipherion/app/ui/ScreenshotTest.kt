@@ -105,6 +105,13 @@ class ScreenshotTest {
     }
 
     @Test
+    fun pollEditor() {
+        CipherionApp.repo.preview(me, chats, mapOf("c2" to group))
+        rule.setContent { CipherionTheme(dark = true) { PollEditor("c2") {} } }
+        rule.waitForIdle(); save("poll-editor")
+    }
+
+    @Test
     fun auth() {
         rule.setContent { CipherionTheme(dark = true) { AuthScreen() } }
         rule.waitForIdle(); save("auth")

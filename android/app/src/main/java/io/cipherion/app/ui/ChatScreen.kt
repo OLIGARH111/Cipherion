@@ -14,6 +14,12 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.automirrored.outlined.Forward
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Poll
+import androidx.compose.material.icons.outlined.CheckCircleOutline
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -115,7 +121,6 @@ import io.cipherion.app.data.SendState
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private val composerEmoji = listOf("😀", "😂", "😍", "🥰", "😎", "🤔", "👍", "🙏", "🔥", "🎉", "❤️")
 private fun toast(ctx: android.content.Context, text: String) = android.widget.Toast.makeText(ctx, text, android.widget.Toast.LENGTH_SHORT).show()
 
 private val quickReactions = listOf("👍", "❤️", "🔥", "😂", "🙏", "🎉", "✨", "💎", "🚀", "🌟")
@@ -143,6 +148,13 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
     val context = LocalContext.current
     var viewing by remember { mutableStateOf<Message?>(null) }
     var forwarding by remember { mutableStateOf<List<Message>?>(null) }
+    var pollEditor by remember { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var hit by remember { mutableStateOf(0) }
+    val chosenIds = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    var readersOf by remember { mutableStateOf<Message?>(null) }
+    var confirmDeleteMany by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
     var pinnedList by remember { mutableStateOf<List<Message>>(emptyList()) }
     var pinnedIndex by remember { mutableStateOf(0) }
@@ -199,8 +211,52 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
     val nearTop by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= reversed.size - 5 } ?: false } }
     LaunchedEffect(nearTop) { if (nearTop && olderMap[chatId] == true) runCatching { repo.loadOlder(chatId) } }
     val showDown by remember { derivedStateOf { list.firstVisibleItemIndex > 3 } }
+    // Поиск в переписке, как «Поиск в переписке» на сайте: по уже расшифрованному тексту на телефоне.
+    val matches = remember(reversed, query, searching) {
+        val q = query.trim().lowercase()
+        if (!searching || q.length < 2) emptyList() else reversed.filter { !it.deleted && !it.locked && it.kind != "location" && it.body.lowercase().contains(q) }.map { it.id }
+    }
+    val currentHit = matches.getOrNull(hit.coerceIn(0, (matches.size - 1).coerceAtLeast(0)))
+    LaunchedEffect(currentHit) { currentHit?.let { id -> reversed.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { list.animateScrollToItem(it) } } }
+    LaunchedEffect(searching, query) {
+        if (!searching || query.trim().length < 2) return@LaunchedEffect
+        kotlinx.coroutines.delay(400)
+        // Догружаем историю (до 6000 сообщений, как сайт), чтобы искать и в старых сообщениях.
+        var pages = 0
+        while (pages < 100 && repo.hasOlder.value[chatId] == true) { if (runCatching { repo.loadOlder(chatId) }.isFailure) break; pages++ }
+    }
+    val selecting = chosenIds.isNotEmpty()
+    BackHandler(enabled = selecting || searching) { if (selecting) chosenIds.clear() else { searching = false; query = "" } }
 
     Column(Modifier.fillMaxSize().ambient(c).imePadding()) {
+        if (selecting) {
+            val chosen = messages.filter { it.id in chosenIds }
+            val canDel = chosen.isNotEmpty() && chosen.all { m -> !m.deleted && (if (chat?.isChannel == true) chat.canDelete else (m.userId == me || chat?.canDelete == true)) }
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp).height(56.dp).glass(RoundedCornerShape(28.dp), c).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp).clip(CircleShape).clickable { chosenIds.clear() }, contentAlignment = Alignment.Center) { Icon(Icons.Default.Close, "Отменить выбор", tint = c.text) }
+                Text("Выбрано: ${chosenIds.size}", color = c.text, fontSize = 17.sp, fontWeight = FontWeight(650), modifier = Modifier.weight(1f).padding(start = 6.dp))
+                Box(Modifier.size(44.dp).clip(CircleShape).clickable {
+                    clipboard.setText(AnnotatedString(chosen.filter { it.body.isNotBlank() && !it.locked && it.kind == "text" }.joinToString("\n\n") { it.body })); chosenIds.clear(); toast(context, "Скопировано")
+                }, contentAlignment = Alignment.Center) { Icon(Icons.Default.ContentCopy, "Копировать", tint = c.text) }
+                Box(Modifier.size(44.dp).clip(CircleShape).clickable { forwarding = chosen.filter { it.state == SendState.SENT && !it.deleted && !it.locked }; chosenIds.clear() }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.AutoMirrored.Outlined.Forward, "Переслать", tint = c.text)
+                }
+                if (canDel) Box(Modifier.size(44.dp).clip(CircleShape).clickable { confirmDeleteMany = true }, contentAlignment = Alignment.Center) { Icon(Icons.Default.Delete, "Удалить", tint = c.danger) }
+            }
+        } else if (searching) {
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(56.dp).glass(CircleShape, c).clickable { searching = false; query = "" }, contentAlignment = Alignment.Center) { Icon(Icons.Default.Close, "Закрыть поиск", tint = c.text) }
+                Row(Modifier.padding(start = 8.dp).weight(1f).height(56.dp).glass(RoundedCornerShape(28.dp), c).padding(start = 18.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        if (query.isEmpty()) Text("Поиск в переписке", color = c.muted, fontSize = 16.sp)
+                        BasicTextField(query, { query = it.take(80); hit = 0 }, singleLine = true, textStyle = TextStyle(color = c.text, fontSize = 16.sp), cursorBrush = SolidColor(c.accent), modifier = Modifier.fillMaxWidth())
+                    }
+                    if (query.trim().length >= 2) Text(if (matches.isEmpty()) "0" else "${hit.coerceAtMost(matches.size - 1) + 1}/${matches.size}", color = c.muted, fontSize = 13.sp)
+                    Box(Modifier.size(40.dp).clip(CircleShape).clickable(enabled = matches.isNotEmpty()) { hit = (hit + 1).coerceAtMost(matches.size - 1) }, contentAlignment = Alignment.Center) { Icon(Icons.Filled.KeyboardArrowUp, "Раньше", tint = c.text) }
+                    Box(Modifier.size(40.dp).clip(CircleShape).clickable(enabled = matches.isNotEmpty()) { hit = (hit - 1).coerceAtLeast(0) }, contentAlignment = Alignment.Center) { Icon(Icons.Filled.KeyboardArrowDown, "Позже", tint = c.text) }
+                }
+            }
+        } else {
         // Шапка: три стеклянных острова (.pill-head) — «назад», имя со статусом, аватар.
         Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp).height(56.dp)) {
             Box(Modifier.size(56.dp).glass(CircleShape, c).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
@@ -225,6 +281,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
             }
         }
 
+        }
         // Закреплённые сообщения (.pinned-bar): касание — к сообщению и к следующему закреплённому.
         if (pinnedList.isNotEmpty()) {
             val idx = pinnedIndex.coerceIn(0, pinnedList.lastIndex)
@@ -255,7 +312,9 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                         if (newDay) DayChip(m.created)
                         val replied = m.replyTo?.let { id -> messages.firstOrNull { it.id == id } }
                         Bubble(m, mine, chat, me, replied, first = newDay || !grouped(older, m), tail = !grouped(newer, m),
-                            onLong = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); selected = m },
+                            onLong = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); if (selecting) { if (m.id in chosenIds) chosenIds.remove(m.id) else chosenIds.add(m.id) } else selected = m },
+                            highlight = m.id == currentHit || m.id in chosenIds,
+                            onTap = if (selecting) ({ if (m.state == SendState.SENT) { if (m.id in chosenIds) chosenIds.remove(m.id) else chosenIds.add(m.id) } }) else null,
                             onSwipeReply = { if (m.state == SendState.SENT && !m.deleted) { replyTo = m; editing = null } },
                             onRetry = { repo.retry(m) }, onOpenMedia = { viewing = it })
                     }
@@ -263,7 +322,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
             }
             if (messages.isEmpty()) Text("Здесь пока нет сообщений", color = c.text, fontSize = 13.sp, modifier = Modifier.align(Alignment.Center).glass(RoundedCornerShape(50), c, shadow = false).padding(14.dp, 7.dp))
             if (showDown) Box(Modifier.align(Alignment.BottomEnd).padding(14.dp).size(40.dp).glass(RoundedCornerShape(16.dp), c).clickable { scope.launch { list.animateScrollToItem(0) } },
-                contentAlignment = Alignment.Center) { Icon(Icons.Default.KeyboardArrowDown, "Вниз", tint = c.accent) }
+                contentAlignment = Alignment.Center) { Icon(Icons.Filled.KeyboardArrowDown, "Вниз", tint = c.accent) }
             error?.let { e ->
                 Text(e, color = Color.White, modifier = Modifier.align(Alignment.TopCenter).padding(8.dp).background(c.danger, RoundedCornerShape(14.dp)).clickable { error = null }.padding(12.dp, 6.dp))
             }
@@ -285,8 +344,9 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                         Icon(Icons.Outlined.Close, "Отменить", tint = c.muted, modifier = Modifier.size(20.dp))
                     }
                 }
-                if (emoji) Row(Modifier.padding(bottom = 6.dp).fillMaxWidth().glass(RoundedCornerShape(22.dp), c, shadow = false).padding(6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    composerEmoji.forEach { e -> Text(e, fontSize = 24.sp, modifier = Modifier.clip(CircleShape).clickable { text += e }.padding(5.dp)) }
+                if (emoji) EmojiStickerPanel(onEmoji = { text += it }) { st ->
+                    emoji = false
+                    scope.launch { runCatching { repo.sendSticker(chatId, st.id) }.onFailure { error = humanError(it) } }
                 }
                 if (attachMenu) Row(Modifier.padding(bottom = 6.dp).fillMaxWidth().glass(RoundedCornerShape(22.dp), c, shadow = false).padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     AttachItem(Icons.Outlined.Image, "Фото и видео") { attachMenu = false; pickMedia.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
@@ -296,6 +356,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                         runCatching { takePhoto.launch(androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", f)) }.onFailure { toast(context, "Камера недоступна") }
                     }
                     AttachItem(Icons.Outlined.AttachFile, "Файл") { attachMenu = false; pickFile.launch(arrayOf("*/*")) }
+                    AttachItem(Icons.Outlined.Poll, "Опрос") { attachMenu = false; pollEditor = true }
                     AttachItem(Icons.Outlined.LocationOn, "Геопозиция") {
                         attachMenu = false
                         val granted = listOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -412,12 +473,24 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                     }
                     MenuItem(Icons.Default.Edit, "Изменить", sent && !m.locked && (if (channel) chat?.canEdit == true else mine) && (m.kind == "text" || m.body.isNotBlank() || m.mediaId != null)) { editing = m; replyTo = null; text = m.body; selected = null }
                     MenuItem(Icons.Default.Delete, "Удалить", !m.deleted && (if (channel) chat?.canDelete == true else (mine || chat?.canDelete == true)), c.danger) { confirmDelete = m; selected = null }
+                    MenuItem(Icons.Outlined.CheckCircleOutline, "Выбрать", sent) { chosenIds.clear(); chosenIds.add(m.id); selected = null }
+                    MenuItem(Icons.Outlined.Visibility, "Кто прочитал", sent && mine && chat?.kind == "group") { readersOf = m; selected = null }
                 }
             },
         )
     }
     forwarding?.let { list -> ForwardPicker(list, onClose = { forwarding = null }) { toast(context, it) } }
-    if (info && chat != null) ChatInfoScreen(chat, onClose = { info = false }, onGone = { info = false; onBack() })
+    if (pollEditor) PollEditor(chatId) { pollEditor = false }
+    if (info && chat != null) ChatInfoScreen(chat, onClose = { info = false }, onGone = { info = false; onBack() }, onSearch = { info = false; searching = true })
+    readersOf?.let { m -> ReadersDialog(m) { readersOf = null } }
+    if (confirmDeleteMany) AlertDialog(onDismissRequest = { confirmDeleteMany = false }, containerColor = MenuBg,
+        title = { Text("Удалить сообщения: ${chosenIds.size}?") }, text = { Text("Сообщения удалятся у всех участников чата.") },
+        confirmButton = { TextButton({
+            confirmDeleteMany = false
+            val doomed = messages.filter { it.id in chosenIds }; chosenIds.clear()
+            scope.launch { doomed.forEach { m -> runCatching { repo.delete(m) }.onFailure { error = humanError(it) } } }
+        }) { Text("Удалить", color = c.danger) } },
+        dismissButton = { TextButton({ confirmDeleteMany = false }) { Text("Отмена") } })
 
     confirmDelete?.let { m ->
         AlertDialog(onDismissRequest = { confirmDelete = null }, containerColor = MenuBg,
@@ -471,7 +544,7 @@ private fun TextWithFooter(text: @Composable (onLayout: (androidx.compose.ui.tex
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Bubble(m: Message, mine: Boolean, chat: Chat?, me: String, replied: Message?, first: Boolean, tail: Boolean, onLong: () -> Unit, onSwipeReply: () -> Unit, onRetry: () -> Unit, onOpenMedia: (Message) -> Unit = {}) {
+private fun Bubble(m: Message, mine: Boolean, chat: Chat?, me: String, replied: Message?, first: Boolean, tail: Boolean, onLong: () -> Unit, onSwipeReply: () -> Unit, onRetry: () -> Unit, onOpenMedia: (Message) -> Unit = {}, highlight: Boolean = false, onTap: (() -> Unit)? = null) {
     val c = LocalCipher.current
     val showAuthor = !mine && chat != null && chat.isGroup && first
     var drag by remember { mutableFloatStateOf(0f) }
@@ -500,7 +573,8 @@ private fun Bubble(m: Message, mine: Boolean, chat: Chat?, me: String, replied: 
                 .then(if (bare) Modifier else if (mine) Modifier.background(Brush.linearGradient(listOf(c.outTop, c.outBottom)), shape).border(1.dp, c.outLine, shape)
                       else Modifier.background(c.glass, shape).border(1.dp, c.hairline, shape))
                 .combinedClickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null,
-                    onClick = { if (m.state == SendState.FAILED) onRetry() }, onLongClick = onLong)
+                    onClick = { if (onTap != null) onTap() else if (m.state == SendState.FAILED) onRetry() }, onLongClick = onLong)
+                .then(if (highlight) Modifier.border(2.dp, c.accent, shape) else Modifier)
                 .padding(start = 13.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
         ) {
             if (showAuthor) Text(m.author?.name ?: "", color = ToneColors[tone(m.author?.name)], fontWeight = FontWeight(650), fontSize = 13.5.sp, modifier = Modifier.padding(bottom = 2.dp))
@@ -580,7 +654,7 @@ private fun Bubble(m: Message, mine: Boolean, chat: Chat?, me: String, replied: 
 @Composable
 private fun AttachItem(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     val c = LocalCipher.current
-    Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(46.dp).clip(CircleShape).background(c.accent.copy(alpha = .16f)), contentAlignment = Alignment.Center) { Icon(icon, null, tint = c.accent, modifier = Modifier.size(24.dp)) }
         Text(label, color = c.text, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
     }
@@ -614,4 +688,36 @@ private fun AttachPreview(items: List<Pair<android.net.Uri, Boolean>>, initialCa
         },
         confirmButton = { TextButton({ onSend(items, caption.trim()) }) { Text("Отправить", color = c.accent, fontWeight = FontWeight.SemiBold) } },
         dismissButton = { TextButton(onDismiss) { Text("Отмена", color = c.muted) } })
+}
+
+/** «Кто прочитал» — readersDialog с сайта. */
+@Composable
+private fun ReadersDialog(m: Message, onClose: () -> Unit) {
+    val c = LocalCipher.current
+    var data by remember { mutableStateOf<io.cipherion.app.data.Repository.Readers?>(null) }
+    var failed by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(m.id) { runCatching { CipherionApp.repo.readers(m) }.onSuccess { data = it }.onFailure { failed = humanError(it) } }
+    AlertDialog(onDismissRequest = onClose, containerColor = MenuBg, confirmButton = { TextButton(onClose) { Text("Закрыть", color = c.accent) } },
+        title = { Text("Кто прочитал", color = c.text) },
+        text = {
+            val d = data
+            when {
+                failed != null -> Text(failed ?: "", color = c.muted)
+                d == null -> androidx.compose.material3.CircularProgressIndicator(color = c.accent, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
+                else -> Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    if (d.read.isEmpty()) Text("Пока никто не прочитал", color = c.muted)
+                    d.read.forEach { r ->
+                        Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Avatar(r.name, r.avatar, 36.dp)
+                            Column(Modifier.padding(start = 10.dp)) {
+                                Text(r.name, color = c.text, fontSize = 15.sp)
+                                if (r.at > 0) Text(listTime(r.at), color = c.muted, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                    if (d.unread > 0) Text("Ещё не прочитали: ${d.unread}", color = c.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                    if (d.hidden > 0) Text("Скрыли отметки о прочтении: ${d.hidden}", color = c.muted, fontSize = 13.sp)
+                }
+            }
+        })
 }

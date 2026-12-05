@@ -302,7 +302,7 @@ fun NewCommunityScreen(kind: String, onClose: () -> Unit, onCreated: (String) ->
 
 /** Профиль собеседника или информация о группе (sheet на сайте): аватар, статус, участники, действия. */
 @Composable
-fun ChatInfoScreen(chat: Chat, onClose: () -> Unit, onGone: () -> Unit) {
+fun ChatInfoScreen(chat: Chat, onClose: () -> Unit, onGone: () -> Unit, onSearch: (() -> Unit)? = null) {
     val c = LocalCipher.current
     val repo = CipherionApp.repo
     val context = LocalContext.current
@@ -311,7 +311,7 @@ fun ChatInfoScreen(chat: Chat, onClose: () -> Unit, onGone: () -> Unit) {
     var mute by remember { mutableStateOf(false) }
     BackHandler(onBack = onClose)
     val toast: (String) -> Unit = { toastText(context, it) }
-    val actions = chatActions(chat, toast, { confirm = it }, { mute = true })
+    val actions = listOfNotNull(onSearch?.let { MenuAction(Icons.Outlined.Search, "Поиск в переписке", run = it) }) + chatActions(chat, toast, { confirm = it }, { mute = true })
     val peer = chat.peer(me)
     LazyColumn(Modifier.fillMaxSize().ambient(c), contentPadding = PaddingValues(bottom = 32.dp)) {
         item {

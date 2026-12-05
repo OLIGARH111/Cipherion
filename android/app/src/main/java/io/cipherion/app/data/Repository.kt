@@ -356,6 +356,72 @@ class Repository(private val context: Context) {
         runCatching { loadMessages(m.chatId) }
     }
 
+    /**
+     * Новый опрос или чек-лист, как pollRequest() в public/e2e.js: в зашифрованном чате вопрос и тексты
+     * уходят в шифртексте (b и p = {o, d, x}), а серверу достаются номера вариантов «1», «2»…
+     */
+    suspend fun createPoll(chat: String, question: String, poll: JSONObject) {
+        val options = poll.getJSONArray("options")
+        val body = JSONObject().put("kind", "poll").put("clientMessageId", randomId())
+        val plan = runCatching { sealPlan(chat) }.getOrNull()
+        if (plan != null) {
+            val content = JSONObject().put("b", question).put("t", System.currentTimeMillis())
+                .put("p", JSONObject().put("o", options).put("d", poll.optString("description")).put("x", poll.optString("explanation")))
+            val envelope = withContext(Dispatchers.Default) { E2E.seal(chat, plan.first.id!!, plan.first.ecdsa, plan.second, content) }
+            val numbered = JSONArray((1..options.length()).map { it.toString() })
+            body.put("e2e", envelope.toJson()).put("poll", JSONObject(poll.toString()).put("options", numbered).put("description", "").put("explanation", ""))
+        } else body.put("body", question).put("poll", poll)
+        api.call("/chats/${enc(chat)}/messages", "POST", body)
+        runCatching { loadMessages(chat) }
+        refreshChat(chat)
+    }
+
+    // ---------- стикеры (public/sticker-panel.js) ----------
+
+    data class StickerPack(val id: String, val title: String)
+
+    /** Свои и установленные наборы стикеров (без наборов эмодзи). */
+    suspend fun stickerPacks(): List<StickerPack> {
+        val seen = mutableSetOf<String>()
+        return listOf("mine", "installed").flatMap { mode ->
+            val a = runCatching { api.arr("/packs?mode=$mode") }.getOrDefault(JSONArray())
+            (0 until a.length()).map { a.getJSONObject(it) }
+        }.filter { it.optString("kind") != "emoji" && seen.add(it.optString("id")) }
+            .map { StickerPack(it.optString("id"), it.optString("title")) }
+    }
+
+    private fun stickers(a: JSONArray): List<Sticker> = (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { Sticker.parse(it, "sticker", it.optString("id")) }
+
+    suspend fun packStickers(pack: String): List<Sticker> = stickers(api.obj("/packs/${enc(pack)}").optJSONArray("items") ?: JSONArray())
+    suspend fun recentStickers(): List<Sticker> = stickers(api.arr("/stickers/recent"))
+
+    /**
+     * Отправка стикера, как outbox.js: стикер из встроенного набора (id вида v1-…) в зашифрованном чате
+     * уходит внутри шифртекста (s), остальные — открытым id через /stickers/send.
+     */
+    suspend fun sendSticker(chat: String, id: String) {
+        val body = JSONObject().put("chat", chat).put("clientMessageId", randomId())
+        val plan = if (Regex("^v\\d+-[a-z0-9-]+$").matches(id)) runCatching { sealPlan(chat) }.getOrNull() else null
+        if (plan != null) {
+            val content = JSONObject().put("b", "").put("t", System.currentTimeMillis()).put("s", id)
+            body.put("e2e", withContext(Dispatchers.Default) { E2E.seal(chat, plan.first.id!!, plan.first.ecdsa, plan.second, content) }.toJson())
+        } else body.put("sticker", id)
+        api.call("/stickers/send", "POST", body)
+        runCatching { loadMessages(chat) }
+        refreshChat(chat)
+    }
+
+    data class Reader(val name: String, val avatar: String?, val at: Long)
+    data class Readers(val read: List<Reader>, val unread: Int, val hidden: Int)
+
+    /** «Кто прочитал» (только автор, только в группах), как readersDialog на сайте. */
+    suspend fun readers(m: Message): Readers {
+        val r = api.obj("/messages/${enc(m.id)}/readers")
+        val read = r.optJSONArray("read")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { Reader(it.optString("name"), it.optString("avatar").ifBlank { null }?.takeUnless { v -> v == "null" }, it.optLong("at")) } }.orEmpty()
+        val hidden = r.optInt("hidden")
+        return Readers(read, (r.optInt("total") - read.size - hidden).coerceAtLeast(0), hidden)
+    }
+
     /** Отметить пункт чек-листа (public/checklists.js). */
     suspend fun toggleChecklist(m: Message, item: Int) {
         api.call("/polls/${enc(m.id)}/check", "POST", JSONObject().put("item", item).put("done", m.poll?.done?.containsKey(item) != true))
