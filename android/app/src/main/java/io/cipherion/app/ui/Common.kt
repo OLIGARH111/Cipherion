@@ -76,6 +76,8 @@ fun Modifier.ambient(c: CipherColors): Modifier = this.background(c.bg).drawBehi
     drawRect(Brush.radialGradient(listOf(c.ambient, Color.Transparent), center = Offset(size.width * .12f, 0f), radius = far1 * .55f))
     val far2 = kotlin.math.hypot(size.width * .95f, size.height * .85f)
     drawRect(Brush.radialGradient(listOf(c.ambient, Color.Transparent), center = Offset(size.width * .95f, size.height * .85f), radius = far2 * .45f))
+    // Небо ярких тем: неподвижные пятна цвета (на сайте --theme-sky).
+    for ((at, color) in c.sky) drawRect(Brush.radialGradient(listOf(color, Color.Transparent), center = Offset(size.width * at.x, size.height * at.y), radius = far1 * .6f))
 }
 
 /** Пузырь сообщения: скругление 20, у последнего в группе — острый угол с «хвостиком» наружу. */

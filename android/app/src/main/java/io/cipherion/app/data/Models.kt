@@ -14,6 +14,7 @@ data class User(
     val bot: Boolean = false,
     val bio: String? = null,
     val vip: Boolean = false,
+    val isAdmin: Boolean = false,
 ) {
     companion object {
         fun parse(o: JSONObject?): User? = o?.let {
@@ -27,6 +28,7 @@ data class User(
                 verified = it.optBoolean("verified"),
                 bot = it.optBoolean("bot"),
                 vip = it.optBoolean("vip"),
+                isAdmin = it.optBoolean("isAdmin"),
                 bio = it.optString("bio").ifBlank { null }?.takeUnless { b -> b == "null" },
             )
         }

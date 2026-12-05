@@ -80,7 +80,7 @@ class Repository(private val context: Context) {
     val settings: StateFlow<JSONObject> = _settings.asStateFlow()
     @Volatile private var settingsLoaded = false
     /** Ночной режим как на сайте: тема «White» — светлая, все остальные — тёмные. */
-    val dark: Boolean get() = _settings.value.optString("theme") != "White"
+    val dark: Boolean get() = !io.cipherion.app.ui.isLightTheme(_settings.value)
     val pins: List<String> get() = _settings.value.optJSONArray("pins")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
 
     private suspend fun refreshMe() {
@@ -101,6 +101,60 @@ class Repository(private val context: Context) {
         _auth.value = Auth.SignedIn(user)
         afterSignIn()
     }
+
+    /** Вход по QR-коду или ключу доступа: сервер уже поставил cookie сеанса и вернул {user}. */
+    private fun signedInWith(r: JSONObject) {
+        val user = User.parse(r.getJSONObject("user"))!!
+        File(cacheDir, "me.json").writeText(r.getJSONObject("user").toString())
+        _auth.value = Auth.SignedIn(user)
+        afterSignIn()
+    }
+
+    // ---------- вход по QR-коду (public/passwordless.js → qrLoginDialog) ----------
+
+    data class QrTicket(val secret: String, val code: String, val link: String, val expires: Long)
+
+    /** Новый код для входа. Ключ для переноса истории не передаём: приложение хранит ключи своего устройства. */
+    suspend fun qrLoginStart(): QrTicket {
+        val r = api.obj("/qr-login", "POST", JSONObject())
+        return QrTicket(r.getString("secret"), r.getString("code"), r.getString("link"), r.optLong("expires"))
+    }
+
+    /** pending / expired / approved (тогда вход уже выполнен). */
+    suspend fun qrLoginStatus(secret: String): String {
+        val r = api.obj("/qr-login/status", "POST", JSONObject().put("secret", secret))
+        val state = r.optString("state")
+        if (state == "approved") signedInWith(r)
+        return state
+    }
+
+    /** Телефон, где вы уже вошли, подтверждает код нового устройства (approveDevice без переноса истории). */
+    suspend fun qrLoginInfo(code: String): JSONObject = api.obj("/qr-login/info?code=" + enc(code))
+    suspend fun qrLoginApprove(code: String) { api.call("/qr-login/approve", "POST", JSONObject().put("code", code)) }
+
+    // ---------- ключи доступа (passkeys) ----------
+
+    suspend fun passkeyLoginOptions(): JSONObject = api.obj("/passkeys/login/options", "POST", JSONObject())
+
+    /** Ответ Credential Manager (authenticationResponseJson) → POST /passkeys/login. */
+    suspend fun passkeyLogin(responseJson: String) {
+        val o = JSONObject(responseJson)
+        val r = o.getJSONObject("response")
+        val body = JSONObject().put("id", o.getString("id")).put("clientDataJSON", r.getString("clientDataJSON"))
+            .put("authenticatorData", r.getString("authenticatorData")).put("signature", r.getString("signature"))
+            .put("userHandle", r.optString("userHandle").ifBlank { JSONObject.NULL })
+        signedInWith(api.obj("/passkeys/login", "POST", body))
+    }
+
+    suspend fun passkeys(): JSONArray = api.call("/passkeys") as? JSONArray ?: JSONArray()
+    suspend fun passkeyRegisterOptions(): JSONObject = api.obj("/passkeys/register/options", "POST", JSONObject())
+    suspend fun passkeyRegister(responseJson: String, name: String) {
+        val o = JSONObject(responseJson)
+        val r = o.getJSONObject("response")
+        api.call("/passkeys/register", "POST", JSONObject().put("id", o.getString("id")).put("clientDataJSON", r.getString("clientDataJSON"))
+            .put("attestationObject", r.getString("attestationObject")).put("transports", r.optJSONArray("transports") ?: JSONArray()).put("name", name.take(60)))
+    }
+    suspend fun passkeyDelete(id: String) { api.call("/passkeys", "DELETE", JSONObject().put("id", id)) }
 
     private fun afterSignIn() {
         scope.launch { runCatching { refreshMe() }.onFailure { if ((it as? ApiException)?.status == 401) signedOut() } }
@@ -141,11 +195,14 @@ class Repository(private val context: Context) {
         runCatching { refreshChats() }
         runCatching { loadStories() }
         visibleChat?.let { runCatching { loadMessages(it) } }
+        Calls.reconnect()
     }
 
     private suspend fun onEvent(name: String, data: JSONObject) {
         when (name) {
-            "session-ended" -> signedOut()
+            "session-ended" -> { Calls.stop(); signedOut() }
+            "call" -> Calls.onCall(data)
+            "signal" -> Calls.onSignal(data)
             "message" -> {
                 val chatId = data.optString("chat")
                 val raw = data.optJSONObject("message")
@@ -254,6 +311,12 @@ class Repository(private val context: Context) {
         refreshMe()
     }
 
+    /** Загрузка картинки для обоев/публичного фото: возвращает id медиа. */
+    suspend fun uploadImage(uri: android.net.Uri): String {
+        val out = media.prepare(uri, asPhoto = true)
+        try { return media.upload(out.file, out.type, out.name, withPreview = false).getString("id") } finally { out.file.delete() }
+    }
+
     data class Session(val id: String, val agent: String, val created: Long, val active: Long, val current: Boolean)
 
     suspend fun sessions(): List<Session> {
@@ -308,8 +371,8 @@ class Repository(private val context: Context) {
      * Вопрос ассистенту. Ответ приходит потоком: event: delta {text}, error {error}, done.
      * Кусочки текста передаются в [onDelta]; ошибки сервера бросаются как ApiException.
      */
-    suspend fun aiAsk(text: String, onDelta: (String) -> Unit) = withContext(Dispatchers.IO) {
-        val body = JSONObject().put("text", text).toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+    suspend fun aiAsk(text: String, chat: String? = null, onAction: (JSONObject) -> Unit = {}, onDelta: (String) -> Unit) = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("text", text).apply { if (chat != null) put("chat", chat) }.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
         val req = okhttp3.Request.Builder().url(api.url("/ai/chat")).header("Accept", "text/event-stream").post(body).build()
         val call = api.streamClient.newBuilder().readTimeout(150, java.util.concurrent.TimeUnit.SECONDS).build().newCall(req)
         val job = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]
@@ -334,6 +397,7 @@ class Repository(private val context: Context) {
                                     "delta" -> d.optString("text").takeIf { it.isNotEmpty() }?.let { t -> withContext(Dispatchers.Main) { onDelta(t) } }
                                     "error" -> throw ApiException(502, d.optString("error").ifBlank { "AI не ответил" })
                                     "done" -> done = true
+                                    "action" -> withContext(Dispatchers.Main) { onAction(d) }
                                 }
                             }
                             event = ""; data = StringBuilder()
@@ -344,6 +408,32 @@ class Repository(private val context: Context) {
                 if (!done) throw ApiException(0, "Соединение прервано. Повторите запрос.")
             }
         } finally { handle?.dispose() }
+    }
+
+    // ---------- Cypher на компьютере (public/cypher-link.js) ----------
+
+    data class PcLink(val id: String, val device: String, val online: Boolean, val lastSeen: Long, val created: Long)
+
+    suspend fun cypherLinks(): List<PcLink> {
+        val a = api.obj("/cypher/links").optJSONArray("links") ?: JSONArray()
+        return (0 until a.length()).map { a.getJSONObject(it) }.map { PcLink(it.optString("id"), it.optString("device"), it.optBoolean("online"), it.optLong("lastSeen"), it.optLong("created")) }
+    }
+
+    /** runOnPC(): команда уходит на компьютер, ответ ждём до 11 минут (сервер держит запрос до 20 с). */
+    suspend fun runOnPc(link: String, text: String, status: (String) -> Unit): String {
+        val sent = api.obj("/cypher/remote", "POST", JSONObject().put("link", link).put("text", text))
+        status(if (sent.optBoolean("online")) "Отправлено на компьютер…" else "Компьютер не в сети. Команда подождёт до 10 минут, пока он включится…")
+        val started = System.currentTimeMillis()
+        while (System.currentTimeMillis() - started < 11 * 60 * 1000) {
+            val r = api.obj("/cypher/remote/result?id=" + enc(sent.optString("id")) + "&timeout=20")
+            when (r.optString("status")) {
+                "done" -> return r.optString("reply")
+                "expired" -> throw ApiException(410, r.optString("error").ifBlank { "Команда не выполнена" })
+                "running" -> status("Cypher выполняет на компьютере…")
+                else -> status(if (r.optBoolean("online")) "Отправлено на компьютер…" else "Компьютер не в сети. Жду, пока он включится…")
+            }
+        }
+        throw ApiException(0, "Компьютер долго не отвечает. Проверьте, что Cypher запущен.")
     }
 
     // ---------- действия с сообщениями ----------
@@ -738,8 +828,8 @@ class Repository(private val context: Context) {
 
     /** Только для тестов интерфейса: показать заданные данные без сервера. */
     @androidx.annotation.VisibleForTesting
-    fun preview(me: User, chats: List<Chat>, messages: Map<String, List<Message>>, stories: List<Story> = emptyList(), event: StoryEvent? = null) {
-        _auth.value = Auth.SignedIn(me); _chats.value = chats; _messages.value = messages; _stories.value = stories; _storyEvent.value = event
+    fun preview(me: User, chats: List<Chat>, messages: Map<String, List<Message>>, stories: List<Story> = emptyList(), event: StoryEvent? = null, settings: JSONObject = JSONObject()) {
+        _auth.value = Auth.SignedIn(me); _chats.value = chats; _messages.value = messages; _stories.value = stories; _storyEvent.value = event; _settings.value = settings
     }
 
     // ---------- утилиты ----------

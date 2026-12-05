@@ -3,6 +3,8 @@ package io.cipherion.app.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -107,8 +109,8 @@ fun ChatListScreen(onOpen: (String) -> Unit, sharedText: String?, onShareDone: (
     Box(Modifier.fillMaxSize().ambient(c)) {
         when (Tab.entries[tab]) {
             Tab.Chats -> ChatsTab(onOpen, sharedText, onShareDone) { stories = it }
-            Tab.Ai -> AiTab()
-            Tab.Calls -> PlaceholderTab("Звонки", "Аудио и видео", "Звонки скоро появятся в приложении. Сейчас позвонить можно с сайта Cipherion.", Icons.Outlined.Call)
+            Tab.Ai -> AiTab(onOpen)
+            Tab.Calls -> CallsTab()
             Tab.Settings -> SettingsTab()
         }
         if (sharedText == null) BottomNav(tab, Modifier.align(Alignment.BottomCenter)) { tab = it }
@@ -147,7 +149,13 @@ private fun ChatsTab(onOpen: (String) -> Unit, sharedText: String?, onShareDone:
     val pins = settings.optJSONArray("pins")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
     // Как renderChats() на сайте: закреплённые — первыми.
     val ordered = chats.sortedByDescending { it.id in pins }
-    val shown = if (searching && q.isNotEmpty()) ordered.filter { it.title.lowercase().contains(q) } else ordered
+    val folderList = folders(settings)
+    val prefs = remember { context.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE) }
+    var folderId by remember { mutableStateOf(prefs.getString("folder", "all") ?: "all") }
+    val folder = folderList.firstOrNull { it.optString("id") == folderId }
+    val muted = settings.optJSONArray("muted")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty().toSet()
+    val shown = if (searching && q.isNotEmpty()) ordered.filter { it.title.lowercase().contains(q) }
+        else if (folder != null && sharedText == null) ordered.filter { inFolder(it, folder, me?.id ?: "") } else ordered
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
         item {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 24.dp, end = 20.dp, top = 22.dp), verticalAlignment = Alignment.Top) {
@@ -190,6 +198,15 @@ private fun ChatsTab(onOpen: (String) -> Unit, sharedText: String?, onShareDone:
         } else if (sharedText == null) item {
             StoriesStrip(me, stories, event, onStories)
             if (!bannerHidden) NewYearBanner { bannerHidden = true; dismissBanner(context) }
+            // Вкладки папок (folderTabsHTML в public/folders.js) — только если папки созданы.
+            if (folderList.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val pick = { id: String -> folderId = id; prefs.edit().putString("folder", id).apply() }
+                FolderTab("Все", 0, folder == null) { pick("all") }
+                folderList.forEach { f ->
+                    val n = chats.count { inFolder(it, f, me?.id ?: "") && it.unread > 0 && it.id !in muted }
+                    FolderTab((f.optString("emoji").takeIf { it.isNotBlank() }?.plus(" ") ?: "") + f.optString("title"), n, folder?.optString("id") == f.optString("id")) { pick(f.optString("id")) }
+                }
+            }
         }
         items(shown, key = { it.id }) { chat ->
             ChatRow(chat, me?.id ?: "", typing[chat.id]?.takeIf { System.currentTimeMillis() - it.second < 6000 }?.first, pinned = chat.id in pins, onOpen = onOpen)
@@ -430,5 +447,15 @@ internal fun GlassAction(icon: ImageVector, label: String, tint: Color? = null, 
         .clickable(onClick = onClick).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         Icon(icon, null, tint = tint ?: c.accent, modifier = Modifier.size(19.dp))
         Text(label, color = tint ?: c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
+    }
+}
+
+@Composable
+private fun FolderTab(label: String, count: Int, active: Boolean, onClick: () -> Unit) {
+    val c = LocalCipher.current
+    Row(Modifier.clip(RoundedCornerShape(50)).background(if (active) c.accent else c.text.copy(alpha = .07f)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = if (active) c.onAccent else c.text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        if (count > 0) Text(if (count > 99) "99+" else count.toString(), color = if (active) c.accent else c.badgeText, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50)).background(if (active) c.onAccent else c.accent).padding(horizontal = 6.dp, vertical = 1.dp))
     }
 }

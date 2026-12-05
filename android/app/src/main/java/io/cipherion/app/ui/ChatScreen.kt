@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.outlined.Forward
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Poll
+import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -149,6 +150,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
     var viewing by remember { mutableStateOf<Message?>(null) }
     var forwarding by remember { mutableStateOf<List<Message>?>(null) }
     var pollEditor by remember { mutableStateOf(false) }
+    val startCall = rememberStartCall()
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var hit by remember { mutableStateOf(0) }
@@ -228,7 +230,10 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
     val selecting = chosenIds.isNotEmpty()
     BackHandler(enabled = selecting || searching) { if (selecting) chosenIds.clear() else { searching = false; query = "" } }
 
-    Column(Modifier.fillMaxSize().ambient(c).imePadding()) {
+    val wallSettings by repo.settings.collectAsState()
+    Box(Modifier.fillMaxSize().ambient(c)) {
+    ChatWallpaper(remember(wallSettings, chatId) { wallpaperValue(wallSettings, chatId) })
+    Column(Modifier.fillMaxSize().imePadding()) {
         if (selecting) {
             val chosen = messages.filter { it.id in chosenIds }
             val canDel = chosen.isNotEmpty() && chosen.all { m -> !m.deleted && (if (chat?.isChannel == true) chat.canDelete else (m.userId == me || chat?.canDelete == true)) }
@@ -270,7 +275,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                     chat.kind == "direct" -> chat.peer(me)?.let { if (it.bot) "бот" else lastSeen(it.online, it.lastSeen) } ?: ""
                     else -> members(chat.memberCount, chat.isChannel)
                 }
-                Column(Modifier.align(Alignment.Center).widthIn(min = 150.dp, max = 250.dp).height(56.dp).glass(RoundedCornerShape(28.dp), c).clickable { info = true }.padding(horizontal = 28.dp),
+                Column(Modifier.align(Alignment.Center).padding(start = 64.dp, end = if (chat.kind == "group" || chat.kind == "direct" && chat.peer(me)?.bot != true) 116.dp else 64.dp).widthIn(min = 150.dp, max = 250.dp).height(56.dp).glass(RoundedCornerShape(28.dp), c).clickable { info = true }.padding(horizontal = 28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Text(chat.title, color = c.text, fontWeight = FontWeight(650), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
                     if (sub.isNotEmpty()) Text(sub, color = if (typing != null || sub == "в сети") c.accent else c.muted, fontSize = 13.sp, maxLines = 1, lineHeight = 16.sp)
@@ -278,6 +283,11 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                 Box(Modifier.align(Alignment.CenterEnd).size(56.dp).glass(CircleShape, c).clickable { info = true }, contentAlignment = Alignment.Center) {
                     Avatar(chat.title, chat.avatar, 48.dp, saved = chat.kind == "saved")
                 }
+                // Звонок: та же кнопка с трубкой, что в шапке чата на сайте.
+                if (chat.kind == "group" || chat.kind == "direct" && chat.peer(me)?.bot != true)
+                    Box(Modifier.align(Alignment.CenterEnd).padding(end = 62.dp).size(48.dp).glass(CircleShape, c).clickable { startCall(chat, false) }, contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.Call, "Позвонить", tint = c.text, modifier = Modifier.size(22.dp))
+                    }
             }
         }
 
@@ -429,6 +439,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                 Text(if (chat.isChannel) "Только администраторы публикуют в канале" else "Отправка сообщений недоступна", color = c.muted, fontSize = 14.sp)
             }
         }
+    }
     }
 
     viewing?.let { m -> MediaViewer(m) { viewing = null } }
@@ -619,7 +630,8 @@ private fun Bubble(m: Message, mine: Boolean, chat: Chat?, me: String, replied: 
             }
             TextWithFooter(
                 text = { onLayout ->
-                    Text(body, color = if (m.deleted || m.locked) c.muted else c.text, fontSize = 15.sp, lineHeight = 21.sp,
+                    val font = LocalMessageFont.current
+                    Text(body, color = if (m.deleted || m.locked) c.muted else if (mine) c.outText else c.text, fontSize = font.sp, lineHeight = (font * 1.4f).sp,
                         fontStyle = if (m.deleted) androidx.compose.ui.text.font.FontStyle.Italic else null, onTextLayout = onLayout)
                 },
                 footer = {

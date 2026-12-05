@@ -25,6 +25,8 @@ android {
         versionName = (findProperty("cipherionVersionName") ?: "0.2.0").toString()
         buildConfigField("String", "ORIGIN", "\"$origin\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Звонки (WebRTC) несут нативную библиотеку: только ARM — это почти все телефоны, APK меньше вдвое.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     signingConfigs {
@@ -79,6 +81,12 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
+    // WebRTC для звонков — та же технология, что в браузере, совместима с public/calls.js и сервером звонков.
+    implementation("io.github.webrtc-sdk:android:125.6422.06")
+    // Вход по QR-коду (рисуем код) и по ключу доступа (passkey через Credential Manager).
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("androidx.compose.ui:ui-tooling-preview")
 

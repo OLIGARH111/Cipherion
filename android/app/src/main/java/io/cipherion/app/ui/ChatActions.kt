@@ -39,6 +39,9 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
@@ -78,7 +81,7 @@ import io.cipherion.app.data.User
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-val MenuBg: Color @androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable get() = if (LocalCipher.current === LightCipher) Color(0xF7FFFFFF) else Color(0xF2152520)
+val MenuBg: Color @androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable get() = LocalCipher.current.let { if (it.light) Color(0xF7FFFFFF) else mix(it.bg, Color.White, .05f).copy(alpha = .95f) }
 
 /** Пункт меню (menuItem на сайте): значок, подпись, красный для опасных действий. */
 data class MenuAction(val icon: ImageVector, val label: String, val danger: Boolean = false, val run: () -> Unit)
@@ -311,7 +314,15 @@ fun ChatInfoScreen(chat: Chat, onClose: () -> Unit, onGone: () -> Unit, onSearch
     var mute by remember { mutableStateOf(false) }
     BackHandler(onBack = onClose)
     val toast: (String) -> Unit = { toastText(context, it) }
-    val actions = listOfNotNull(onSearch?.let { MenuAction(Icons.Outlined.Search, "Поиск в переписке", run = it) }) + chatActions(chat, toast, { confirm = it }, { mute = true })
+    val startCall = rememberStartCall()
+    val joinRoom = rememberJoinRoom()
+    val callable = chat.kind == "direct" && chat.peer(me)?.bot != true || chat.kind == "group"
+    val actions = listOfNotNull(
+        if (callable) MenuAction(Icons.Outlined.Call, "Аудиозвонок") { startCall(chat, false) } else null,
+        if (callable) MenuAction(Icons.Outlined.Videocam, "Видеозвонок") { startCall(chat, true) } else null,
+        if (chat.kind == "group" || chat.kind == "channel") MenuAction(Icons.Outlined.GraphicEq, if (chat.kind == "channel") "Трансляция" else "Голосовая комната") { joinRoom(chat) } else null,
+        onSearch?.let { MenuAction(Icons.Outlined.Search, "Поиск в переписке", run = it) },
+    ) + chatActions(chat, toast, { confirm = it }, { mute = true })
     val peer = chat.peer(me)
     LazyColumn(Modifier.fillMaxSize().ambient(c), contentPadding = PaddingValues(bottom = 32.dp)) {
         item {

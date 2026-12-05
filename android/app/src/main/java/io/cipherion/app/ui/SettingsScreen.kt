@@ -35,7 +35,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Notifications
@@ -60,6 +76,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -89,6 +106,8 @@ fun SettingsTab() {
     val me = (auth as? Repository.Auth.SignedIn)?.me
     var editing by remember { mutableStateOf(false) }
     var devices by remember { mutableStateOf(false) }
+    var section by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(pendingSection) { pendingSection?.let { section = it; pendingSection = null } }
     var uploading by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -98,11 +117,11 @@ fun SettingsTab() {
             uploading = false
         }
     }
-    val dark = settings.optString("theme") != "White"
+    val dark = !isLightTheme(settings)
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 110.dp)) {
-            TabHeader("Настройки", "Профиль и приложение")
+            TabHeader("Настройки", "Профиль, приватность и оформление")
             Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp).glass(RoundedCornerShape(20.dp), c).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box {
                     Box(Modifier.clip(CircleShape).clickable(enabled = !uploading) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Avatar(me?.name ?: "?", me?.avatar, 84.dp) }
@@ -117,26 +136,26 @@ fun SettingsTab() {
                 GlassAction(Icons.Outlined.Edit, "Изменить профиль") { editing = true }
             }
 
-            Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 16.dp).glass(RoundedCornerShape(20.dp), c).padding(vertical = 6.dp)) {
-                SettingRow(Icons.Outlined.DarkMode, "Ночной режим", "Ночной «Изумруд» или дневная White", trailing = {
-                    Switch(dark, { on -> scope.launch { runCatching { repo.updateSettings { it.put("theme", if (on) "Emerald" else "White") } }.onFailure { toastText(context, humanError(it)) } } },
-                        colors = SwitchDefaults.colors(checkedThumbColor = c.onAccent, checkedTrackColor = c.accent, uncheckedTrackColor = c.text.copy(alpha = .1f), uncheckedBorderColor = c.line))
-                })
-                Divider()
-                SettingRow(Icons.Outlined.Devices, "Устройства", "Активные сеансы входа") { devices = true }
-                Divider()
-                SettingRow(Icons.Outlined.Notifications, "Уведомления", "Звук, вибрация и показ на экране блокировки") {
-                    context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-                }
-                Divider()
-                SettingRow(Icons.Outlined.OpenInBrowser, "Все настройки на сайте", "Приватность, папки, оформление, AI") {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(repo.api.origin + "/")))
+            SettingsSections.forEach { group ->
+                val rows = group.filter { it.key != "admin-access" || me?.isAdmin == true }
+                if (rows.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 16.dp).glass(RoundedCornerShape(20.dp), c).padding(vertical = 6.dp)) {
+                    rows.forEachIndexed { i, r ->
+                        if (i > 0) Divider()
+                        if (r.key == "night") SettingRow(r.icon, r.title, r.detail, r.color, trailing = {
+                            Switch(dark, { on -> scope.launch { runCatching { repo.updateSettings { st ->
+                                if (on) { val d = st.optString("darkTheme"); st.put("theme", if (d in WebThemes && d != "White") d else "Emerald") } else { if (themeName(st) != "White") st.put("darkTheme", themeName(st)); st.put("theme", "White") }
+                                st.remove("accent") } }.onFailure { toastText(context, humanError(it)) } } },
+                                colors = SwitchDefaults.colors(checkedThumbColor = c.onAccent, checkedTrackColor = c.accent, uncheckedTrackColor = c.text.copy(alpha = .1f), uncheckedBorderColor = c.line))
+                        })
+                        else SettingRow(r.icon, r.title, r.detail, r.color) { if (r.key == "devices") devices = true else section = r.key }
+                    }
                 }
             }
             Box(Modifier.padding(horizontal = 24.dp)) { GlassAction(Icons.AutoMirrored.Outlined.Logout, "Выйти", c.danger) { confirmLogout = true } }
             Text("Cipherion для Android ${BuildConfig.VERSION_NAME}", color = c.muted, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 14.dp))
         }
         if (devices) Box(Modifier.zIndex(5f)) { DevicesScreen { devices = false } }
+        section?.let { key -> Box(Modifier.zIndex(5f)) { SettingsSection(key) { section = null } } }
     }
 
     if (editing && me != null) ProfileDialog(me.name, me.bio.orEmpty(), if (me.vip) 500 else 300, onDismiss = { editing = false }) { name, bio ->
@@ -158,12 +177,12 @@ private fun Divider() {
 }
 
 @Composable
-private fun SettingRow(icon: ImageVector, title: String, subtitle: String?, trailing: (@Composable () -> Unit)? = null, onClick: (() -> Unit)? = null) {
+private fun SettingRow(icon: ImageVector, title: String, subtitle: String?, color: Color? = null, trailing: (@Composable () -> Unit)? = null, onClick: (() -> Unit)? = null) {
     val c = LocalCipher.current
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(c.accent.copy(alpha = .14f)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = c.accent, modifier = Modifier.size(18.dp))
+        Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(color ?: c.accent.copy(alpha = .14f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = if (color != null) Color.White else c.accent, modifier = Modifier.size(18.dp))
         }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(title, color = c.text, fontSize = 15.sp)
@@ -207,7 +226,7 @@ private fun ProfileDialog(name0: String, bio0: String, bioMax: Int, onDismiss: (
 
 /** «Устройства» (public/devices.js): активные сеансы, завершить один или все другие. */
 @Composable
-private fun DevicesScreen(onClose: () -> Unit) {
+internal fun DevicesScreen(onClose: () -> Unit) {
     val c = LocalCipher.current
     val repo = CipherionApp.repo
     val context = LocalContext.current
@@ -215,8 +234,10 @@ private fun DevicesScreen(onClose: () -> Unit) {
     var list by remember { mutableStateOf<List<Repository.Session>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<String?>(null) }
+    var approve by remember { mutableStateOf(false) }
     suspend fun load() { runCatching { repo.sessions() }.onSuccess { list = it; error = null }.onFailure { error = humanError(it) } }
     LaunchedEffect(Unit) { load() }
+    if (approve) ApproveDeviceDialog { approve = false; scope.launch { load() } }
     BackHandler(onBack = onClose)
     Column(Modifier.fillMaxSize().ambient(c).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -240,6 +261,11 @@ private fun DevicesScreen(onClose: () -> Unit) {
                         if (!s.current) TextButton({ confirm = s.id }) { Text("Завершить", color = c.danger, fontSize = 13.sp) }
                     }
                 }
+                item {
+                    Spacer(Modifier.height(6.dp))
+                    GlassAction(Icons.Outlined.Devices, "Подключить устройство") { approve = true }
+                    Text("На новом устройстве нажмите «Войти по QR-коду» и введите код с его экрана.", color = c.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+                }
                 if (items.count { !it.current } > 1) item {
                     Spacer(Modifier.height(6.dp))
                     GlassAction(Icons.AutoMirrored.Outlined.Logout, "Завершить все другие сеансы", c.danger) { confirm = "all" }
@@ -255,6 +281,23 @@ private fun DevicesScreen(onClose: () -> Unit) {
             dismissButton = { TextButton({ confirm = null }) { Text("Отмена", color = c.muted) } })
     }
 }
+
+private class SectionRow(val icon: ImageVector, val color: Color, val title: String, val detail: String, val key: String)
+
+/** Те же группы и цвета, что `sections` в public/settings.js. */
+private val SettingsSections = listOf(
+    listOf(SectionRow(Icons.Outlined.People, Color(0xFF2F7DE1), "Аккаунты", "Переключение и добавление", "accounts"), SectionRow(Icons.Outlined.SmartToy, Color(0xFF1A95A3), "Мои боты", "Создание ботов и токены", "bots"),
+        SectionRow(Icons.Outlined.Star, Color(0xFF8A56D8), "Cipherion VIP", "Подписка, подарки и возможности", "vip"), SectionRow(Icons.Outlined.Shield, Color(0xFF6F7B85), "Администрирование", "Управление Cipherion", "admin-access")),
+    listOf(SectionRow(Icons.Outlined.Notifications, Color(0xFFE0444B), "Уведомления", "Звуки и ваш ритм общения", "notifications"), SectionRow(Icons.Outlined.Lock, Color(0xFF6F7B85), "Конфиденциальность", "Правила, контакты и защита", "privacy"),
+        SectionRow(Icons.Outlined.ChatBubbleOutline, Color(0xFF2B9A5A), "Чаты", "Ввод текста и анимации", "chats"), SectionRow(Icons.Outlined.Folder, Color(0xFF2F7DE1), "Папки чатов", "Личные, работа, каналы — вкладки над списком", "folders"),
+        SectionRow(Icons.Outlined.DarkMode, Color(0xFF5662D8), "Ночной режим", "Ночной «Изумруд» или дневная White", "night"),
+        SectionRow(Icons.Outlined.Palette, Color(0xFF5662D8), "Оформление", "Темы, акцент, размер текста", "appearance"), SectionRow(Icons.Outlined.Wallpaper, Color(0xFF1A95A3), "Обои", "Системные и своё фото", "wallpapers"),
+        SectionRow(Icons.Outlined.Devices, Color(0xFFD9730D), "Устройства", "Где выполнен вход в аккаунт", "devices"), SectionRow(Icons.Outlined.Storage, Color(0xFF1A95A3), "Данные и память", "Кэш и локальные данные", "storage"),
+        SectionRow(Icons.Outlined.Language, Color(0xFF8A56D8), "Язык", "Русский", "language")),
+    listOf(SectionRow(Icons.Outlined.History, Color(0xFFD9730D), "Архив историй", "Ваши истории спустя 24 часа", "story-archive"), SectionRow(Icons.Outlined.AutoStories, Color(0xFFD6457E), "Настройки историй", "Близкие друзья и уведомления", "story-settings")),
+    listOf(SectionRow(Icons.Outlined.AutoAwesome, Color(0xFF5662D8), "AI", "Модель, разрешения и память", "ai"), SectionRow(Icons.Outlined.FavoriteBorder, Color(0xFFE0444B), "Семья и дети", "Правила и защита ребёнка", "family")),
+    listOf(SectionRow(Icons.Outlined.Info, Color(0xFF2F7DE1), "О Cipherion", "Версия и возможности", "about")),
+)
 
 /** Короткое имя устройства из User-Agent. */
 private fun agentName(agent: String): String = when {

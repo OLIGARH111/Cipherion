@@ -100,19 +100,36 @@ fun AuthScreen() {
     val c = LocalCipher.current
     val context = LocalContext.current
     var login by remember { mutableStateOf(false) }
+    var qr by remember { mutableStateOf(false) }
+    var passkeyBusy by remember { mutableStateOf(false) }
+    var passkeyError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     BackHandler(enabled = login) { login = false }
+    // Быстрый вход, как .auth-quick на сайте: QR-код и ключ доступа.
+    val quick: @Composable () -> Unit = {
+        Spacer(Modifier.height(10.dp))
+        SecondaryPill("▦  Войти по QR-коду") { qr = true }
+        Spacer(Modifier.height(10.dp))
+        SecondaryPill(if (passkeyBusy) "Проверка ключа…" else "🔑  Войти с ключом доступа") {
+            if (!passkeyBusy) { passkeyBusy = true; passkeyError = null
+                scope.launch { runCatching { passkeySignIn(context) }.onFailure { passkeyError = humanError(it) }; passkeyBusy = false } }
+        }
+        passkeyError?.let { Text(it, color = c.danger, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp)) }
+    }
+    if (qr) QrLoginDialog { qr = false }
     Box(Modifier.fillMaxSize().ambient(c).safeDrawingPadding().imePadding()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp)) {
             Column(Modifier.fillMaxWidth().heightIn(min = 640.dp).glass(RoundedCornerShape(28.dp), c, shadow = false).padding(horizontal = 24.dp, vertical = 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 AnimatedContent(login, label = "auth", transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) }) { form ->
-                    if (form) LoginForm { login = false }
+                    if (form) Column(horizontalAlignment = Alignment.CenterHorizontally) { LoginForm { login = false }; quick() }
                     else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Intro()
                         Spacer(Modifier.height(36.dp))
                         PrimaryPill("Создать аккаунт") { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CipherionApp.repo.api.origin + "/"))) }
                         Spacer(Modifier.height(10.dp))
                         SecondaryPill("Войти") { login = true }
+                        quick()
                         Text("Создать детский аккаунт", color = c.accent, fontSize = 15.sp, modifier = Modifier.padding(top = 22.dp).clip(RoundedCornerShape(8.dp))
                             .clickable { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CipherionApp.repo.api.origin + "/"))) }.padding(6.dp))
                     }

@@ -30,6 +30,8 @@ import io.cipherion.app.ui.AuthScreen
 import io.cipherion.app.ui.ChatListScreen
 import io.cipherion.app.ui.ChatScreen
 import io.cipherion.app.ui.CipherionTheme
+import io.cipherion.app.ui.isLightTheme
+import io.cipherion.app.ui.themeColors
 import io.cipherion.app.ui.LocalCipher
 
 class MainActivity : ComponentActivity() {
@@ -45,12 +47,13 @@ class MainActivity : ComponentActivity() {
         val repo = CipherionApp.repo
         setContent {
             val settings by repo.settings.collectAsState()
-            val dark = settings.optString("theme") != "White"
+            val dark = !isLightTheme(settings)
+            val colors = androidx.compose.runtime.remember(settings) { themeColors(settings) }
             LaunchedEffect(dark) {
                 val bars = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT) else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
                 enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
             }
-            CipherionTheme(dark = dark) {
+            CipherionTheme(colors) { androidx.compose.runtime.CompositionLocalProvider(io.cipherion.app.ui.LocalMessageFont provides settings.optInt("fontSize", 15).coerceIn(12, 20)) {
                 val c = LocalCipher.current
                 val auth by repo.auth.collectAsState()
                 var current by rememberSaveable { mutableStateOf<String?>(null) }
@@ -71,8 +74,15 @@ class MainActivity : ComponentActivity() {
                             else ChatScreen(chat, draft, files, onBack = { current = null; draft = null; files = emptyList() })
                         }
                     }
+                    if (auth is Repository.Auth.SignedIn) io.cipherion.app.ui.CallOverlay()
                 }
-            }
+                // Входящий звонок показываем и поверх экрана блокировки.
+                val call by io.cipherion.app.data.Calls.ui.collectAsState()
+                val ringing = call?.phase == io.cipherion.app.data.Calls.Phase.INCOMING
+                LaunchedEffect(ringing) {
+                    if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(ringing); setTurnScreenOn(ringing) }
+                }
+            } }
         }
     }
 

@@ -116,4 +116,41 @@ class ScreenshotTest {
         rule.setContent { CipherionTheme(dark = true) { AuthScreen() } }
         rule.waitForIdle(); save("auth")
     }
+
+    private val folderSettings = org.json.JSONObject("""{"theme":"Океан","wallpaper":{"kind":"preset","id":"cosmos","dim":0.2},"folders":[{"id":"f1","title":"Личные","emoji":"👤","types":["direct"],"chats":[],"exclude":[]},{"id":"f2","title":"Группы","emoji":"👥","types":["group"],"chats":[],"exclude":[]}]}""")
+
+    @Test
+    fun vividTheme() {
+        CipherionApp.repo.preview(me, chats, mapOf("c1" to thread), stories, event, folderSettings)
+        rule.setContent { CipherionTheme(themeColors(folderSettings)) { ChatScreen("c1", null, onBack = {}) } }
+        rule.waitForIdle(); save("theme-ocean-chat")
+    }
+
+    @Test
+    fun folderTabs() {
+        CipherionApp.repo.preview(me, chats, mapOf("c1" to thread), stories, event, folderSettings)
+        rule.setContent { CipherionTheme(themeColors(folderSettings)) { ChatListScreen(onOpen = {}, sharedText = null, onShareDone = {}) } }
+        rule.waitForIdle(); save("chat-list-folders")
+    }
+
+    @Test
+    fun appearance() {
+        CipherionApp.repo.preview(me, chats, emptyMap(), settings = org.json.JSONObject("""{"theme":"Галактика"}"""))
+        rule.setContent { CipherionTheme(themeColors(org.json.JSONObject("""{"theme":"Галактика"}"""))) { SettingsSection("appearance") {} } }
+        rule.waitForIdle(); save("settings-appearance")
+    }
+
+    @Test
+    fun foldersPage() {
+        CipherionApp.repo.preview(me, chats, emptyMap(), settings = folderSettings)
+        rule.setContent { CipherionTheme(dark = true) { SettingsSection("folders") {} } }
+        rule.waitForIdle(); save("settings-folders")
+    }
+
+    @Test
+    fun wallpapers() {
+        CipherionApp.repo.preview(me, chats, emptyMap(), settings = folderSettings)
+        rule.setContent { CipherionTheme(dark = true) { SettingsSection("wallpapers") {} } }
+        rule.waitForIdle(); save("settings-wallpapers")
+    }
 }
