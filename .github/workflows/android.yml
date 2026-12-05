@@ -54,7 +54,23 @@ jobs:
       - name: Тесты (шифрование совместимо с веб-версией)
         run: |
           chmod +x gradlew
-          E2E_NATIVE_VECTOR="$RUNNER_TEMP/native-vector.json" ./gradlew --no-daemon testDebugUnitTest
+          if ! E2E_NATIVE_VECTOR="$RUNNER_TEMP/native-vector.json" ./gradlew --no-daemon testDebugUnitTest > "$RUNNER_TEMP/test.log" 2>&1; then
+            # Причина — в аннотации сборки: упавшие тесты или ошибка Gradle.
+            python3 - "$RUNNER_TEMP/test.log" <<'PY'
+          import glob, sys, xml.etree.ElementTree as E
+          found = False
+          for f in glob.glob('app/build/test-results/**/*.xml', recursive=True):
+              for case in E.parse(f).getroot().iter('testcase'):
+                  for bad in list(case.iter('failure')) + list(case.iter('error')):
+                      found = True
+                      text = (bad.get('message') or '') + ' | ' + (bad.text or '')[:1500]
+                      print('::error title=' + case.get('classname', '') + '.' + case.get('name', '') + '::' + text.replace('\n', '%0A'))
+          if not found:
+              log = open(sys.argv[1]).read()
+              print('::error title=Gradle::' + log[-3000:].replace('\n', '%0A'))
+          PY
+            exit 1
+          fi
           node tools/e2e-vectors.mjs verify "$RUNNER_TEMP/native-vector.json"
       - name: Сборка
         run: |
