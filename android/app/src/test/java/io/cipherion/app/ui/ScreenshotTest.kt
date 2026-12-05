@@ -22,7 +22,7 @@ import java.io.File
 /** Снимки экранов на JVM (без эмулятора). Папка задаётся SCREENSHOT_DIR; без неё снимки не сохраняются. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi-night")
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-night-xxhdpi")
 class ScreenshotTest {
     @get:Rule val rule = createComposeRule()
 
