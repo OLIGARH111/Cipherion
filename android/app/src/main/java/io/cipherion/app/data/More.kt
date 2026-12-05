@@ -270,3 +270,44 @@ suspend fun Repository.searchMessages(q: String, type: String): List<Message> {
     }
     return (server + local).distinctBy { it.id }.sortedByDescending { it.created }.take(80)
 }
+
+// ---------- опросы: расписание, таймер, комментарии (server/polls.js) ----------
+
+suspend fun Repository.schedulePoll(chat: String, question: String, poll: JSONObject, due: Long) {
+    api.call("/polls/scheduled", "POST", JSONObject().put("chat", chat).put("question", question).put("poll", poll).put("due", due))
+}
+
+data class ScheduledPoll(val id: String, val question: String, val due: Long, val status: String)
+
+suspend fun Repository.scheduledPolls(): List<ScheduledPoll> = (api.call("/polls/scheduled") as? JSONArray).objects().map {
+    ScheduledPoll(it.optString("id"), it.optString("question"), it.optLong("due"), it.optString("status"))
+}
+
+suspend fun Repository.cancelScheduledPoll(id: String) { api.call("/polls/scheduled", "DELETE", JSONObject().put("id", id)) }
+
+suspend fun Repository.pollDetails(id: String): JSONObject = api.obj("/polls/${enc(id)}")
+
+suspend fun Repository.pollAction(id: String, action: String, body: JSONObject = JSONObject()): Any? = api.call("/polls/${enc(id)}/$action", "POST", body)
+
+data class PollComment(val name: String, val body: String, val created: Long)
+
+suspend fun Repository.pollComments(id: String): List<PollComment> = (api.call("/polls/${enc(id)}/comments") as? JSONArray).objects().map {
+    PollComment(it.optString("name"), it.optString("body"), it.optLong("created"))
+}
+
+// ---------- сезоны: Хэллоуин и Новый год (server/halloween.js, server/newyear.js) ----------
+
+suspend fun Repository.sendTreat(chat: String) {
+    api.call("/chats/${enc(chat)}/messages", "POST", JSONObject().put("kind", "treat").put("body", "").put("clientMessageId", java.util.UUID.randomUUID().toString()))
+    runCatching { loadMessages(chat) }
+}
+
+/** choice: treat или trick. Возвращает итог игры (result: emoji, text, kind). */
+suspend fun Repository.playTreat(m: Message, choice: String): JSONObject? {
+    api.call("/messages/${enc(m.id)}/treat", "POST", JSONObject().put("choice", choice))
+    val played = api.obj("/messages/${enc(m.id)}")
+    runCatching { loadMessages(m.chatId) }
+    return played.optJSONObject("game")?.optJSONObject("result")
+}
+
+suspend fun Repository.yearReview(): JSONObject = api.obj("/year-review")

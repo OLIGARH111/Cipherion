@@ -11,6 +11,11 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.AutoAwesome
+import io.cipherion.app.data.sendTreat
+import androidx.compose.ui.draw.alpha
+import io.cipherion.app.data.chatMembers
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.outlined.Celebration
 import androidx.compose.material.icons.outlined.FormatBold
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Subtitles
@@ -28,6 +33,7 @@ import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -180,6 +186,16 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
     var scheduling by remember { mutableStateOf(false) }
     var rewriting by remember { mutableStateOf(false) }
     var reportUser by remember { mutableStateOf<io.cipherion.app.data.User?>(null) }
+    var effectPick by remember { mutableStateOf(false) }
+    var ghostMode by remember { mutableStateOf(false) }
+    val ghostReady = Season.halloweenOpen && ghostAllowed(chat?.kind)
+    // Участники для @подсказок (compose-tools.js): только в группах и каналах.
+    var members by remember { mutableStateOf<List<io.cipherion.app.data.MemberInfo>>(emptyList()) }
+    LaunchedEffect(chatId, chat?.kind) { if (chat != null && chat.kind != "direct" && chat.kind != "saved") members = runCatching { repo.chatMembers(chatId) }.getOrDefault(emptyList()) }
+    fun mentionIds(value: String): List<String> {
+        val names = Regex("(^|[^\\w@])@([a-zA-Z0-9_]{3,32})").findAll(value).map { it.groupValues[2].lowercase() }.toSet()
+        return members.filter { it.user.id != me && it.user.username?.lowercase() in names }.map { it.user.id }
+    }
     var sel by remember { mutableStateOf(androidx.compose.ui.text.TextRange(text.length)) }
     var liveAsk by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf(initialFiles.map { u -> u to (context.contentResolver.getType(u)?.let { it.startsWith("image/") || it.startsWith("video/") } == true) }) }
@@ -241,6 +257,13 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
         onDispose { contentRestricted = false; w?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
     }
 
+    // Эффект нового сообщения виден один раз, только для свежих (не при пролистывании истории).
+    LaunchedEffect(messages.lastOrNull()?.id) {
+        val m = messages.lastOrNull { it.effect != null } ?: return@LaunchedEffect
+        if (m.id in shownEffects || System.currentTimeMillis() - m.created > 60_000) { shownEffects += m.id; return@LaunchedEffect }
+        shownEffects += m.id
+        if (repo.settings.value.optBoolean("profileEffects", true)) MessageEffects.firstOrNull { it.first == m.effect }?.let { playEffect(it.third) }
+    }
     // Новые сообщения внизу: держим ленту у последнего сообщения, если человек и так был внизу.
     val reversed = remember(messages) { messages.asReversed() }
     LaunchedEffect(messages.lastOrNull()?.id, messages.size) {
@@ -361,7 +384,8 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                         Bubble(m, mine, chat, me, replied, first = newDay || !grouped(older, m), tail = !grouped(newer, m),
                             onLong = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); if (selecting) { if (m.id in chosenIds) chosenIds.remove(m.id) else chosenIds.add(m.id) } else selected = m },
                             highlight = m.id == currentHit || m.id in chosenIds,
-                            onTap = if (selecting) ({ if (m.state == SendState.SENT) { if (m.id in chosenIds) chosenIds.remove(m.id) else chosenIds.add(m.id) } }) else null,
+                            onTap = if (selecting) ({ if (m.state == SendState.SENT) { if (m.id in chosenIds) chosenIds.remove(m.id) else chosenIds.add(m.id) } })
+                                else stickerEffect(m.sticker?.id ?: m.body).takeIf { m.kind == "sticker" && repo.settings.value.optBoolean("profileEffects", true) }?.let { e -> { playEffect(listOf(e)) } },
                             onSwipeReply = { if (m.state == SendState.SENT && !m.deleted) { replyTo = m; editing = null } },
                             onRetry = { repo.retry(m) }, onOpenMedia = { viewing = it }, onComments = if (chatComments) ({ commentsOf = it }) else null)
                     }
@@ -391,6 +415,28 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                         Icon(Icons.Outlined.Close, "Отменить", tint = c.muted, modifier = Modifier.size(20.dp))
                     }
                 }
+                val mentionMatch = if (members.isEmpty() || !sel.collapsed || sel.end > text.length) null
+                    else Regex("(^|\\s)@([a-zA-Z0-9_]{0,32})$").find(text.substring(0, sel.end))
+                val mentionOptions = mentionMatch?.let { mm ->
+                    val q = mm.groupValues[2].lowercase()
+                    members.filter { it.user.id != me && it.user.username != null && it.role != "banned" && (it.user.username!!.lowercase().startsWith(q) || it.user.name.lowercase().contains(q)) }.take(8)
+                }.orEmpty()
+                if (mentionOptions.isNotEmpty()) Column(Modifier.padding(bottom = 6.dp).fillMaxWidth().heightIn(max = 240.dp).glass(RoundedCornerShape(18.dp), c, shadow = false).verticalScroll(rememberScrollState()).padding(4.dp)) {
+                    mentionOptions.forEach { mem ->
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
+                            val end = sel.end; val start = end - mentionMatch!!.groupValues[2].length - 1
+                            val insert = "@" + mem.user.username + " "
+                            text = text.substring(0, start) + insert + text.substring(end)
+                            sel = androidx.compose.ui.text.TextRange(start + insert.length)
+                        }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Avatar(mem.user.name, mem.user.avatar, 34.dp)
+                            Column(Modifier.padding(start = 10.dp)) {
+                                Text(mem.user.name, color = c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text("@" + mem.user.username, color = c.muted, fontSize = 12.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                }
                 if (!sel.collapsed && sel.end <= text.length) FormatBar { mark ->
                     val a = minOf(sel.start, sel.end); val b = maxOf(sel.start, sel.end)
                     text = text.substring(0, a) + mark + text.substring(a, b) + mark + text.substring(b)
@@ -400,7 +446,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                     emoji = false
                     scope.launch { runCatching { repo.sendSticker(chatId, st.id) }.onFailure { error = humanError(it) } }
                 }
-                if (attachMenu) Row(Modifier.padding(bottom = 6.dp).fillMaxWidth().glass(RoundedCornerShape(22.dp), c, shadow = false).padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                if (attachMenu) Row(Modifier.padding(bottom = 6.dp).fillMaxWidth().glass(RoundedCornerShape(22.dp), c, shadow = false).horizontalScroll(rememberScrollState()).padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     AttachItem(Icons.Outlined.Image, "Фото и видео") { attachMenu = false; pickMedia.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
                     AttachItem(Icons.Outlined.PhotoCamera, "Камера") {
                         attachMenu = false
@@ -414,6 +460,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                     }
                     AttachItem(Icons.Outlined.AttachFile, "Файл") { attachMenu = false; pickFile.launch(arrayOf("*/*")) }
                     AttachItem(Icons.Outlined.Poll, "Опрос") { attachMenu = false; pollEditor = true }
+                    if (ghostReady) AttachItem(Icons.Outlined.Celebration, "Игра 🍬") { attachMenu = false; scope.launch { runCatching { repo.sendTreat(chatId) }.onFailure { error = humanError(it) } } }
                     AttachItem(Icons.Outlined.LocationOn, "Геопозиция") {
                         attachMenu = false
                         val granted = listOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -440,6 +487,10 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                                 { v -> val changed = v.text != text; text = v.text; sel = v.selection; if (changed && v.text.isNotBlank()) repo.typing(chatId) }, textStyle = TextStyle(color = c.text, fontSize = 16.sp),
                                 cursorBrush = SolidColor(c.accent), maxLines = 6, modifier = Modifier.fillMaxWidth())
                         }
+                        if (ghostReady && editing == null) Box(Modifier.size(40.dp).clip(CircleShape).background(if (ghostMode) c.accent.copy(alpha = .22f) else Color.Transparent)
+                            .clickable { ghostMode = !ghostMode; toast(context, if (ghostMode) "Призрачный режим: сообщение исчезнет через минуту после прочтения" else "Призрачный режим выключен") }, contentAlignment = Alignment.Center) {
+                            Text("👻", fontSize = 20.sp, modifier = Modifier.alpha(if (ghostMode) 1f else .55f))
+                        }
                         Box(Modifier.size(40.dp).clip(CircleShape).clickable { emoji = !emoji }, contentAlignment = Alignment.Center) {
                             Icon(if (emoji) Icons.Outlined.Keyboard else Icons.Outlined.EmojiEmotions, "Эмодзи", tint = c.muted, modifier = Modifier.size(24.dp))
                         }
@@ -450,7 +501,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                         val value = text.trim()
                         val e = editing
                         if (e != null) scope.launch { runCatching { repo.edit(e, value) }.onFailure { error = humanError(it) } }
-                        else repo.send(chatId, value, replyTo?.id)
+                        else repo.send(chatId, value, replyTo?.id, mentions = mentionIds(value), ghost = ghostMode && ghostReady)
                         text = ""; replyTo = null; editing = null; emoji = false
                         scope.launch { list.animateScrollToItem(0) }
                     } else Modifier.pointerInput(Unit) {
@@ -552,9 +603,25 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
         Column {
             MenuItem(Icons.Default.Schedule, "Отправить позже", true) { sendMenu = false; scheduling = true }
             MenuItem(Icons.Outlined.AutoAwesome, "Переписать с AI", true) { sendMenu = false; rewriting = true }
+            MenuItem(Icons.Outlined.Celebration, "Отправить с эффектом", true) { sendMenu = false; effectPick = true }
             MenuItem(Icons.Outlined.FormatBold, "Форматирование: выделите текст", true) { sendMenu = false; sel = androidx.compose.ui.text.TextRange(0, text.length) }
         }
     })
+    if (effectPick) AlertDialog(onDismissRequest = { effectPick = false }, containerColor = MenuBg, confirmButton = {},
+        title = { Text("Эффект сообщения", color = c.text) },
+        text = {
+            Column {
+                MessageEffects.forEach { (key, label, symbols) ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
+                        effectPick = false
+                        val value = text.trim()
+                        if (value.isNotEmpty()) { repo.send(chatId, value, replyTo?.id, mentions = mentionIds(value), effect = key); text = ""; replyTo = null; playEffect(symbols) }
+                    }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(symbols.first(), fontSize = 24.sp); Text(label, color = c.text, fontSize = 16.sp, modifier = Modifier.padding(start = 12.dp))
+                    }
+                }
+            }
+        })
     if (scheduling) ScheduleDialog(onClose = { scheduling = false }) { due ->
         val value = text.trim(); scheduling = false
         scope.launch { runCatching { repo.schedule(chatId, value, due) }.onSuccess { text = ""; toast(context, "Сообщение будет отправлено " + dayLabel(due).lowercase() + " в " + time(due)) }.onFailure { error = humanError(it) } }
@@ -688,12 +755,15 @@ private fun Bubble(m: Message, mine: Boolean, chat: Chat?, me: String, replied: 
             if (!m.deleted) when {
                 m.poll != null -> PollCard(m, mine, minOf(maxW - 26.dp, 280.dp))
                 m.kind == "location" -> LocationCard(m, mine, minOf(maxW - 26.dp, 260.dp))
+                m.kind == "treat" -> TreatCard(m, mine)
                 bare -> StickerContent(m)
             }
+            if (m.ghost && !m.deleted) Text("👻 " + if (m.ghostUntil > 0) "исчезнет в " + time(m.ghostUntil) else "исчезнет через минуту после прочтения",
+                color = if (mine) c.metaOut else c.metaIn, fontSize = 11.sp)
             val hasMedia = !m.deleted && (m.mediaId != null || m.localPath != null)
             val body = when {
                 m.deleted -> "Сообщение удалено"
-                m.poll != null || bare || (m.kind == "location" && !m.locked) -> ""
+                m.poll != null || bare || m.kind == "treat" || (m.kind == "location" && !m.locked) -> ""
                 m.kind == "text" || m.body.isNotBlank() -> m.body
                 hasMedia -> ""
                 else -> m.preview

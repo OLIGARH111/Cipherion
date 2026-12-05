@@ -100,22 +100,31 @@ private fun SimpleHeader(title: String, sub: String? = null, onBack: () -> Unit,
 @Composable
 private fun SimpleComposer(placeholder: String, enabled: Boolean = true, onSend: (String) -> Unit) {
     val c = LocalCipher.current
-    var text by remember { mutableStateOf("") }
+    var field by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue("")) }
+    val text = field.text
     if (!enabled) {
         Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp).height(48.dp).glass(RoundedCornerShape(24.dp), c), contentAlignment = Alignment.Center) {
             Text("Отправка недоступна", color = c.muted, fontSize = 14.sp)
         }
         return
     }
-    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp), verticalAlignment = Alignment.Bottom) {
+    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp)) {
+    // Панель форматирования при выделении — та же, что в основном поле ввода.
+    val sel = field.selection
+    if (!sel.collapsed) FormatBar { mark ->
+        val a = minOf(sel.start, sel.end); val b = maxOf(sel.start, sel.end)
+        field = androidx.compose.ui.text.input.TextFieldValue(text.substring(0, a) + mark + text.substring(a, b) + mark + text.substring(b), androidx.compose.ui.text.TextRange(b + mark.length * 2))
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
         Box(Modifier.weight(1f).heightIn(min = 48.dp).glass(RoundedCornerShape(24.dp), c).padding(horizontal = 16.dp, vertical = 13.dp)) {
             if (text.isEmpty()) Text(placeholder, color = c.muted, fontSize = 16.sp)
-            BasicTextField(text, { text = it }, textStyle = TextStyle(color = c.text, fontSize = 16.sp), cursorBrush = SolidColor(c.accent), maxLines = 5, modifier = Modifier.fillMaxWidth())
+            BasicTextField(field, { field = it }, textStyle = TextStyle(color = c.text, fontSize = 16.sp), cursorBrush = SolidColor(c.accent), maxLines = 5, modifier = Modifier.fillMaxWidth())
         }
         Box(Modifier.padding(start = 6.dp).size(48.dp).clip(CircleShape).background(if (text.isNotBlank()) c.accent else c.text.copy(alpha = .08f))
-            .clickable(enabled = text.isNotBlank()) { onSend(text.trim()); text = "" }, contentAlignment = Alignment.Center) {
+            .clickable(enabled = text.isNotBlank()) { onSend(text.trim()); field = androidx.compose.ui.text.input.TextFieldValue("") }, contentAlignment = Alignment.Center) {
             Icon(Icons.Default.ArrowUpward, "Отправить", tint = if (text.isNotBlank()) c.onAccent else c.muted)
         }
+    }
     }
 }
 

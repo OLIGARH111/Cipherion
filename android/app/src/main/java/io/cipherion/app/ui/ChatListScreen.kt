@@ -135,7 +135,8 @@ private fun ChatsTab(onOpen: (String) -> Unit, sharedText: String?, onShareDone:
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var people by remember { mutableStateOf<List<User>>(emptyList()) }
-    var bannerHidden by remember { mutableStateOf(bannerDismissed(context)) }
+    var seasonView by remember { mutableStateOf<String?>(null) }
+    when (seasonView) { "review" -> { YearReviewScreen { seasonView = null }; return }; "seasons" -> { SeasonsPage { seasonView = null }; return } }
     val settings by repo.settings.collectAsState()
     var newMenu by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf<String?>(null) }
@@ -208,7 +209,7 @@ private fun ChatsTab(onOpen: (String) -> Unit, sharedText: String?, onShareDone:
             }
         } else if (sharedText == null) item {
             StoriesStrip(me, stories, event, onStories)
-            if (!bannerHidden) NewYearBanner { bannerHidden = true; dismissBanner(context) }
+            SeasonBanner(onReview = { seasonView = "review" }, onOpen = { seasonView = "seasons" })
             // Вкладки папок (folderTabsHTML в public/folders.js) — только если папки созданы.
             if (folderList.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val pick = { id: String -> folderId = id; prefs.edit().putString("folder", id).apply() }
@@ -318,37 +319,6 @@ private fun StoryBubble(label: String, ring: Color, verified: Boolean = false, g
         Row(Modifier.padding(top = 2.dp).wrapContentWidth(unbounded = true), verticalAlignment = Alignment.CenterVertically) {
             Text(label, color = c.muted, fontSize = 10.sp, letterSpacing = (-0.15).sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 72.dp))
             if (verified) Icon(Icons.Filled.Verified, null, tint = Color(0xFF4DA3FF), modifier = Modifier.padding(start = 2.dp).size(11.dp))
-        }
-    }
-}
-
-// ---------- новогодний баннер (как .ny-banner на сайте, только в декабре) ----------
-
-private fun bannerKey(): String = "ny-banner-" + Calendar.getInstance().get(Calendar.YEAR)
-private fun bannerDismissed(ctx: Context): Boolean =
-    Calendar.getInstance().get(Calendar.MONTH) != Calendar.DECEMBER || ctx.getSharedPreferences("ui", Context.MODE_PRIVATE).getBoolean(bannerKey(), false)
-private fun dismissBanner(ctx: Context) = ctx.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putBoolean(bannerKey(), true).apply()
-
-@Composable
-private fun NewYearBanner(onClose: () -> Unit) {
-    val c = LocalCipher.current
-    val now = Calendar.getInstance()
-    val ny = Calendar.getInstance().apply { set(now.get(Calendar.YEAR) + 1, Calendar.JANUARY, 1, 0, 0, 0) }
-    val left = ((ny.timeInMillis - now.timeInMillis + 86_399_999) / 86_400_000).toInt()
-    val word = when { left % 10 == 1 && left % 100 != 11 -> "день"; left % 10 in 2..4 && left % 100 !in 12..14 -> "дня"; else -> "дней" }
-    val shape = RoundedCornerShape(18.dp)
-    Box(Modifier.padding(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 4.dp).fillMaxWidth().clip(shape)
-        .background(Brush.linearGradient(listOf(Color(0x332B6CFF), Color(0x2EC13DFF), Color(0x26FFD166))))
-        .border(1.dp, Color(0x449FC2FF), shape)) {
-        Row(Modifier.padding(start = 14.dp, end = 40.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("🎄", fontSize = 32.sp)
-            Column(Modifier.padding(start = 12.dp)) {
-                Text("Новый год в Cipherion", color = c.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Text("До Нового года $left $word · итоги года — с 28 декабря", color = c.muted, fontSize = 12.sp, lineHeight = 15.6.sp)
-            }
-        }
-        Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp).clip(CircleShape).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.Close, "Скрыть", tint = c.muted, modifier = Modifier.size(15.dp))
         }
     }
 }

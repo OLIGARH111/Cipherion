@@ -79,6 +79,8 @@ class Repository(private val context: Context) {
     /** Настройки аккаунта с сайта (закреплённые чаты, папки, тема…): PATCH /me заменяет их целиком. */
     private val _settings = MutableStateFlow(JSONObject())
     val settings: StateFlow<JSONObject> = _settings.asStateFlow()
+    /** Ответ /api/me целиком: сезоны (halloween, newYear) и прочие флаги сервера. */
+    val serverInfo = MutableStateFlow(JSONObject())
     @Volatile private var settingsLoaded = false
     /** Ночной режим как на сайте: тема «White» — светлая, все остальные — тёмные. */
     val dark: Boolean get() = !io.cipherion.app.ui.isLightTheme(_settings.value)
@@ -86,6 +88,7 @@ class Repository(private val context: Context) {
 
     private suspend fun refreshMe() {
         val r = api.obj("/me")
+        serverInfo.value = r
         r.optJSONObject("settings")?.let { _settings.value = it; settingsLoaded = true; runCatching { File(cacheDir, "settings.json").writeText(it.toString()) } }
         val user = User.parse(r.getJSONObject("user"))!!
         File(cacheDir, "me.json").writeText(r.getJSONObject("user").toString())
@@ -742,11 +745,11 @@ class Repository(private val context: Context) {
         scope.launch { runCatching { api.call("/chats/${enc(chat)}/typing", "POST") } }
     }
 
-    fun send(chat: String, text: String, replyTo: String? = null, kind: String = "text") {
+    fun send(chat: String, text: String, replyTo: String? = null, kind: String = "text", mentions: List<String> = emptyList(), effect: String? = null, ghost: Boolean = false) {
         val user = me ?: return
         val clientId = randomId()
         val pending = Message(id = "local-$clientId", chatId = chat, userId = user.id, author = user, kind = kind, body = text,
-            created = System.currentTimeMillis(), replyTo = replyTo, clientId = clientId, state = SendState.PENDING)
+            created = System.currentTimeMillis(), replyTo = replyTo, clientId = clientId, state = SendState.PENDING, mentions = mentions, effect = effect, ghost = ghost)
         _messages.update { it + (chat to (it[chat].orEmpty() + pending)) }
         scope.launch { deliver(chat, pending) }
     }
@@ -771,6 +774,9 @@ class Repository(private val context: Context) {
         try {
             val body = JSONObject().put("kind", m.kind).put("clientMessageId", m.clientId)
             m.replyTo?.let { body.put("reply", it) }
+            if (m.mentions.isNotEmpty()) body.put("mentions", org.json.JSONArray(m.mentions))
+            if (m.effect != null && m.kind == "text") body.put("effect", m.effect)
+            if (m.ghost) body.put("ghost", true)
             val plan = runCatching { sealPlan(chat) }.getOrNull()
             val content = JSONObject().put("b", m.body).put("t", System.currentTimeMillis())
             var meta: FileMeta? = null

@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -50,13 +52,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.cipherion.app.CipherionApp
+import io.cipherion.app.data.schedulePoll
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
  * Новый опрос, викторина или чек-лист — основные поля окна «Новый опрос» и чек-листа с сайта
- * (public/polls.js, public/checklist.js). Расширенные настройки (таймер, срок, расписание) — на сайте.
+ * (public/polls.js, public/checklist.js), включая расширенные настройки: таймер, срок, комментарии и расписание.
  */
 @Composable
 fun PollEditor(chatId: String, onClose: () -> Unit) {
@@ -76,6 +79,20 @@ fun PollEditor(chatId: String, onClose: () -> Unit) {
     var othersAdd by remember { mutableStateOf(true) }
     var othersCheck by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
+    var change by remember { mutableStateOf(true) }
+    var showCount by remember { mutableStateOf(true) }
+    var showPercent by remember { mutableStateOf(true) }
+    var shuffle by remember { mutableStateOf(false) }
+    var comments by remember { mutableStateOf(false) }
+    var notify by remember { mutableStateOf(false) }
+    var forward by remember { mutableStateOf(true) }
+    var newMembers by remember { mutableStateOf(true) }
+    var results by remember { mutableStateOf("always") }
+    var points by remember { mutableStateOf("1") }
+    var timer by remember { mutableStateOf("0") }
+    var ends by remember { mutableStateOf<Long?>(null) }
+    var due by remember { mutableStateOf<Long?>(null) }
+    var scheduledList by remember { mutableStateOf(false) }
     BackHandler(onBack = onClose)
 
     val max = if (checklist) 50 else 20
@@ -86,6 +103,10 @@ fun PollEditor(chatId: String, onClose: () -> Unit) {
         !checklist && filled.size < 2 -> "Нужно минимум 2 варианта"
         !checklist && filled.toSet().size != filled.size -> "Варианты не должны повторяться"
         !checklist && quiz && options.getOrNull(correct)?.isBlank() != false -> "Отметьте правильный ответ"
+        !checklist && (timer.toIntOrNull() ?: -1) !in 0..3600 -> "Таймер — от 0 до 3600 секунд"
+        !checklist && quiz && (points.toIntOrNull() ?: 0) !in 1..100 -> "Баллы — от 1 до 100"
+        ends != null && ends!! <= System.currentTimeMillis() -> "Срок завершения уже прошёл"
+        due != null && ends != null && ends!! <= due!! -> "Опрос должен завершиться после публикации"
         else -> null
     }
 
@@ -98,12 +119,14 @@ fun PollEditor(chatId: String, onClose: () -> Unit) {
             // Правильный ответ считается по непустым вариантам — в том порядке, в каком они уйдут на сервер.
             val correctIndex = options.take(correct + 1).count { it.isNotBlank() } - 1
             poll.put("options", JSONArray(filled)).put("description", description.trim()).put("anonymous", anonymous)
-                .put("multiple", multiple && !quiz).put("quiz", quiz).put("change", !quiz).put("results", "always")
-                .put("showCount", true).put("showPercent", true).put("forward", true).put("newMembers", true)
-            if (quiz) poll.put("correct", correctIndex).put("explanation", explanation.trim()).put("points", 1)
+                .put("multiple", multiple && !quiz).put("quiz", quiz).put("change", change && !quiz).put("results", results)
+                .put("showCount", showCount).put("showPercent", showPercent).put("forward", forward).put("newMembers", newMembers)
+                .put("shuffle", shuffle).put("comments", comments).put("notify", notify).put("timer", timer.toIntOrNull() ?: 0)
+            ends?.let { poll.put("ends", it) }
+            if (quiz) poll.put("correct", correctIndex).put("explanation", explanation.trim()).put("points", points.toIntOrNull() ?: 1)
         }
         scope.launch {
-            runCatching { repo.createPoll(chatId, question.trim(), poll) }
+            runCatching { val d = due; if (d != null && !checklist) repo.schedulePoll(chatId, question.trim(), poll, d) else repo.createPoll(chatId, question.trim(), poll) }
                 .onSuccess { onClose() }
                 .onFailure { toastText(context, humanError(it)); busy = false }
         }
@@ -158,10 +181,59 @@ fun PollEditor(chatId: String, onClose: () -> Unit) {
                 }
             }
             if (!checklist && quiz) Section("Объяснение") { Input(explanation, { explanation = it.take(1000) }, "Показывается после ответа", single = false) }
-            problem?.let { Text(it, color = c.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp, start = 6.dp)) }
-            Text("Срок, таймер, комментарии и расписание — в окне опроса на сайте.", color = c.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp, start = 6.dp, bottom = 24.dp))
+            if (!checklist) {
+                Column(Modifier.padding(top = 14.dp).fillMaxWidth().glass(RoundedCornerShape(20.dp), c, shadow = false).padding(vertical = 4.dp)) {
+                    Toggle("Разрешить менять ответ", change && !quiz, enabled = !quiz) { change = it }
+                    Toggle("Число голосов", showCount) { showCount = it }
+                    Toggle("Проценты", showPercent) { showPercent = it }
+                    Toggle("Перемешивать варианты", shuffle) { shuffle = it }
+                    Toggle("Комментарии", comments) { comments = it }
+                    Toggle("Уведомлять об ответах", notify) { notify = it }
+                    Toggle("Разрешить пересылку", forward) { forward = it }
+                    Toggle("Разрешить новым участникам", newMembers) { newMembers = it }
+                }
+                Section("Показать результаты") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("always" to "Сразу", "voted" to "После голосования", "closed" to "После завершения").forEach { (k, t) -> Chip(t, results == k) { results = k } }
+                    }
+                }
+                Section("Викторина и сроки") {
+                    if (quiz) Input(points, { points = it.filter(Char::isDigit).take(3) }, "Баллы за правильный ответ")
+                    Text("Таймер ответа, сек. (0 — без таймера)", color = c.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
+                    Input(timer, { timer = it.filter(Char::isDigit).take(4) }, "0")
+                    DateRow("Завершить", ends, { pickDateTime(context) { ends = it } }) { ends = null }
+                    DateRow("Опубликовать позже", due, { pickDateTime(context) { due = it } }) { due = null }
+                    if (due != null) Text("Запланированный опрос хранится на сервере до публикации без сквозного шифрования, как на сайте.", color = c.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                }
+                Text("Мои запланированные опросы", color = c.accent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+                    modifier = Modifier.padding(top = 12.dp).clip(RoundedCornerShape(12.dp)).clickable { scheduledList = true }.padding(8.dp))
+            }
+            problem?.let { Text(it, color = c.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp, start = 6.dp, bottom = 24.dp)) }
+            Spacer(Modifier.height(24.dp))
         }
     }
+    if (scheduledList) ScheduledPollsDialog { scheduledList = false }
+}
+
+@Composable
+private fun DateRow(label: String, value: Long?, onPick: () -> Unit, onClear: () -> Unit) {
+    val c = LocalCipher.current
+    Row(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.text.copy(alpha = .06f)).clickable(onClick = onPick).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = c.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Text(value?.let { java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale("ru")).format(java.util.Date(it)) } ?: "Не задано", color = if (value != null) c.accent else c.muted, fontSize = 14.sp)
+        if (value != null) Icon(Icons.Outlined.Close, "Сбросить", tint = c.muted, modifier = Modifier.padding(start = 6.dp).size(26.dp).clip(CircleShape).clickable(onClick = onClear).padding(4.dp))
+    }
+}
+
+/** Выбор даты, затем времени — системные окна Android вместо datetime-local на сайте. */
+fun pickDateTime(context: android.content.Context, onPick: (Long) -> Unit) {
+    val cal = java.util.Calendar.getInstance()
+    android.app.DatePickerDialog(context, { _, y, m, d ->
+        android.app.TimePickerDialog(context, { _, h, min ->
+            cal.set(y, m, d, h, min, 0); onPick(cal.timeInMillis)
+        }, cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE), true).show()
+    }, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).apply { datePicker.minDate = System.currentTimeMillis() - 1000 }.show()
 }
 
 @Composable

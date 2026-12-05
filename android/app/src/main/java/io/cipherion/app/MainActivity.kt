@@ -76,6 +76,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     if (auth is Repository.Auth.SignedIn) io.cipherion.app.ui.CallOverlay()
+                    io.cipherion.app.ui.EffectOverlay()
                     if (auth is Repository.Auth.SignedIn) io.cipherion.app.ui.pendingTransfer?.let { io.cipherion.app.ui.TransferLinkDialog(it) { io.cipherion.app.ui.pendingTransfer = null } }
                     if (auth is Repository.Auth.SignedIn) io.cipherion.app.ui.pendingInvite?.let { (id, key) -> io.cipherion.app.ui.JoinCommunityDialog(id, key) { chat -> io.cipherion.app.ui.pendingInvite = null; chat?.let { current = it } } }
                     if (auth is Repository.Auth.SignedIn && io.cipherion.app.ui.Passcode.locked) io.cipherion.app.ui.PasscodeLock()

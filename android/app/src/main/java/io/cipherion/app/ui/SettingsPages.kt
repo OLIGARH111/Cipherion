@@ -274,6 +274,7 @@ fun SettingsSection(key: String, onClose: () -> Unit) {
         "history" -> HistoryTransferPage(onClose)
         "stickers" -> StickerStudioPage(onClose)
         "studio" -> ProfileStudioPage(onClose)
+        "seasons" -> SeasonsPage(onClose)
         "family" -> FamilyPage(onClose)
         "admin-access" -> AdminPage(onClose)
         "cloud" -> CloudPage(onClose)

@@ -114,6 +114,12 @@ fun PollCard(m: Message, mine: Boolean, width: Dp) {
             Text("Правильный ответ: ${p.options[p.correct]}" + (p.score?.let { " · Баллы: $it" } ?: ""), color = c.text, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
             if (p.explanation.isNotBlank()) Text(p.explanation, color = c.text.copy(alpha = .85f), fontSize = 13.sp)
         }
+        if (m.state == io.cipherion.app.data.SendState.SENT) {
+            var details by remember { mutableStateOf(false) }
+            Text("Подробности и статистика", color = c.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(50)).background(c.accent.copy(alpha = .12f)).clickable { details = true }.padding(horizontal = 12.dp, vertical = 6.dp))
+            if (details) PollDetailsDialog(m) { details = false }
+        }
     }
 }
 

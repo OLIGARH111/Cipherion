@@ -74,6 +74,13 @@ data class Message(
     val sticker: Sticker? = null,
     /** До какого момента идёт трансляция геопозиции (live_until). */
     val liveUntil: Long = 0,
+    /** Эффект отправки (confetti, hearts, fire, fireworks). */
+    val effect: String? = null,
+    /** Упомянутые участники — уходят на сервер вместе с новым сообщением. */
+    val mentions: List<String> = emptyList(),
+    /** Призрачное сообщение (Хэллоуин): исчезает через минуту после прочтения. */
+    val ghost: Boolean = false,
+    val ghostUntil: Long = 0,
 ) {
     val sealedMedia: Boolean get() = mediaType == SEALED_TYPE
     /** Имя и тип вложения для показа: у зашифрованного — из шифртекста. */
@@ -134,6 +141,8 @@ data class Message(
                 poll = Poll.parse(o.optJSONObject("poll"), o.optJSONObject("_p")),
                 sticker = Sticker.parse(o.optJSONObject("sticker"), o.optString("kind"), o.optString("body")),
                 liveUntil = o.optLong("live_until"),
+                effect = o.optString("effect").takeIf { it.isNotBlank() && it != "null" },
+                ghost = o.optInt("ghost") == 1 || o.optBoolean("ghost"), ghostUntil = o.optLong("ghost_until"),
             )
         }
     }

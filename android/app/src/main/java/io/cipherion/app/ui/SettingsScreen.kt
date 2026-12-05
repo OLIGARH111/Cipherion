@@ -49,6 +49,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Celebration
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.SmartToy
@@ -301,6 +302,7 @@ private val SettingsSections = listOf(
         SectionRow(Icons.Outlined.EmojiEmotions, Color(0xFFD6457E), "Стикеры и эмодзи", "Свои наборы и каталог", "stickers"),
         SectionRow(Icons.Outlined.DarkMode, Color(0xFF5662D8), "Ночной режим", "Ночной «Изумруд» или дневная White", "night"),
         SectionRow(Icons.Outlined.Palette, Color(0xFF5662D8), "Оформление", "Темы, акцент, размер текста", "appearance"),
+        SectionRow(Icons.Outlined.Celebration, Color(0xFFD9730D), "Сезонные события", "Новый год, Хэллоуин, итоги года", "seasons"),
         SectionRow(Icons.Outlined.AutoAwesome, Color(0xFF8A56D8), "Студия профиля", "Фон, узор, рамка, значок", "studio"), SectionRow(Icons.Outlined.Wallpaper, Color(0xFF1A95A3), "Обои", "Системные и своё фото", "wallpapers"),
         SectionRow(Icons.Outlined.Devices, Color(0xFFD9730D), "Устройства", "Где выполнен вход в аккаунт", "devices"), SectionRow(Icons.Outlined.Storage, Color(0xFF1A95A3), "Данные и память", "Кэш и локальные данные", "storage"),
         SectionRow(Icons.Outlined.Language, Color(0xFF8A56D8), "Язык", "Русский", "language")),
