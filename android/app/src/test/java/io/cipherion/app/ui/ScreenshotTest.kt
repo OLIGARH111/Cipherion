@@ -8,6 +8,8 @@ import io.cipherion.app.data.Chat
 import io.cipherion.app.data.Member
 import io.cipherion.app.data.Message
 import io.cipherion.app.data.SendState
+import io.cipherion.app.data.Story
+import io.cipherion.app.data.StoryEvent
 import io.cipherion.app.data.User
 import org.junit.Rule
 import org.junit.Test
@@ -32,25 +34,29 @@ class ScreenshotTest {
     private fun msg(id: String, chat: String, from: User, text: String, ago: Long, enc: Boolean = true, reply: String? = null, reactions: List<Pair<String, Int>> = emptyList(), state: SendState = SendState.SENT) =
         Message(id, chat, from.id, from, "text", text, now - ago, encrypted = enc, replyTo = reply, reactions = reactions, state = state, clientId = id)
 
+    private val cip = User("cip", "cipherion", "Cipherion", null, verified = true)
+
+    // Те же данные, что в демо веб-версии (scratch seed), чтобы снимки можно было сравнить рядом.
     private val chats = listOf(
-        Chat("c1", "direct", "Анна Смирнова", null, msg("m9", "c1", anna, "До встречи в 7! 🎉", 60_000), 2, 0, false, true, 0,
-            listOf(Member(me, "member", now), Member(anna, "member", now - 120_000)), 2, null, false),
-        Chat("c2", "group", "Команда Cipherion", null, msg("g1", "c2", max, "Сборка для Android готова", 15 * 60_000), 12, 1, false, true, 0,
-            listOf(Member(me, "owner", now), Member(max, "member", 0)), 8, null, false),
-        Chat("c3", "channel", "Новости Cipherion", null, msg("n1", "c3", User("cip", "cipherion", "Cipherion", null, verified = true), "Новогоднее обновление уже доступно", 3 * 3_600_000, enc = false), 0, 0, true, false, 0, emptyList(), 1520, null, false),
-        Chat("c4", "saved", "Избранное", null, msg("s1", "c4", me, "Список покупок", 26 * 3_600_000), 0, 0, false, true, 0, listOf(Member(me, "owner", now)), 1, null, false),
-        Chat("c5", "direct", "Максим", null, msg("x1", "c5", me, "Окей, договорились", 3 * 86_400_000), 0, 0, false, true, 0,
-            listOf(Member(me, "member", now), Member(max, "member", now)), 2, "Скину позже", false),
+        Chat("c5", "direct", "Максим", null, msg("x1", "c5", me, "Окей, договорились", 60_000), 1, 0, false, true, 0,
+            listOf(Member(me, "member", now), Member(max, "member", 0)), 2, null, false),
+        Chat("c2", "group", "Команда Cipherion", null, msg("g1", "c2", anna, "Сборка для Android готова", 90_000), 2, 0, false, true, 0,
+            listOf(Member(me, "owner", now), Member(anna, "member", 0), Member(max, "member", 0)), 3, null, false),
+        Chat("c1", "direct", "Анна Смирнова", null, msg("m9", "c1", anna, "До встречи в 7! 🎉", 120_000), 3, 0, false, true, 0,
+            listOf(Member(me, "member", now - 600_000), Member(anna, "member", now)), 2, null, false),
+        Chat("c3", "direct", "Cipherion", null, msg("n1", "c3", cip, "Добро пожаловать в Cipherion! 👋 Это официальный канал новостей", 150_000, enc = false), 1, 0, false, true, 0,
+            listOf(Member(me, "member", 0), Member(cip, "member", now)), 2, null, true),
     )
     private val thread = listOf(
         msg("m1", "c1", anna, "Привет! Как продвигается приложение?", 50 * 60_000),
         msg("m2", "c1", me, "Привет! Нативная версия для Android уже собирается 🚀", 48 * 60_000),
-        msg("m3", "c1", me, "Шифрование совместимо с веб-версией", 47 * 60_000, reactions = listOf("🔥" to 1)),
-        msg("m4", "c1", anna, "Круто! А звонки будут?", 10 * 60_000, reply = "m3"),
+        msg("m3", "c1", me, "Шифрование совместимо с веб-версией", 47 * 60_000),
+        msg("m4", "c1", anna, "Круто! А звонки будут?", 10 * 60_000, reply = "m2", reactions = listOf("🔥" to 1)),
         msg("m5", "c1", me, "Будут, в следующем этапе", 5 * 60_000),
-        msg("m9", "c1", anna, "До встречи в 7! 🎉", 60_000),
-        msg("m10", "c1", me, "До встречи!", 0, state = SendState.PENDING),
+        msg("m9", "c1", anna, "До встречи в 7! 🎉", 120_000),
     )
+    private val stories = listOf(Story("st1", cip, "text", null, "Новогоднее обновление", "#153d32", "#ffffff", now - 3_600_000, viewed = false, own = false))
+    private val event = StoryEvent("Новый год", "🎄", "")
 
     private fun save(name: String) {
         val dir = System.getenv("SCREENSHOT_DIR") ?: return
@@ -63,14 +69,14 @@ class ScreenshotTest {
 
     @Test
     fun chatList() {
-        CipherionApp.repo.preview(me, chats, mapOf("c1" to thread))
+        CipherionApp.repo.preview(me, chats, mapOf("c1" to thread), stories, event)
         rule.setContent { CipherionTheme(dark = true) { ChatListScreen(onOpen = {}, sharedText = null, onShareDone = {}) } }
         rule.waitForIdle(); save("chat-list")
     }
 
     @Test
     fun chat() {
-        CipherionApp.repo.preview(me, chats, mapOf("c1" to thread))
+        CipherionApp.repo.preview(me, chats, mapOf("c1" to thread), stories, event)
         rule.setContent { CipherionTheme(dark = true) { ChatScreen("c1", null, onBack = {}) } }
         rule.waitForIdle(); save("chat")
     }

@@ -157,3 +157,21 @@ data class Chat(
         }
     }
 }
+
+/** История (GET /api/stories). */
+data class Story(
+    val id: String, val author: User, val kind: String, val media: String?, val caption: String,
+    val background: String, val color: String, val created: Long, val viewed: Boolean, val own: Boolean,
+) {
+    companion object {
+        fun parse(o: JSONObject): Story? {
+            val author = User.parse(o.optJSONObject("author")) ?: return null
+            val d = o.optJSONObject("design") ?: JSONObject()
+            return Story(o.optString("id"), author, o.optString("kind", "text"), o.optString("media").ifBlank { null }?.takeUnless { it == "null" },
+                o.optString("caption"), d.optString("background", "#153d32"), d.optString("color", "#ffffff"), o.optLong("created"), o.optBoolean("viewed"), o.optBoolean("own"))
+        }
+    }
+}
+
+/** Сезонное событие в ленте историй (GET /api/stories/event). */
+data class StoryEvent(val title: String, val emoji: String, val text: String)

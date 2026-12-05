@@ -1,30 +1,54 @@
 package io.cipherion.app.ui
 
-import androidx.compose.foundation.Image
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,25 +56,152 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.content.Intent
-import android.net.Uri
 import io.cipherion.app.CipherionApp
-import io.cipherion.app.R
 import io.cipherion.app.data.ApiException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** Слайды приветствия — те же, что FEATURES в веб-версии (auth-flow). */
+private data class Feature(val emoji: String, val orbit: List<String>, val color: Color, val title: String, val text: String)
+private val features = listOf(
+    Feature("🔐", listOf("🔑", "🛡️", "🔒"), Color(0xFF2FBF7A), "Сквозное шифрование", "Секретные чаты, которые не прочитает никто, кроме вас и собеседника"),
+    Feature("✨", listOf("💡", "📝", "🪄"), Color(0xFF8B6CFF), "AI-помощник в чате", "Подскажет ответ, перескажет переписку и поможет написать сообщение"),
+    Feature("📞", listOf("🎥", "🎧", "📡"), Color(0xFF2F8FE8), "Звонки в HD", "Аудио- и видеозвонки с кем угодно, прямо из чата"),
+    Feature("🎨", listOf("🖼️", "🌌", "🌈"), Color(0xFFFF7A45), "Обои от ИИ", "Опишите идею — и ИИ нарисует обои для любого чата"),
+    Feature("🎭", listOf("😎", "🔥", "🎉"), Color(0xFFE94D8B), "Живые стикеры и истории", "Анимированные стикеры, кружки и истории для друзей"),
+    Feature("👥", listOf("🙋", "🧑‍💻", "🙌"), Color(0xFF14B8A6), "Сколько угодно аккаунтов", "Переключайтесь между аккаунтами в одно касание"),
+)
 
 @Composable
 fun AuthScreen() {
+    val c = LocalCipher.current
+    val context = LocalContext.current
+    var login by remember { mutableStateOf(false) }
+    BackHandler(enabled = login) { login = false }
+    Box(Modifier.fillMaxSize().ambient(c).safeDrawingPadding().imePadding()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp)) {
+            Column(Modifier.fillMaxWidth().heightIn(min = 640.dp).glass(RoundedCornerShape(28.dp), c, shadow = false).padding(horizontal = 24.dp, vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                AnimatedContent(login, label = "auth", transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) }) { form ->
+                    if (form) LoginForm { login = false }
+                    else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Intro()
+                        Spacer(Modifier.height(36.dp))
+                        PrimaryPill("Создать аккаунт") { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CipherionApp.repo.api.origin + "/"))) }
+                        Spacer(Modifier.height(10.dp))
+                        SecondaryPill("Войти") { login = true }
+                        Text("Создать детский аккаунт", color = c.accent, fontSize = 15.sp, modifier = Modifier.padding(top = 22.dp).clip(RoundedCornerShape(8.dp))
+                            .clickable { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CipherionApp.repo.api.origin + "/"))) }.padding(6.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Intro() {
+    val c = LocalCipher.current
+    val pager = rememberPagerState { features.size }
+    LaunchedEffect(pager.currentPage) { delay(4500); pager.animateScrollToPage((pager.currentPage + 1) % features.size) }
+    HorizontalPager(pager, Modifier.fillMaxWidth()) { i ->
+        val f = features[i]
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+            Orbit(f)
+            Text(f.title, color = c.text, fontSize = 26.sp, fontWeight = FontWeight(560), letterSpacing = (-0.5).sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 26.dp, bottom = 6.dp))
+            Text(f.text, color = c.muted, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center, modifier = Modifier.width(320.dp).heightIn(min = 44.dp))
+        }
+    }
+    Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        repeat(features.size) { i ->
+            val w by animateDpAsState(if (i == pager.currentPage) 26.dp else 8.dp, label = "dot")
+            Box(Modifier.width(w).height(8.dp).clip(RoundedCornerShape(8.dp)).background(if (i == pager.currentPage) c.accent else c.text.copy(alpha = .12f)))
+        }
+    }
+}
+
+/** .intro-stage: ядро с подсветкой, пунктирное кольцо, три спутника на орбите. */
+@Composable
+private fun Orbit(f: Feature) {
+    val spin = rememberInfiniteTransition(label = "orbit")
+    val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(14000, easing = LinearEasing)), label = "spin")
+    val pulse by spin.animateFloat(.85f, 1f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "pulse")
+    Box(Modifier.padding(top = 8.dp).size(220.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(220.dp).alpha(.5f).border(1.5.dp, f.color.copy(alpha = .45f), CircleShape))
+        Box(Modifier.size(164.dp).rotate(angle).drawBehind {
+            drawCircle(f.color.copy(alpha = .45f), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))))
+        })
+        Box(Modifier.size(104.dp).alpha(pulse).clip(CircleShape).background(Brush.radialGradient(listOf(f.color.copy(alpha = .35f), Color.Transparent)))
+            .border(1.5.dp, f.color.copy(alpha = .45f), CircleShape))
+        Text(f.emoji, fontSize = 60.sp)
+        f.orbit.forEachIndexed { i, e ->
+            val a = Math.toRadians((i * 120 - 60).toDouble())
+            Box(Modifier.offset((96 * cos(a)).dp, (96 * sin(a)).dp).size(40.dp).clip(CircleShape).background(Color(0xFF111A17)).background(f.color.copy(alpha = .18f))
+                .border(1.dp, f.color.copy(alpha = .4f), CircleShape), contentAlignment = Alignment.Center) { Text(e, fontSize = 20.sp) }
+        }
+    }
+}
+
+@Composable
+private fun PrimaryPill(label: String, enabled: Boolean = true, busy: Boolean = false, onClick: () -> Unit) {
+    val c = LocalCipher.current
+    val shape = RoundedCornerShape(50)
+    Box(Modifier.fillMaxWidth().height(54.dp).shadow(14.dp, shape, ambientColor = c.accent.copy(alpha = .4f), spotColor = c.accent.copy(alpha = .4f)).clip(shape)
+        .background(Brush.linearGradient(listOf(Color(0xFF92DEBE), c.accent, Color(0xFF5FA98B)))).alpha(if (enabled) 1f else .5f)
+        .clickable(enabled = enabled && !busy, onClick = onClick), contentAlignment = Alignment.Center) {
+        if (busy) CircularProgressIndicator(Modifier.size(22.dp), color = c.badgeText, strokeWidth = 2.dp)
+        else Text(label, color = c.badgeText, fontSize = 16.sp, fontWeight = FontWeight(650))
+    }
+}
+
+@Composable
+private fun SecondaryPill(label: String, onClick: () -> Unit) {
+    val c = LocalCipher.current
+    val shape = RoundedCornerShape(50)
+    Box(Modifier.fillMaxWidth().height(54.dp).clip(shape).border(1.dp, c.text.copy(alpha = .09f), shape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Text(label, color = c.text, fontSize = 16.sp, fontWeight = FontWeight(650))
+    }
+}
+
+@Composable
+private fun Field(value: String, onChange: (String) -> Unit, label: String, password: Boolean = false, last: Boolean = false, onDone: () -> Unit = {}) {
+    val c = LocalCipher.current
+    Text(label, color = c.muted, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 6.dp, top = 12.dp))
+    Box(Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(14.dp)).background(c.text.copy(alpha = .06f)).border(1.dp, c.text.copy(alpha = .09f), RoundedCornerShape(14.dp))
+        .padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+        BasicTextField(value, onChange, singleLine = true, textStyle = TextStyle(color = c.text, fontSize = 16.sp), cursorBrush = SolidColor(c.accent),
+            visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+            keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else KeyboardType.Ascii, imeAction = if (last) ImeAction.Done else ImeAction.Next),
+            keyboardActions = KeyboardActions(onDone = { onDone() }), modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun LoginForm(onBack: () -> Unit) {
     val c = LocalCipher.current
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -62,7 +213,7 @@ fun AuthScreen() {
     var error by remember { mutableStateOf<String?>(null) }
 
     fun submit() {
-        if (busy) return
+        if (busy || username.length < 3 || password.isEmpty()) return
         busy = true; error = null
         scope.launch {
             try { CipherionApp.repo.signIn(username, password, code.ifBlank { null }) }
@@ -72,39 +223,21 @@ fun AuthScreen() {
         }
     }
 
-    val fieldColors = OutlinedTextFieldDefaults.colors(focusedBorderColor = c.accent, unfocusedBorderColor = c.divider, focusedLabelColor = c.accent, cursorColor = c.accent)
-    Column(
-        Modifier.fillMaxSize().background(c.bg).safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) {
-        Spacer(Modifier.height(48.dp))
-        Image(painterResource(R.drawable.logo), null, Modifier.size(96.dp).clip(RoundedCornerShape(24.dp)))
-        Spacer(Modifier.height(20.dp))
-        Text("Cipherion", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = c.text)
-        Text("Войдите в свой аккаунт", color = c.muted, modifier = Modifier.padding(top = 6.dp))
-        Spacer(Modifier.height(28.dp))
-        OutlinedTextField(username, { username = it.trim() }, label = { Text("Username") }, singleLine = true, colors = fieldColors,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(password, { password = it }, label = { Text("Пароль") }, singleLine = true, colors = fieldColors,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = if (needCode) ImeAction.Next else ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { submit() }), modifier = Modifier.fillMaxWidth())
-        if (needCode) {
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(code, { code = it }, label = { Text("Код 2FA или резервный код") }, singleLine = true, colors = fieldColors,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { submit() }), modifier = Modifier.fillMaxWidth())
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(c.text.copy(alpha = .06f)).border(1.dp, c.text.copy(alpha = .09f), CircleShape).clickable(onClick = onBack),
+                contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Назад", tint = c.text, modifier = Modifier.size(20.dp)) }
         }
-        error?.let { Text(it, color = c.danger, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 14.dp)) }
-        Spacer(Modifier.height(22.dp))
-        Button(onClick = ::submit, enabled = !busy && username.length >= 3 && password.isNotEmpty(), shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent), modifier = Modifier.fillMaxWidth().height(52.dp)) {
-            if (busy) CircularProgressIndicator(Modifier.size(22.dp), color = c.onAccent, strokeWidth = 2.dp) else Text("Войти", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-        }
-        TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CipherionApp.repo.api.origin + "/"))) }, modifier = Modifier.padding(top = 8.dp)) {
-            Text("Регистрация и восстановление — на сайте", color = c.accent)
-        }
-        Spacer(Modifier.height(32.dp))
+        Text("🔐", fontSize = 52.sp, modifier = Modifier.padding(top = 18.dp))
+        Text("Вход в Cipherion", color = c.text, fontSize = 26.sp, fontWeight = FontWeight(560), letterSpacing = (-0.5).sp, modifier = Modifier.padding(top = 12.dp))
+        Text("Введите имя пользователя и пароль", color = c.muted, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp, bottom = 10.dp))
+        Field(username, { username = it.trim() }, "Имя пользователя")
+        Field(password, { password = it }, "Пароль", password = true, last = !needCode, onDone = ::submit)
+        if (needCode) Field(code, { code = it }, "Код 2FA или резервный код", last = true, onDone = ::submit)
+        error?.let { Text(it, color = c.danger, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 14.dp)) }
+        Spacer(Modifier.height(26.dp))
+        PrimaryPill("Войти", enabled = username.length >= 3 && password.isNotEmpty(), busy = busy, onClick = ::submit)
+        Text("Забыли пароль? Восстановление — на сайте", color = c.accent, fontSize = 14.sp, modifier = Modifier.padding(top = 18.dp).clip(RoundedCornerShape(8.dp))
+            .clickable { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CipherionApp.repo.api.origin + "/"))) }.padding(6.dp))
     }
 }

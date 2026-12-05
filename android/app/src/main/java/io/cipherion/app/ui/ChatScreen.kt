@@ -5,6 +5,22 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.automirrored.outlined.ArrowBackIos
+import androidx.compose.material.icons.automirrored.outlined.Reply
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.EmojiEmotions
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -88,6 +104,10 @@ import io.cipherion.app.data.SendState
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+private val MenuBg = Color(0xF2152520)
+private val composerEmoji = listOf("😀", "😂", "😍", "🥰", "😎", "🤔", "👍", "🙏", "🔥", "🎉", "❤️")
+private fun toast(ctx: android.content.Context, text: String) = android.widget.Toast.makeText(ctx, text, android.widget.Toast.LENGTH_SHORT).show()
+
 private val quickReactions = listOf("👍", "❤️", "🔥", "😂", "🙏", "🎉", "✨", "🚀")
 
 @Composable
@@ -109,6 +129,8 @@ fun ChatScreen(chatId: String, initialText: String?, onBack: () -> Unit) {
     var selected by remember { mutableStateOf<Message?>(null) }
     var confirmDelete by remember { mutableStateOf<Message?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var emoji by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val haptics = LocalHapticFeedback.current
 
@@ -131,91 +153,110 @@ fun ChatScreen(chatId: String, initialText: String?, onBack: () -> Unit) {
     LaunchedEffect(nearTop) { if (nearTop && olderMap[chatId] == true) runCatching { repo.loadOlder(chatId) } }
     val showDown by remember { derivedStateOf { list.firstVisibleItemIndex > 3 } }
 
-    Column(Modifier.fillMaxSize().background(c.chatBg).imePadding()) {
-        // Шапка
-        Row(Modifier.fillMaxWidth().background(c.surface).statusBarsPadding().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад", tint = c.text) }
+    Column(Modifier.fillMaxSize().ambient(c).imePadding()) {
+        // Шапка: три стеклянных острова (.pill-head) — «назад», имя со статусом, аватар.
+        Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp).height(56.dp)) {
+            Box(Modifier.size(56.dp).glass(CircleShape, c).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBackIos, "Назад", tint = c.text, modifier = Modifier.padding(start = 6.dp).size(22.dp))
+            }
             if (chat != null) {
-                Avatar(chat.title, chat.avatar, 40.dp, saved = chat.kind == "saved")
-                Column(Modifier.padding(start = 10.dp).weight(1f)) {
-                    Text(chat.title, color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val typing = typingMap[chatId]?.takeIf { System.currentTimeMillis() - it.second < 6000 }
-                    val sub = when {
-                        typing != null -> if (chat.kind == "direct") "печатает…" else "${typing.first} печатает…"
-                        chat.kind == "saved" -> ""
-                        chat.kind == "direct" -> chat.peer(me)?.let { if (it.bot) "бот" else lastSeen(it.online, it.lastSeen) } ?: ""
-                        else -> members(chat.memberCount, chat.isChannel)
-                    }
-                    if (sub.isNotEmpty()) Text(sub, color = if (typing != null || sub == "в сети") c.accent else c.muted, fontSize = 13.sp, maxLines = 1)
+                val typing = typingMap[chatId]?.takeIf { System.currentTimeMillis() - it.second < 6000 }
+                val sub = when {
+                    typing != null -> if (chat.kind == "direct") "печатает…" else "${typing.first} печатает…"
+                    chat.kind == "saved" -> "заметки для себя"
+                    chat.kind == "direct" -> chat.peer(me)?.let { if (it.bot) "бот" else lastSeen(it.online, it.lastSeen) } ?: ""
+                    else -> members(chat.memberCount, chat.isChannel)
+                }
+                Column(Modifier.align(Alignment.Center).widthIn(min = 150.dp, max = 250.dp).height(56.dp).glass(RoundedCornerShape(28.dp), c).padding(horizontal = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Text(chat.title, color = c.text, fontWeight = FontWeight(650), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
+                    if (sub.isNotEmpty()) Text(sub, color = if (typing != null || sub == "в сети") c.accent else c.muted, fontSize = 13.sp, maxLines = 1, lineHeight = 16.sp)
+                }
+                Box(Modifier.align(Alignment.CenterEnd).size(56.dp).glass(CircleShape, c), contentAlignment = Alignment.Center) {
+                    Avatar(chat.title, chat.avatar, 48.dp, saved = chat.kind == "saved")
                 }
             }
         }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            LazyColumn(state = list, reverseLayout = true, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)) {
+            LazyColumn(state = list, reverseLayout = true, verticalArrangement = Arrangement.Top, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 4.dp, bottom = 10.dp)) {
                 itemsIndexed(reversed, key = { _, m -> m.clientId ?: m.id }) { i, m ->
                     val older = reversed.getOrNull(i + 1)
                     val newer = reversed.getOrNull(i - 1)
                     val mine = m.userId == me
-                    val groupedWithNewer = newer != null && newer.userId == m.userId && sameDay(newer.created, m.created) && newer.created - m.created < 5 * 60_000
-                    Column {
-                        if (older == null || !sameDay(older.created, m.created)) DayChip(m.created)
+                    fun grouped(a: Message?, b: Message) = a != null && a.userId == b.userId && sameDay(a.created, b.created) && kotlin.math.abs(a.created - b.created) < 5 * 60_000
+                    val newDay = older == null || !sameDay(older.created, m.created)
+                    Column(Modifier.padding(top = if (newDay) 0.dp else if (grouped(older, m)) 3.dp else 9.dp)) {
+                        if (newDay) DayChip(m.created)
                         val replied = m.replyTo?.let { id -> messages.firstOrNull { it.id == id } }
-                        Bubble(m, mine, chat, me, replied, tail = !groupedWithNewer,
+                        Bubble(m, mine, chat, me, replied, first = newDay || !grouped(older, m), tail = !grouped(newer, m),
                             onLong = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); selected = m },
                             onSwipeReply = { if (m.state == SendState.SENT && !m.deleted) { replyTo = m; editing = null } },
                             onRetry = { repo.retry(m) })
                     }
                 }
             }
-            if (messages.isEmpty()) Text("Здесь пока нет сообщений", color = c.muted, modifier = Modifier.align(Alignment.Center).background(c.surface.copy(alpha = .7f), RoundedCornerShape(12.dp)).padding(14.dp, 8.dp))
-            if (showDown) Box(modifier = Modifier.align(Alignment.BottomEnd).padding(14.dp)) {
-                SmallFloatingActionButton({ scope.launch { list.animateScrollToItem(0) } }, containerColor = c.surface, contentColor = c.text, shape = CircleShape) {
-                    Icon(Icons.Default.KeyboardArrowDown, "Вниз")
-                }
-            }
+            if (messages.isEmpty()) Text("Здесь пока нет сообщений", color = c.text, fontSize = 13.sp, modifier = Modifier.align(Alignment.Center).glass(RoundedCornerShape(50), c, shadow = false).padding(14.dp, 7.dp))
+            if (showDown) Box(Modifier.align(Alignment.BottomEnd).padding(14.dp).size(40.dp).glass(RoundedCornerShape(16.dp), c).clickable { scope.launch { list.animateScrollToItem(0) } },
+                contentAlignment = Alignment.Center) { Icon(Icons.Default.KeyboardArrowDown, "Вниз", tint = c.accent) }
             error?.let { e ->
-                Text(e, color = Color.White, modifier = Modifier.align(Alignment.TopCenter).padding(8.dp).background(c.danger, RoundedCornerShape(10.dp)).clickable { error = null }.padding(12.dp, 6.dp))
+                Text(e, color = Color.White, modifier = Modifier.align(Alignment.TopCenter).padding(8.dp).background(c.danger, RoundedCornerShape(14.dp)).clickable { error = null }.padding(12.dp, 6.dp))
             }
         }
 
-        // Поле ввода
+        // Поле ввода (.composer): «+», стеклянное поле со смайликом, микрофон / отправка.
         if (chat?.canPost != false) {
-            Column(Modifier.fillMaxWidth().background(c.surface).navigationBarsPadding()) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp)) {
                 val bar = editing?.let { "Редактирование" to it } ?: replyTo?.let { (it.author?.name ?: "Ответ") to it }
-                if (bar != null) Row(Modifier.fillMaxWidth().padding(start = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (editing != null) Icons.Default.Edit else Icons.AutoMirrored.Filled.Reply, null, tint = c.accent)
-                    Box(Modifier.padding(horizontal = 10.dp).width(2.dp).height(34.dp).background(c.accent))
+                if (bar != null) Row(Modifier.padding(bottom = 6.dp).fillMaxWidth().glass(RoundedCornerShape(18.dp), c, shadow = false).padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (editing != null) Icons.Outlined.Edit else Icons.AutoMirrored.Outlined.Reply, null, tint = c.accent, modifier = Modifier.size(20.dp))
+                    Box(Modifier.padding(horizontal = 10.dp).width(3.dp).height(32.dp).clip(RoundedCornerShape(2.dp)).background(c.accent))
                     Column(Modifier.weight(1f)) {
-                        Text(bar.first, color = c.accent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        Text(bar.second.preview, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
+                        Text(bar.first, color = c.accent, fontWeight = FontWeight(650), fontSize = 13.sp)
+                        Text(bar.second.preview, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
                     }
-                    IconButton({ if (editing != null) text = ""; replyTo = null; editing = null }) { Icon(Icons.Default.Close, "Отменить", tint = c.muted) }
+                    Box(Modifier.size(40.dp).clip(CircleShape).clickable { if (editing != null) text = ""; replyTo = null; editing = null }, contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.Close, "Отменить", tint = c.muted, modifier = Modifier.size(20.dp))
+                    }
                 }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.Bottom) {
-                    Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).background(c.surfaceHigh).padding(horizontal = 16.dp, vertical = 11.dp)) {
-                        if (text.isEmpty()) Text(if (chat?.isChannel == true) "Публикация" else "Сообщение", color = c.muted, fontSize = 16.sp)
-                        BasicTextField(text, { text = it; if (it.isNotBlank()) repo.typing(chatId) }, textStyle = TextStyle(color = c.text, fontSize = 16.sp),
-                            cursorBrush = SolidColor(c.accent), maxLines = 6, modifier = Modifier.fillMaxWidth())
+                if (emoji) Row(Modifier.padding(bottom = 6.dp).fillMaxWidth().glass(RoundedCornerShape(22.dp), c, shadow = false).padding(6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    composerEmoji.forEach { e -> Text(e, fontSize = 24.sp, modifier = Modifier.clip(CircleShape).clickable { text += e }.padding(5.dp)) }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.size(48.dp).glass(CircleShape, c).clickable { toast(context, "Вложения появятся в следующем обновлении приложения") }, contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.Add, "Прикрепить", tint = c.text, modifier = Modifier.size(26.dp))
+                    }
+                    Row(Modifier.weight(1f).heightIn(min = 48.dp).glass(RoundedCornerShape(24.dp), c).padding(start = 15.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
+                            if (text.isEmpty()) Text(if (chat?.isChannel == true) "Публикация" else "Сообщение", color = c.muted, fontSize = 16.sp)
+                            BasicTextField(text, { text = it; if (it.isNotBlank()) repo.typing(chatId) }, textStyle = TextStyle(color = c.text, fontSize = 16.sp),
+                                cursorBrush = SolidColor(c.accent), maxLines = 6, modifier = Modifier.fillMaxWidth())
+                        }
+                        Box(Modifier.size(40.dp).clip(CircleShape).clickable { emoji = !emoji }, contentAlignment = Alignment.Center) {
+                            Icon(if (emoji) Icons.Outlined.Keyboard else Icons.Outlined.EmojiEmotions, "Эмодзи", tint = c.muted, modifier = Modifier.size(24.dp))
+                        }
                     }
                     val canSend = text.isNotBlank()
-                    val scale by animateFloatAsState(if (canSend) 1f else 0.8f, label = "send")
-                    IconButton(onClick = {
-                        val value = text.trim(); if (value.isEmpty()) return@IconButton
-                        val e = editing
-                        if (e != null) scope.launch { runCatching { repo.edit(e, value) }.onFailure { error = it.message } }
-                        else repo.send(chatId, value, replyTo?.id)
-                        text = ""; replyTo = null; editing = null
-                        scope.launch { list.animateScrollToItem(0) }
-                    }, enabled = canSend, modifier = Modifier.padding(start = 6.dp).size(44.dp).clip(CircleShape).background(if (canSend) c.accent else c.surfaceHigh)) {
-                        Icon(if (editing != null) Icons.Default.Check else Icons.AutoMirrored.Filled.Send, "Отправить", tint = if (canSend) c.onAccent else c.muted,
-                            modifier = Modifier.size((22 * scale).dp))
+                    val scale by animateFloatAsState(if (canSend) 1f else 0.85f, label = "send")
+                    Box(Modifier.size(48.dp).then(if (canSend) Modifier.clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF9BE3C4), c.accent, Color(0xFF5FB592)))) else Modifier.glass(CircleShape, c))
+                        .clickable {
+                            val value = text.trim()
+                            if (value.isEmpty()) { toast(context, "Голосовые сообщения появятся в следующем обновлении"); return@clickable }
+                            val e = editing
+                            if (e != null) scope.launch { runCatching { repo.edit(e, value) }.onFailure { error = it.message } }
+                            else repo.send(chatId, value, replyTo?.id)
+                            text = ""; replyTo = null; editing = null; emoji = false
+                            scope.launch { list.animateScrollToItem(0) }
+                        }, contentAlignment = Alignment.Center) {
+                        if (canSend) Icon(if (editing != null) Icons.Default.Check else Icons.Default.ArrowUpward, "Отправить", tint = c.onAccent, modifier = Modifier.size((24 * scale).dp))
+                        else Icon(Icons.Outlined.Mic, "Голосовое", tint = c.text, modifier = Modifier.size(25.dp))
                     }
                 }
             }
         } else {
-            Box(Modifier.fillMaxWidth().background(c.surface).navigationBarsPadding().height(52.dp), contentAlignment = Alignment.Center) {
-                Text(if (chat.isChannel) "Только администраторы публикуют в канале" else "Отправка сообщений недоступна", color = c.muted)
+            Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp).height(48.dp).glass(RoundedCornerShape(24.dp), c), contentAlignment = Alignment.Center) {
+                Text(if (chat.isChannel) "Только администраторы публикуют в канале" else "Отправка сообщений недоступна", color = c.muted, fontSize = 14.sp)
             }
         }
     }
@@ -225,7 +266,7 @@ fun ChatScreen(chatId: String, initialText: String?, onBack: () -> Unit) {
         val mine = m.userId == me
         AlertDialog(
             onDismissRequest = { selected = null },
-            confirmButton = {}, containerColor = c.surface,
+            confirmButton = {}, containerColor = MenuBg,
             text = {
                 Column {
                     if (m.state == SendState.SENT && !m.deleted) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -243,7 +284,7 @@ fun ChatScreen(chatId: String, initialText: String?, onBack: () -> Unit) {
         )
     }
     confirmDelete?.let { m ->
-        AlertDialog(onDismissRequest = { confirmDelete = null }, containerColor = c.surface,
+        AlertDialog(onDismissRequest = { confirmDelete = null }, containerColor = MenuBg,
             title = { Text("Удалить сообщение?") }, text = { Text("Сообщение удалится у всех участников чата.") },
             confirmButton = { TextButton({ confirmDelete = null; scope.launch { runCatching { repo.delete(m) }.onFailure { error = it.message } } }) { Text("Удалить", color = c.danger) } },
             dismissButton = { TextButton({ confirmDelete = null }) { Text("Отмена") } })
@@ -262,80 +303,118 @@ private fun MenuItem(icon: androidx.compose.ui.graphics.vector.ImageVector, labe
 @Composable
 private fun DayChip(ms: Long) {
     val c = LocalCipher.current
-    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-        Text(dayLabel(ms), color = c.text, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-            modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(c.surface.copy(alpha = .85f)).padding(horizontal = 10.dp, vertical = 4.dp))
+    Box(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
+        Text(dayLabel(ms), color = c.text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp,
+            modifier = Modifier.glass(RoundedCornerShape(50), c, shadow = false).padding(horizontal = 12.dp, vertical = 4.dp))
+    }
+}
+
+/** Текст и подвал (время, галочки) как .message-footer: подвал встаёт справа от последней строки, если помещается. */
+@Composable
+private fun TextWithFooter(text: @Composable (onLayout: (androidx.compose.ui.text.TextLayoutResult) -> Unit) -> Unit, footer: @Composable () -> Unit) {
+    var lastLine by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+    androidx.compose.ui.layout.Layout(content = { text { lastLine = it }; footer() }) { measurables, constraints ->
+        val gap = 10.dp.roundToPx()
+        val t = measurables[0].measure(constraints.copy(minWidth = 0))
+        val f = measurables[1].measure(constraints.copy(minWidth = 0))
+        val layout = lastLine
+        val lastRight = layout?.let { it.getLineRight(it.lineCount - 1).toInt() } ?: t.width
+        val lines = layout?.lineCount ?: 1
+        val max = constraints.maxWidth
+        val (w, h, inline) = when {
+            lines == 1 && t.width + gap + f.width <= max -> Triple(t.width + gap + f.width, maxOf(t.height, f.height), true)
+            lastRight + gap + f.width <= max -> Triple(maxOf(t.width, lastRight + gap + f.width), t.height, true)
+            else -> Triple(maxOf(t.width, f.width), t.height + f.height, false)
+        }
+        layout(w, h) {
+            t.place(0, 0)
+            f.place(w - f.width, if (inline) h - f.height - 1.dp.roundToPx() else t.height)
+        }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Bubble(m: Message, mine: Boolean, chat: Chat?, me: String, replied: Message?, tail: Boolean, onLong: () -> Unit, onSwipeReply: () -> Unit, onRetry: () -> Unit) {
+private fun Bubble(m: Message, mine: Boolean, chat: Chat?, me: String, replied: Message?, first: Boolean, tail: Boolean, onLong: () -> Unit, onSwipeReply: () -> Unit, onRetry: () -> Unit) {
     val c = LocalCipher.current
-    val bg = if (mine) c.bubbleOut else c.bubbleIn
-    val fg = if (mine) c.onBubbleOut else c.text
-    val showAuthor = !mine && chat != null && chat.isGroup && tail
+    val showAuthor = !mine && chat != null && chat.isGroup && first
     var drag by remember { mutableFloatStateOf(0f) }
-    val shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = if (!mine && tail) 4.dp else 16.dp, bottomEnd = if (mine && tail) 4.dp else 16.dp)
+    val shape = remember(mine, tail) { BubbleShape(20.dp, if (!tail) 0 else if (mine) 1 else -1) }
+    val maxW = (LocalConfiguration.current.screenWidthDp * 0.82f).dp
+    val meta = if (mine) c.metaOut else c.metaIn
 
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = if (tail) 3.dp else 1.dp)
+        Modifier.fillMaxWidth().padding(horizontal = 18.dp)
             .pointerInput(m.id) {
-                // Свайп влево — ответить, как в Telegram.
+                // Свайп влево — ответить.
                 detectHorizontalDragGestures(onDragEnd = { if (drag < -120f) onSwipeReply(); drag = 0f }, onDragCancel = { drag = 0f }) { _, d -> drag = (drag + d).coerceIn(-180f, 0f) }
             }
             .offset { IntOffset(drag.roundToInt(), 0) },
         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.Bottom,
     ) {
         if (!mine && chat?.isGroup == true) {
-            if (tail) Avatar(m.author?.name ?: "?", m.author?.avatar, 34.dp) else Spacer(Modifier.width(34.dp))
-            Spacer(Modifier.width(6.dp))
+            if (tail) Avatar(m.author?.name ?: "?", m.author?.avatar, 32.dp) else Spacer(Modifier.width(32.dp))
+            Spacer(Modifier.width(8.dp))
         }
         Column(
-            Modifier.widthIn(max = 310.dp).clip(shape).background(bg).combinedClickable(onClick = { if (m.state == SendState.FAILED) onRetry() }, onLongClick = onLong).padding(horizontal = 10.dp, vertical = 6.dp),
+            Modifier.widthIn(max = maxW)
+                .shadow(1.dp, shape, ambientColor = Color(0x40000000), spotColor = Color(0x40000000))
+                .then(if (mine) Modifier.background(Brush.linearGradient(listOf(c.outTop, c.outBottom)), shape).border(1.dp, c.outLine, shape)
+                      else Modifier.background(c.glass, shape).border(1.dp, c.hairline, shape))
+                .combinedClickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null,
+                    onClick = { if (m.state == SendState.FAILED) onRetry() }, onLongClick = onLong)
+                .padding(start = 13.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
         ) {
-            if (showAuthor) Text(m.author?.name ?: "", color = c.accent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            if (showAuthor) Text(m.author?.name ?: "", color = ToneColors[tone(m.author?.name)], fontWeight = FontWeight(650), fontSize = 13.5.sp, modifier = Modifier.padding(bottom = 2.dp))
             m.forwarded?.let { Text("Переслано от $it", color = c.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
-            if (replied != null) Row(Modifier.padding(vertical = 3.dp).clip(RoundedCornerShape(6.dp)).background(fg.copy(alpha = .08f))) {
-                Box(Modifier.width(3.dp).height(38.dp).background(c.accent))
-                Column(Modifier.padding(horizontal = 8.dp, vertical = 3.dp)) {
-                    Text(replied.author?.name ?: "", color = c.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Text(replied.preview, color = fg.copy(alpha = .8f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (replied != null) {
+                val who = replied.author?.name ?: "Ответ"
+                val tc = ToneColors[tone(who)]
+                val rs = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 12.dp, bottomEnd = 12.dp)
+                Row(Modifier.padding(top = 2.dp, bottom = 6.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min).clip(rs).background(tc.copy(alpha = .12f))) {
+                    Box(Modifier.width(3.dp).fillMaxHeight().background(tc))
+                    Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 5.dp)) {
+                        Text(who, color = tc, fontSize = 13.sp, fontWeight = FontWeight(650), maxLines = 1, lineHeight = 17.sp)
+                        Text(replied.preview, color = c.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 18.sp)
+                    }
                 }
             }
             if (m.mediaId != null && !m.deleted && m.kind == "photo" && m.mediaType != "application/x-cipherion-sealed") {
                 AsyncImage(model = CipherionApp.repo.api.mediaUrl(m.mediaId), contentDescription = "Фото", imageLoader = CipherionApp.images, contentScale = ContentScale.Crop,
-                    modifier = Modifier.padding(vertical = 3.dp).widthIn(max = 290.dp).heightIn(max = 340.dp).clip(RoundedCornerShape(12.dp)))
+                    modifier = Modifier.padding(bottom = 5.dp).widthIn(min = 160.dp, max = maxW).heightIn(max = 420.dp).clip(RoundedCornerShape(14.dp)))
             }
             val body = when {
                 m.deleted -> "Сообщение удалено"
                 m.kind == "text" || m.body.isNotBlank() -> m.body
                 else -> m.preview
             }
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(body, color = if (m.deleted || m.locked) fg.copy(alpha = .6f) else fg, fontSize = 16.sp, lineHeight = 21.sp, modifier = Modifier.weight(1f, fill = false))
-                Spacer(Modifier.width(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                    if (m.encrypted) Icon(Icons.Default.Lock, "Зашифровано", tint = fg.copy(alpha = .5f), modifier = Modifier.size(11.dp))
-                    if (m.edited > 0) Text("изм. ", color = fg.copy(alpha = .55f), fontSize = 11.sp)
-                    Text(time(m.created), color = fg.copy(alpha = .55f), fontSize = 11.sp)
-                    if (mine) {
-                        Spacer(Modifier.width(3.dp))
-                        when (m.state) {
-                            SendState.PENDING -> Icon(Icons.Default.Schedule, "Отправляется", tint = fg.copy(alpha = .55f), modifier = Modifier.size(14.dp))
-                            SendState.FAILED -> Icon(Icons.Default.ErrorOutline, "Не отправлено — нажмите, чтобы повторить", tint = c.danger, modifier = Modifier.size(15.dp))
+            TextWithFooter(
+                text = { onLayout ->
+                    Text(body, color = if (m.deleted || m.locked) c.muted else c.text, fontSize = 15.sp, lineHeight = 21.sp,
+                        fontStyle = if (m.deleted) androidx.compose.ui.text.font.FontStyle.Italic else null, onTextLayout = onLayout)
+                },
+                footer = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        if (m.encrypted) Icon(Icons.Outlined.Lock, "Зашифровано", tint = meta, modifier = Modifier.size(11.dp))
+                        if (m.edited > 0) Text("изм.", color = meta, fontSize = 11.5.sp)
+                        Text(time(m.created), color = meta, fontSize = 11.5.sp, lineHeight = 12.sp)
+                        if (mine) when (m.state) {
+                            SendState.PENDING -> Icon(Icons.Default.Schedule, "Отправляется", tint = meta, modifier = Modifier.size(13.dp))
+                            SendState.FAILED -> Icon(Icons.Default.ErrorOutline, "Не отправлено — нажмите, чтобы повторить", tint = c.danger, modifier = Modifier.size(14.dp))
                             SendState.SENT -> {
                                 val read = chat?.members?.any { it.user.id != me && it.readAt >= m.created } == true
-                                Icon(if (read) Icons.Default.DoneAll else Icons.Default.Check, if (read) "Прочитано" else "Отправлено", tint = c.accent, modifier = Modifier.size(15.dp))
+                                Icon(if (read) Icons.Default.DoneAll else Icons.Default.Check, if (read) "Прочитано" else "Отправлено", tint = c.tick, modifier = Modifier.size(16.dp))
                             }
                         }
                     }
-                }
-            }
-            if (m.reactions.isNotEmpty()) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                },
+            )
+            if (m.reactions.isNotEmpty()) Row(Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 m.reactions.forEach { (e, n) ->
-                    Text("$e $n", fontSize = 13.sp, color = fg, modifier = Modifier.clip(RoundedCornerShape(12.dp))
-                        .background(if (m.myReaction == e) c.accent.copy(alpha = .35f) else fg.copy(alpha = .1f)).padding(horizontal = 7.dp, vertical = 2.dp))
+                    val my = m.myReaction == e
+                    Text("$e $n", fontSize = 13.sp, color = if (my) c.accent else c.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(50))
+                        .background(if (my) c.accent.copy(alpha = .22f) else c.text.copy(alpha = .08f))
+                        .border(1.dp, if (my) c.accent.copy(alpha = .5f) else Color.Transparent, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp))
                 }
             }
         }

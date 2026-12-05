@@ -37,6 +37,10 @@ class Repository(private val context: Context) {
     val typing: StateFlow<Map<String, Pair<String, Long>>> = _typing.asStateFlow()
     private val _hasOlder = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     val hasOlder: StateFlow<Map<String, Boolean>> = _hasOlder.asStateFlow()
+    private val _stories = MutableStateFlow<List<Story>>(emptyList())
+    val stories: StateFlow<List<Story>> = _stories.asStateFlow()
+    private val _storyEvent = MutableStateFlow<StoryEvent?>(null)
+    val storyEvent: StateFlow<StoryEvent?> = _storyEvent.asStateFlow()
 
     /** Чат, открытый на экране (для уведомлений и отметок о прочтении). */
     @Volatile var visibleChat: String? = null
@@ -121,6 +125,7 @@ class Repository(private val context: Context) {
     private suspend fun onReady() {
         // После переподключения — догрузить то, что пришло, пока связи не было.
         runCatching { refreshChats() }
+        runCatching { loadStories() }
         visibleChat?.let { runCatching { loadMessages(it) } }
     }
 
@@ -153,7 +158,22 @@ class Repository(private val context: Context) {
             "refresh", "chat-cleared", "draft" -> data.optString("chat").ifBlank { null }?.let { refreshChat(it) } ?: refreshChats()
             "chat-deleted" -> { val id = data.optString("chat"); _chats.update { list -> list.filterNot { it.id == id } }; saveChats() }
             "profile-updated", "settings" -> runCatching { refreshMe() }
+            "stories" -> runCatching { loadStories() }
         }
+    }
+
+    // ---------- истории ----------
+
+    suspend fun loadStories() {
+        val a = api.arr("/api/stories")
+        _stories.value = (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(Story::parse) }
+        _storyEvent.value = runCatching { (api.call("/api/stories/event") as? JSONObject)?.let { StoryEvent(it.optString("title"), it.optString("emoji", "✨"), it.optString("text")) } }.getOrNull()
+    }
+
+    suspend fun viewStory(s: Story) {
+        if (s.own || s.viewed) return
+        runCatching { api.call("/api/stories/" + enc(s.id) + "/view", "POST", JSONObject()) }
+        _stories.update { list -> list.map { if (it.id == s.id) it.copy(viewed = true) else it } }
     }
 
     // ---------- чаты ----------
@@ -377,8 +397,8 @@ class Repository(private val context: Context) {
 
     /** Только для тестов интерфейса: показать заданные данные без сервера. */
     @androidx.annotation.VisibleForTesting
-    fun preview(me: User, chats: List<Chat>, messages: Map<String, List<Message>>) {
-        _auth.value = Auth.SignedIn(me); _chats.value = chats; _messages.value = messages
+    fun preview(me: User, chats: List<Chat>, messages: Map<String, List<Message>>, stories: List<Story> = emptyList(), event: StoryEvent? = null) {
+        _auth.value = Auth.SignedIn(me); _chats.value = chats; _messages.value = messages; _stories.value = stories; _storyEvent.value = event
     }
 
     // ---------- утилиты ----------

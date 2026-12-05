@@ -1,6 +1,22 @@
 package io.cipherion.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -23,23 +39,64 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-private val tones = listOf(
-    Color(0xFF3FBF8A) to Color(0xFF1E7D5A), Color(0xFF5AA9E6) to Color(0xFF2B6CB0), Color(0xFFE6A15A) to Color(0xFFB0662B),
-    Color(0xFFD96CA8) to Color(0xFF9B3470), Color(0xFF9C7BEA) to Color(0xFF5D3FB0), Color(0xFFE66A6A) to Color(0xFFA83434), Color(0xFF4FC1C9) to Color(0xFF237F87),
-)
+fun initials(name: String): String {
+    val words = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    fun first(w: String?) = w?.let { String(Character.toChars(it.codePointAt(0))) } ?: ""
+    return ((first(words.getOrNull(0)).ifEmpty { "?" }) + if (words.size > 1) first(words[1]) else "").uppercase()
+}
 
-fun initials(name: String): String = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2).joinToString("") { it.first().uppercase() }.ifBlank { "?" }
-
+/** Аватар как .avatar веб-версии: градиент 140° по тону имени, инициалы 650, верхний блик. */
 @Composable
 fun Avatar(name: String, media: String?, size: Dp = 52.dp, saved: Boolean = false) {
-    val (a, b) = tones[(name.hashCode() and 0x7fffffff) % tones.size]
-    Box(Modifier.size(size).clip(CircleShape).background(Brush.linearGradient(listOf(a, b))), contentAlignment = Alignment.Center) {
+    val (a, b) = AvatarTones[tone(name)]
+    Box(
+        Modifier.size(size).clip(CircleShape).background(Brush.linearGradient(listOf(a, b), start = Offset(0f, 0f), end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)))
+            .drawWithContent { drawContent(); drawLine(Color.White.copy(alpha = .18f), Offset(size.toPx() * .2f, .5f), Offset(size.toPx() * .8f, .5f), 1.dp.toPx()) },
+        contentAlignment = Alignment.Center,
+    ) {
         if (saved) Text("🔖", fontSize = (size.value * 0.42f).sp)
-        else Text(initials(name), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.38f).sp)
+        else Text(initials(name), color = Color.White, fontWeight = FontWeight(650), fontSize = (size.value * 0.36f).sp,
+            style = TextStyle(shadow = Shadow(Color(0x2E000000), Offset(0f, 1f), 1f)))
         if (media != null && !saved) AsyncImage(
             model = CipherionApp.repo.api.mediaUrl(media), contentDescription = null,
             imageLoader = CipherionApp.images, contentScale = ContentScale.Crop, modifier = Modifier.size(size).clip(CircleShape),
         )
+    }
+}
+
+/** Стеклянный «остров» (liquid-glass.css): полупрозрачный фон, обводка-волосок, мягкая тень. */
+fun Modifier.glass(shape: Shape, c: CipherColors, shadow: Boolean = true): Modifier =
+    (if (shadow) this.shadow(14.dp, shape, ambientColor = Color(0x52000000), spotColor = Color(0x52000000)) else this)
+        .clip(shape).background(c.glass).border(1.dp, c.hairline, shape)
+        .drawWithContent { drawContent(); drawLine(Color.White.copy(alpha = .04f), Offset(size.height / 2, 1f), Offset(size.width - size.height / 2, 1f), 1.dp.toPx()) }
+
+/** Фон приложения: #0b1716 и два радиальных свечения, как .ambient на сайте. */
+fun Modifier.ambient(c: CipherColors): Modifier = this.background(c.bg).drawBehind {
+    val far1 = kotlin.math.hypot(size.width * .88f, size.height)
+    drawRect(Brush.radialGradient(listOf(c.ambient, Color.Transparent), center = Offset(size.width * .12f, 0f), radius = far1 * .55f))
+    val far2 = kotlin.math.hypot(size.width * .95f, size.height * .85f)
+    drawRect(Brush.radialGradient(listOf(c.ambient, Color.Transparent), center = Offset(size.width * .95f, size.height * .85f), radius = far2 * .45f))
+}
+
+/** Пузырь сообщения: скругление 20, у последнего в группе — острый угол с «хвостиком» наружу. */
+class BubbleShape(private val radius: Dp, private val tail: Int) : Shape {
+    // tail: 0 — нет, -1 — слева снизу (входящее), 1 — справа снизу (исходящее)
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val r = with(density) { radius.toPx() }
+        val t = with(density) { 7.dp.toPx() }
+        val rr = RoundRect(0f, 0f, size.width, size.height,
+            topLeftCornerRadius = CornerRadius(r), topRightCornerRadius = CornerRadius(r),
+            bottomRightCornerRadius = CornerRadius(if (tail == 1) 0f else r), bottomLeftCornerRadius = CornerRadius(if (tail == -1) 0f else r))
+        val path = Path().apply { addRoundRect(rr) }
+        if (tail != 0) {
+            val h = size.height
+            val tp = Path().apply {
+                if (tail == -1) { moveTo(0f, h - t * 1.6f); quadraticTo(0f, h - t * .2f, -t, h); lineTo(0f, h); close() }
+                else { moveTo(size.width, h - t * 1.6f); quadraticTo(size.width, h - t * .2f, size.width + t, h); lineTo(size.width, h); close() }
+            }
+            return Outline.Generic(Path.combine(PathOperation.Union, path, tp))
+        }
+        return Outline.Generic(path)
     }
 }
 
