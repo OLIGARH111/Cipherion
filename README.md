@@ -176,6 +176,10 @@ npm test
 
 Render: **Web Service → Docker**, подробно в [docs/RENDER-MANUAL.md](docs/RENDER-MANUAL.md). Dockerfile ставит ffmpeg и по умолчанию хранит фото и файлы прямо в базе данных (`MEDIA_STORAGE_MODE=database`), поэтому они сохраняются после деплоя и перезапуска даже на бесплатном Render без диска. Для S3-хранилища — `MEDIA_STORAGE_MODE=durable` и переменные `S3_*`. База — Turso, см. [docs/TURSO.md](docs/TURSO.md).
 
+## Android
+
+APK с иконкой, заставкой, push-уведомлениями от имени приложения, открытием ссылок Cipherion и «Поделиться» из других приложений собирается в GitHub Actions из папки `android/`. Ключ подписи, `ANDROID_CERT_SHA256` и установка: [docs/ANDROID.md](docs/ANDROID.md).
+
 ## Cypher для Windows
 
 Cypher на компьютере подключается к аккаунту по коду или QR: вход без кода доступа, управление ПК из раздела AI, уведомления о сообщениях и общая память AI. Подробнее: [docs/CYPHER.md](docs/CYPHER.md).
@@ -211,7 +215,7 @@ Real-time: сервер отправляет события через SSE, со
 - Вложения не шифруются сквозным образом.
 - Групповые звонки — mesh до 6 человек, без медиасервера (SFU). Для мобильных сетей нужен настроенный TURN.
 - Waveform голосовых декоративный.
-- Нативных приложений нет, только веб и PWA.
+- Приложение для Android — Trusted Web Activity поверх веб-клиента ([docs/ANDROID.md](docs/ANDROID.md)); для iOS — PWA.
 
 Полный статус: [docs/STATUS.md](docs/STATUS.md). История обновлений — в папке [docs/](docs/).
 

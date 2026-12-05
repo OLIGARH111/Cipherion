@@ -1,0 +1,73 @@
+plugins {
+    id 'com.android.application'
+}
+
+def host = (project.findProperty('cipherionHost') ?: 'cipherion-messenger.onrender.com').toString()
+        .replaceFirst('^https?://', '').replaceAll('/+$', '')
+def launchUrl = "https://${host}/"
+def assetStatements = """[{ "relation": ["delegate_permission/common.handle_all_urls"], "target": {"namespace": "web", "site": "https://${host}"}}]""".replace('"', '\\"')
+
+// Подпись релиза: переменные окружения (CI) или android/keystore.properties (локально).
+def keystoreProps = new Properties()
+def keystorePropsFile = rootProject.file('keystore.properties')
+if (keystorePropsFile.exists()) keystorePropsFile.withInputStream { keystoreProps.load(it) }
+def signingValue = { String env, String key -> System.getenv(env) ?: keystoreProps.getProperty(key) }
+def storeFilePath = signingValue('CIPHERION_KEYSTORE_FILE', 'storeFile')
+
+android {
+    namespace 'com.cipherion.messenger'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.cipherion.messenger'
+        minSdk 23
+        targetSdk 35
+        versionCode Integer.parseInt((project.findProperty('cipherionVersionCode') ?: '1').toString())
+        versionName((project.findProperty('cipherionVersionName') ?: '1.0.0').toString())
+
+        manifestPlaceholders = [hostName: host]
+        resValue 'string', 'launchUrl', launchUrl
+        resValue 'string', 'hostName', host
+        resValue 'string', 'webManifestUrl', "${launchUrl}manifest.webmanifest"
+        resValue 'string', 'assetStatements', assetStatements
+        resValue 'string', 'providerAuthority', 'com.cipherion.messenger.fileprovider'
+    }
+
+    signingConfigs {
+        release {
+            if (storeFilePath) {
+                storeFile file(storeFilePath)
+                storePassword signingValue('CIPHERION_KEYSTORE_PASSWORD', 'storePassword')
+                keyAlias signingValue('CIPHERION_KEY_ALIAS', 'keyAlias')
+                keyPassword signingValue('CIPHERION_KEY_PASSWORD', 'keyPassword')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig storeFilePath ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    lint {
+        checkReleaseBuilds true
+        abortOnError false
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+}

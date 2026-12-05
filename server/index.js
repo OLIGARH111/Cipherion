@@ -1,4 +1,5 @@
 import {createAccounts} from './accounts.js';
+import { androidPages } from './android.js';
 import {createEmailAuth} from './email-auth.js';
 import {createStorage,validateUpload} from './storage.js';
 import {createCommunities} from './communities.js';
@@ -286,6 +287,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (!path.startsWith('/api/')) {
       if (!['GET', 'HEAD'].includes(req.method)) fail(405, 'Метод не поддерживается');
+      if (androidPages({res,path})) return;
       if (growth.pages({req,res,path,url,origin:process.env.PUBLIC_ORIGIN||`${process.env.TRUST_PROXY==='1'?(req.headers['x-forwarded-proto']||'http'):'http'}://${req.headers.host}`})) return;
       if (path === '/' || path === '/index.html') return staticFiles.send(req, res, await appShell.get(), { type: mime['.html'], cacheControl: 'no-cache' });
       // /v/<version>/file is the same file as /file. Only the current version may be cached forever:

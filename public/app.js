@@ -591,6 +591,13 @@ async function messageAction(action,m){
   else if(action==='sticker-favorite'){await api('/stickers/favorites','POST',{id:m.sticker?.id||m.body});toast('Добавлено в избранные стикеры');}
   else if(action==='sticker-pack'){if(m.sticker?.pack_id)await stickerPanel(state,saveSettings,async()=>{},{pack:m.sticker.pack_id});else await showStickerPreview(state,{...m.sticker,id:m.sticker?.id||m.body},{fromChat:true});}
 }
+// Text shared from another app (the Android app passes it as #share-text=…): pick a chat, the text waits in its composer.
+function shareIntoChat(text){
+  text=String(text||'').slice(0,4096);if(!text.trim())return;
+  modal('Поделиться',`<div class="search">${icon('search')}<input id="forward-search" type="search" placeholder="Поиск чата" aria-label="Поиск чата"></div><div class="forward-list">${state.chats.some(c=>c.kind==='saved')?'':`<button class="forward-item" data-forward="saved">${savedAvatar()}<span>Избранное</span></button>`}${[...state.chats].sort((a,b)=>Number(b.kind==='saved')-Number(a.kind==='saved')).filter(c=>c.kind!=='channel'||c.canPost).map(c=>`<button class="forward-item" data-forward="${c.id}">${chatAvatar(c)}<span>${esc(c.title)}</span></button>`).join('')}</div>`);
+  $('#forward-search').oninput=e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('[data-forward]').forEach(b=>b.hidden=!b.textContent.toLowerCase().includes(q));};
+  document.querySelectorAll('[data-forward]').forEach(btn=>btn.onclick=guard(async()=>{if(btn.disabled)return;btn.disabled=true;const target=btn.dataset.forward==='saved'?(await api('/chats/saved','POST',{})).id:btn.dataset.forward;if(btn.dataset.forward==='saved')scheduleChatRefresh();$('#modal').close();await openChat(target);const input=$('#draft');if(input){input.value=input.value?input.value+'\n'+text:text;input.dispatchEvent(new Event('input'));input.focus();}}));
+}
 function forwardMessages(list){
   if(!list.length)return;
   modal(list.length>1?`Переслать ${list.length} сообщ.`:'Переслать',`<div class="search">${icon('search')}<input id="forward-search" type="search" placeholder="Поиск чата" aria-label="Поиск чата"></div><div class="forward-list">${state.chats.some(c=>c.kind==='saved')?'':`<button class="forward-item" data-forward="saved">${savedAvatar()}<span>Избранное</span></button>`}${[...state.chats].sort((a,b)=>Number(b.kind==='saved')-Number(a.kind==='saved')).filter(c=>c.kind!=='channel'||c.canPost).map(c=>`<button class="forward-item" data-forward="${c.id}">${chatAvatar(c)}<span>${esc(c.title)}</span></button>`).join('')}</div>`);
@@ -840,6 +847,7 @@ async function openNotificationLink(href){
  if(link.get('qr-login')){history.replaceState(null,'',location.pathname+location.search);await approveDevice(link.get('qr-login'),link.get('k'),state.user.id);return;}
  if(link.get('tab')==='ai'){history.replaceState(null,'',location.pathname+location.search);await navigate('ai');return;}
  if(link.get('cypher-link')){history.replaceState(null,'',location.pathname+location.search);await approveCypher(link.get('cypher-link'));return;}
+ if(link.get('share-text')!==null){history.replaceState(null,'',location.pathname+location.search);shareIntoChat(link.get('share-text'));return;}
  if(link.get('e2e-transfer')){history.replaceState(null,'',location.pathname+location.search);await sendTransfer(state,link.get('e2e-transfer'),link.get('k'));return;}
  if(link.get('account')&&link.get('account')!==state.user.id){await accountManager.switchTo(link.get('account'));}
  if(await growthLink(link))return;

@@ -1,0 +1,74 @@
+name: Android APK
+on:
+  push:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+    tags:
+      - 'android-v*'
+  workflow_dispatch:
+    inputs:
+      host:
+        description: 'Сервер Cipherion (без https://)'
+        required: false
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    env:
+      CIPHERION_HOST: ${{ inputs.host || vars.CIPHERION_HOST || 'cipherion-messenger.onrender.com' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Ключ подписи
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            {
+              echo "CIPHERION_KEYSTORE_FILE=$RUNNER_TEMP/release.jks"
+              echo "CIPHERION_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+              echo "CIPHERION_KEY_ALIAS=$KEY_ALIAS"
+              echo "CIPHERION_KEY_PASSWORD=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+            } >> "$GITHUB_ENV"
+          else
+            echo "::warning::Секрет ANDROID_KEYSTORE_BASE64 не задан: APK подписан временным отладочным ключом. Он меняется от сборки к сборке, поэтому обновление поверх прошлой версии и полноэкранный режим без адресной строки не сработают. См. docs/ANDROID.md."
+          fi
+      - name: Сборка
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease \
+            -PcipherionHost="$CIPHERION_HOST" \
+            -PcipherionVersionCode="${{ github.run_number }}" \
+            -PcipherionVersionName="1.0.${{ github.run_number }}"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/Cipherion.apk"
+      - name: Отпечаток сертификата для ANDROID_CERT_SHA256
+        run: |
+          FP=$(keytool -printcert -jarfile "$RUNNER_TEMP/Cipherion.apk" | grep -m1 'SHA256:' | sed 's/.*SHA256: *//')
+          echo "SHA-256: $FP"
+          echo "### Cipherion APK" >> "$GITHUB_STEP_SUMMARY"
+          echo "Сервер: \`$CIPHERION_HOST\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "ANDROID_CERT_SHA256=\`$FP\`" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cipherion-apk
+          path: ${{ runner.temp }}/Cipherion.apk
+          if-no-files-found: error
+      - name: Релиз
+        if: startsWith(github.ref, 'refs/tags/android-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/Cipherion.apk" --title "Cipherion для Android $GITHUB_REF_NAME" --notes "APK для Android. Установка: docs/ANDROID.md"
