@@ -31,9 +31,9 @@ test('/android redirects only to an https download link',()=>{
 });
 
 test('Android app opens the configured host, delegates notifications and accepts shared text',async()=>{
-  const manifest=await readFile(new URL('../android/app/src/main/AndroidManifest.xml',import.meta.url),'utf8');
-  const gradle=await readFile(new URL('../android/app/build.gradle',import.meta.url),'utf8');
-  const launcher=await readFile(new URL('../android/app/src/main/java/com/cipherion/messenger/LauncherActivity.java',import.meta.url),'utf8');
+  const manifest=await readFile(new URL('../android-twa/app/src/main/AndroidManifest.xml',import.meta.url),'utf8');
+  const gradle=await readFile(new URL('../android-twa/app/build.gradle',import.meta.url),'utf8');
+  const launcher=await readFile(new URL('../android-twa/app/src/main/java/com/cipherion/messenger/LauncherActivity.java',import.meta.url),'utf8');
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(manifest,/android:host="\$\{hostName\}"/);
   assert.match(manifest,/TRUSTED_WEB_ACTIVITY_SERVICE/);

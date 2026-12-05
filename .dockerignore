@@ -3,4 +3,5 @@ data
 .env
 node_modules
 tests
+android-twa
 android

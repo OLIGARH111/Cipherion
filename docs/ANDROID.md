@@ -1,6 +1,6 @@
 # Cipherion для Android (APK)
 
-Проект в папке `android/` — нативное Android-приложение Cipherion на основе **Trusted Web Activity**.
+Проект в папке `android-twa/` (нативный клиент — в `android/`, см. docs/ANDROID-NATIVE.md) — нативное Android-приложение Cipherion на основе **Trusted Web Activity**.
 Интерфейс приложения — тот же клиент Cipherion, но запускается он движком Chrome внутри собственного
 приложения: без адресной строки, со своей иконкой, заставкой и уведомлениями.
 
@@ -24,9 +24,9 @@
 
 ## Сборка
 
-APK собирает GitHub Actions (`.github/workflows/android.yml`) при изменениях в `android/`, по тегу
-`android-v*` (APK прикладывается к релизу) или вручную: **Actions → Android APK → Run workflow**
-(можно указать другой сервер). Готовый файл — в артефакте `Cipherion-apk`, отпечаток сертификата —
+APK собирает GitHub Actions (`.github/workflows/android-twa.yml`) при изменениях в `android-twa/`, по тегу
+`android-twa-v*` (APK прикладывается к релизу) или вручную: **Actions → Android APK (TWA) → Run workflow**
+(можно указать другой сервер). Готовый файл — в артефакте `Cipherion-twa-apk`, отпечаток сертификата —
 в сводке сборки.
 
 Сервер по умолчанию — `cipherion-messenger.onrender.com`. Другой: переменная репозитория
@@ -35,7 +35,7 @@ APK собирает GitHub Actions (`.github/workflows/android.yml`) при и�
 Локально (нужны Android SDK и JDK 17):
 
 ```sh
-cd android
+cd android-twa
 ./gradlew assembleRelease -PcipherionHost=chat.example.com
 ```
 
@@ -53,7 +53,7 @@ base64 -w0 cipherion.jks   # значение для секрета ANDROID_KEYS
 `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` (если отличается).
 Без них сборка подписывается временным отладочным ключом — годится только для проверки.
 
-Локально вместо секретов можно положить `android/keystore.properties` (в git не попадает):
+Локально вместо секретов можно положить `android-twa/keystore.properties` (в git не попадает):
 
 ```properties
 storeFile=/путь/к/cipherion.jks

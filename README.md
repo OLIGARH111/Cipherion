@@ -178,7 +178,7 @@ Render: **Web Service → Docker**, подробно в [docs/RENDER-MANUAL.md](
 
 ## Android
 
-APK с иконкой, заставкой, push-уведомлениями от имени приложения, открытием ссылок Cipherion и «Поделиться» из других приложений собирается в GitHub Actions из папки `android/`. Ключ подписи, `ANDROID_CERT_SHA256` и установка: [docs/ANDROID.md](docs/ANDROID.md).
+Нативное приложение на Kotlin и Jetpack Compose (`android/`) со сквозным шифрованием, совместимым с веб-версией: [docs/ANDROID-NATIVE.md](docs/ANDROID-NATIVE.md). Оболочка на Chrome (Trusted Web Activity, `android-twa/`) со всеми функциями веб-версии: [docs/ANDROID.md](docs/ANDROID.md).
 
 ## Cypher для Windows
 
@@ -215,7 +215,7 @@ Real-time: сервер отправляет события через SSE, со
 - Вложения не шифруются сквозным образом.
 - Групповые звонки — mesh до 6 человек, без медиасервера (SFU). Для мобильных сетей нужен настроенный TURN.
 - Waveform голосовых декоративный.
-- Приложение для Android — Trusted Web Activity поверх веб-клиента ([docs/ANDROID.md](docs/ANDROID.md)); для iOS — PWA.
+- Нативный клиент для Android — в разработке ([docs/ANDROID-NATIVE.md](docs/ANDROID-NATIVE.md)); полная версия для Android — TWA ([docs/ANDROID.md](docs/ANDROID.md)); для iOS — PWA.
 
 Полный статус: [docs/STATUS.md](docs/STATUS.md). История обновлений — в папке [docs/](docs/).
 

@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Тёмный фон с первого кадра: нет белой вспышки до заставки. -->
-    <style name="Theme.Cipherion.Launch" parent="@android:style/Theme.Material.NoActionBar">
+    <color name="background">#070C13</color>
+    <color name="iconBackground">#0A0B0D</color>
+    <style name="Theme.Cipherion" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/background</item>
-        <item name="android:statusBarColor">@color/background</item>
-        <item name="android:navigationBarColor">@color/background</item>
-        <item name="android:windowDisablePreview">false</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 </resources>

@@ -1,0 +1,84 @@
+import java.util.Properties
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+val origin = (findProperty("cipherionOrigin") ?: "https://cipherion-messenger.onrender.com").toString().trimEnd('/')
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties"); if (f.exists()) f.inputStream().use { load(it) }
+}
+fun signing(env: String, key: String): String? = System.getenv(env) ?: keystoreProps.getProperty(key)
+val storePath = signing("CIPHERION_KEYSTORE_FILE", "storeFile")
+
+android {
+    namespace = "io.cipherion.app"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "io.cipherion.app"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = (findProperty("cipherionVersionCode") ?: "1").toString().toInt()
+        versionName = (findProperty("cipherionVersionName") ?: "0.2.0").toString()
+        buildConfigField("String", "ORIGIN", "\"$origin\"")
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        create("release") {
+            if (storePath != null) {
+                storeFile = file(storePath)
+                storePassword = signing("CIPHERION_KEYSTORE_PASSWORD", "storePassword")
+                keyAlias = signing("CIPHERION_KEY_ALIAS", "keyAlias")
+                keyPassword = signing("CIPHERION_KEY_PASSWORD", "keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = if (storePath != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true; buildConfig = true }
+    packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    lint { abortOnError = false }
+    testOptions { unitTests { isIncludeAndroidResources = true } }
+}
+
+dependencies {
+    val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
+    implementation(composeBom)
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-process:2.8.7")
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("io.coil-kt:coil-compose:2.7.0")
+    debugImplementation("androidx.compose.ui:ui-tooling")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+}

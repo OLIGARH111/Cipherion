@@ -1,2 +1,3 @@
-# androidbrowserhelper и androidx.browser поставляют собственные правила R8.
--keep class com.cipherion.messenger.** { *; }
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**
