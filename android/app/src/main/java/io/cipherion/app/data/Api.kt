@@ -4,6 +4,7 @@ import android.content.Context
 import io.cipherion.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Cache
 import okhttp3.Cookie
 import okhttp3.CookieJar
@@ -60,6 +61,12 @@ class Api(context: Context) {
 
     /** Отдельный клиент для потока событий: без тайм-аута чтения, сервер шлёт пульс раз в 20 секунд. */
     val streamClient: OkHttpClient = client.newBuilder().cache(null).readTimeout(70, TimeUnit.SECONDS).build()
+
+    /** Заголовки для проигрывателей Android, которые сами ходят в сеть (MediaMetadataRetriever и т. п.). */
+    fun authHeaders(url: String): Map<String, String> {
+        val cookie = url.toHttpUrlOrNull()?.let { u -> cookies.loadForRequest(u).joinToString("; ") { it.name + "=" + it.value } }.orEmpty()
+        return buildMap { if (cookie.isNotEmpty()) put("Cookie", cookie); put("User-Agent", "Cipherion Android/${BuildConfig.VERSION_NAME}") }
+    }
 
     fun url(path: String) = origin + (if (path.startsWith("/api")) path else "/api$path")
     fun mediaUrl(id: String, preview: Boolean = true) = origin + "/api/media/" + java.net.URLEncoder.encode(id, "UTF-8") + if (preview) "?preview=1" else ""

@@ -44,6 +44,11 @@ import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Done
@@ -102,7 +107,7 @@ fun ChatListScreen(onOpen: (String) -> Unit, sharedText: String?, onShareDone: (
     Box(Modifier.fillMaxSize().ambient(c)) {
         when (Tab.entries[tab]) {
             Tab.Chats -> ChatsTab(onOpen, sharedText, onShareDone) { stories = it }
-            Tab.Ai -> PlaceholderTab("AI", "Ассистент Cipherion", "AI-помощник пока доступен в веб-версии. В приложении он появится в одном из следующих обновлений.", Icons.Outlined.Language)
+            Tab.Ai -> AiTab()
             Tab.Calls -> PlaceholderTab("Звонки", "Аудио и видео", "Звонки скоро появятся в приложении. Сейчас позвонить можно с сайта Cipherion.", Icons.Outlined.Call)
             Tab.Settings -> SettingsTab()
         }
@@ -126,6 +131,9 @@ private fun ChatsTab(onOpen: (String) -> Unit, sharedText: String?, onShareDone:
     var query by remember { mutableStateOf("") }
     var people by remember { mutableStateOf<List<User>>(emptyList()) }
     var bannerHidden by remember { mutableStateOf(bannerDismissed(context)) }
+    val settings by repo.settings.collectAsState()
+    var newMenu by remember { mutableStateOf(false) }
+    var creating by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) { runCatching { repo.loadStories() } }
@@ -136,7 +144,10 @@ private fun ChatsTab(onOpen: (String) -> Unit, sharedText: String?, onShareDone:
     }
 
     val q = query.trim().lowercase()
-    val shown = if (searching && q.isNotEmpty()) chats.filter { it.title.lowercase().contains(q) } else chats
+    val pins = settings.optJSONArray("pins")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+    // Как renderChats() на сайте: закреплённые — первыми.
+    val ordered = chats.sortedByDescending { it.id in pins }
+    val shown = if (searching && q.isNotEmpty()) ordered.filter { it.title.lowercase().contains(q) } else ordered
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
         item {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 24.dp, end = 20.dp, top = 22.dp), verticalAlignment = Alignment.Top) {
@@ -154,7 +165,15 @@ private fun ChatsTab(onOpen: (String) -> Unit, sharedText: String?, onShareDone:
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (sharedText != null) HeaderButton(Icons.Outlined.Close, "Отмена", onShareDone)
                     HeaderButton(Icons.Outlined.Search, "Поиск") { searching = !searching; if (!searching) query = "" }
-                    if (sharedText == null) HeaderButton(Icons.Outlined.Edit, "Новый чат") { searching = true }
+                    if (sharedText == null) Box {
+                        HeaderButton(Icons.Outlined.Edit, "Новый чат") { newMenu = true }
+                        GlassMenu(newMenu, { newMenu = false }, listOf(
+                            MenuAction(Icons.Outlined.Search, "Написать человеку") { searching = true },
+                            MenuAction(Icons.Outlined.Group, "Новая группа") { creating = "group" },
+                            MenuAction(Icons.Filled.Campaign, "Новый канал") { creating = "channel" },
+                            MenuAction(Icons.Outlined.BookmarkBorder, "Избранное") { scope.launch { runCatching { repo.savedChat() }.onSuccess(onOpen) } },
+                        ))
+                    }
                 }
             }
         }
@@ -173,7 +192,7 @@ private fun ChatsTab(onOpen: (String) -> Unit, sharedText: String?, onShareDone:
             if (!bannerHidden) NewYearBanner { bannerHidden = true; dismissBanner(context) }
         }
         items(shown, key = { it.id }) { chat ->
-            ChatRow(chat, me?.id ?: "", typing[chat.id]?.takeIf { System.currentTimeMillis() - it.second < 6000 }?.first) { onOpen(chat.id) }
+            ChatRow(chat, me?.id ?: "", typing[chat.id]?.takeIf { System.currentTimeMillis() - it.second < 6000 }?.first, pinned = chat.id in pins, onOpen = onOpen)
         }
         if (searching && people.isNotEmpty()) {
             item { Text("Люди", color = c.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 24.dp, top = 14.dp, bottom = 6.dp)) }
@@ -195,6 +214,7 @@ private fun ChatsTab(onOpen: (String) -> Unit, sharedText: String?, onShareDone:
         }
         item { Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) }
     }
+    creating?.let { kind -> Box(Modifier.zIndex(5f)) { NewCommunityScreen(kind, onClose = { creating = null }) { id -> creating = null; onOpen(id) } } }
 }
 
 @Composable
@@ -289,11 +309,23 @@ private fun NewYearBanner(onClose: () -> Unit) {
 
 // ---------- строка чата (.chat-item) ----------
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun ChatRow(chat: Chat, me: String, typing: String?, onClick: () -> Unit) {
+private fun ChatRow(chat: Chat, me: String, typing: String?, pinned: Boolean, onOpen: (String) -> Unit) {
     val c = LocalCipher.current
+    val context = LocalContext.current
     val last = chat.last
-    Row(Modifier.padding(horizontal = 14.dp, vertical = 3.dp).fillMaxWidth().height(82.dp).clip(RoundedCornerShape(15.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp),
+    var menu by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf<ChatConfirm?>(null) }
+    var mute by remember { mutableStateOf(false) }
+    val toast: (String) -> Unit = { toastText(context, it) }
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    Box {
+    GlassMenu(menu, { menu = false }, chatActions(chat, toast, { confirm = it }, { mute = true }, includeOpen = { onOpen(chat.id) }), offset = DpOffset(120.dp, (-20).dp))
+    ChatDialogs(chat, confirm, mute, onClose = { confirm = null; mute = false }, onToast = toast)
+    Row(Modifier.padding(horizontal = 14.dp, vertical = 3.dp).fillMaxWidth().height(82.dp).clip(RoundedCornerShape(15.dp))
+        .then(if (menu) Modifier.background(c.text.copy(alpha = .06f)) else Modifier)
+        .combinedClickable(onClick = { onOpen(chat.id) }, onLongClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); menu = true }).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Avatar(chat.title, chat.avatar, 52.dp, saved = chat.kind == "saved")
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -329,8 +361,10 @@ private fun ChatRow(chat: Chat, me: String, typing: String?, onClick: () -> Unit
                 else Text(text, color = if (typing != null) c.accent else c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, modifier = Modifier.weight(1f))
                 if (chat.mentions > 0) Badge("@", c.accent, c.badgeText)
                 if (chat.unread > 0) Badge(if (chat.unread > 999) "999+" else chat.unread.toString(), if (chat.muted) c.muted else c.accent, c.badgeText)
+                else if (pinned) Icon(Icons.Outlined.PushPin, "Закреплён", tint = c.muted, modifier = Modifier.padding(start = 6.dp).size(16.dp))
             }
         }
+    }
     }
 }
 
@@ -367,7 +401,7 @@ private fun BottomNav(selected: Int, modifier: Modifier, onSelect: (Int) -> Unit
 // ---------- остальные вкладки ----------
 
 @Composable
-private fun TabHeader(title: String, subtitle: String) {
+internal fun TabHeader(title: String, subtitle: String) {
     val c = LocalCipher.current
     Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = 22.dp)) {
         Text(buildAnnotatedString { append(title); withStyle(SpanStyle(color = c.accent)) { append(".") } }, color = c.text, fontSize = 28.sp, fontWeight = FontWeight(560), letterSpacing = (-0.6).sp)
@@ -390,27 +424,7 @@ private fun PlaceholderTab(title: String, subtitle: String, text: String, icon: 
 }
 
 @Composable
-private fun SettingsTab() {
-    val c = LocalCipher.current
-    val repo = CipherionApp.repo
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val me = repo.me
-    Column(Modifier.fillMaxSize()) {
-        TabHeader("Настройки", "Профиль и приложение")
-        Column(Modifier.fillMaxWidth().padding(24.dp).glass(RoundedCornerShape(20.dp), c).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Avatar(me?.name ?: "?", me?.avatar, 84.dp)
-            Text(me?.name ?: "", color = c.text, fontSize = 20.sp, fontWeight = FontWeight(650), modifier = Modifier.padding(top = 12.dp))
-            Text("@" + (me?.username ?: ""), color = c.muted, fontSize = 13.sp)
-            GlassAction(Icons.Outlined.OpenInBrowser, "Все настройки на сайте") { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(repo.api.origin + "/"))) }
-            GlassAction(Icons.AutoMirrored.Outlined.Logout, "Выйти", c.danger) { scope.launch { repo.signOut() } }
-        }
-        Text("Cipherion для Android ${BuildConfig.VERSION_NAME}", color = c.muted, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-    }
-}
-
-@Composable
-private fun GlassAction(icon: ImageVector, label: String, tint: Color? = null, onClick: () -> Unit) {
+internal fun GlassAction(icon: ImageVector, label: String, tint: Color? = null, onClick: () -> Unit) {
     val c = LocalCipher.current
     Row(Modifier.padding(top = 14.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(50)).background(c.text.copy(alpha = .06f)).border(1.dp, c.line, RoundedCornerShape(50))
         .clickable(onClick = onClick).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {

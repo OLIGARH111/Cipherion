@@ -7,6 +7,7 @@ import io.cipherion.app.CipherionApp
 import io.cipherion.app.data.Chat
 import io.cipherion.app.data.Member
 import io.cipherion.app.data.Message
+import io.cipherion.app.data.Poll
 import io.cipherion.app.data.SendState
 import io.cipherion.app.data.Story
 import io.cipherion.app.data.StoryEvent
@@ -55,6 +56,14 @@ class ScreenshotTest {
         msg("m5", "c1", me, "Будут, в следующем этапе", 5 * 60_000),
         msg("m9", "c1", anna, "До встречи в 7! 🎉", 120_000),
     )
+    private val group = listOf(
+        msg("g0", "c2", anna, "Собираемся в субботу — проголосуйте 👇", 40 * 60_000),
+        Message("g2", "c2", anna.id, anna, "poll", "Где встречаемся?", now - 39 * 60_000, encrypted = true, clientId = "g2",
+            poll = Poll(listOf("Кофейня у парка", "Коворкинг", "Онлайн"), mapOf(0 to 2, 1 to 1), listOf(0), "", "", false, false, true, false, 0, true, true, true, 3, null, null, false, false, emptyMap())),
+        msg("g3", "c2", max, "Я за кофейню ☕", 30 * 60_000),
+        Message("g4", "c2", me.id, me, "location", "{\"lat\":55.75222,\"lng\":37.61556,\"acc\":12}", now - 20 * 60_000, encrypted = true, clientId = "g4"),
+        msg("g5", "c2", anna, "Сборка для Android готова", 90_000),
+    )
     private val stories = listOf(Story("st1", cip, "text", null, "Новогоднее обновление", "#153d32", "#ffffff", now - 3_600_000, viewed = false, own = false))
     private val event = StoryEvent("Новый год", "🎄", "")
 
@@ -79,6 +88,20 @@ class ScreenshotTest {
         CipherionApp.repo.preview(me, chats, mapOf("c1" to thread), stories, event)
         rule.setContent { CipherionTheme(dark = true) { ChatScreen("c1", null, onBack = {}) } }
         rule.waitForIdle(); save("chat")
+    }
+
+    @Test
+    fun groupChat() {
+        CipherionApp.repo.preview(me, chats, mapOf("c2" to group), stories, event)
+        rule.setContent { CipherionTheme(dark = true) { ChatScreen("c2", null, onBack = {}) } }
+        rule.waitForIdle(); save("chat-group")
+    }
+
+    @Test
+    fun settings() {
+        CipherionApp.repo.preview(me.copy(bio = "Пишу нативный клиент Cipherion"), chats, emptyMap())
+        rule.setContent { CipherionTheme(dark = true) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.ambient(LocalCipher.current)) { SettingsTab() } } }
+        rule.waitForIdle(); save("settings")
     }
 
     @Test

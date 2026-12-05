@@ -12,6 +12,8 @@ data class User(
     val lastSeen: Long = 0,
     val verified: Boolean = false,
     val bot: Boolean = false,
+    val bio: String? = null,
+    val vip: Boolean = false,
 ) {
     companion object {
         fun parse(o: JSONObject?): User? = o?.let {
@@ -24,6 +26,8 @@ data class User(
                 lastSeen = it.optLong("lastSeen"),
                 verified = it.optBoolean("verified"),
                 bot = it.optBoolean("bot"),
+                vip = it.optBoolean("vip"),
+                bio = it.optString("bio").ifBlank { null }?.takeUnless { b -> b == "null" },
             )
         }
     }
@@ -55,7 +59,26 @@ data class Message(
     val clientId: String? = null,
     val state: SendState = SendState.SENT,
     val raw: JSONObject? = null,
+    /** Ключ и настоящие имя/тип зашифрованного вложения (приходят внутри шифртекста, как m.file на сайте). */
+    val file: FileMeta? = null,
+    val mediaSize: Long = 0,
+    /** Волна голосового: 48 букв a–v. */
+    val wave: String? = null,
+    /** Файл на телефоне, пока вложение отправляется. */
+    val localPath: String? = null,
+    val localType: String? = null,
+    val pinned: Boolean = false,
+    val poll: Poll? = null,
+    val sticker: Sticker? = null,
+    /** До какого момента идёт трансляция геопозиции (live_until). */
+    val liveUntil: Long = 0,
 ) {
+    val sealedMedia: Boolean get() = mediaType == SEALED_TYPE
+    /** Имя и тип вложения для показа: у зашифрованного — из шифртекста. */
+    val shownName: String get() = file?.name ?: mediaName ?: "Файл"
+    val shownType: String get() = file?.type ?: localType ?: mediaType ?: "application/octet-stream"
+    val shownSize: Long get() = file?.size ?: mediaSize
+
     val preview: String
         get() = when {
             deleted -> "Сообщение удалено"
@@ -64,10 +87,12 @@ data class Message(
             kind == "video" -> "🎬 Видео" + (if (body.isNotBlank()) " · $body" else "")
             kind == "voice" -> "🎤 Голосовое сообщение"
             kind == "round" -> "📹 Видеосообщение"
-            kind == "file" -> "📎 " + (mediaName ?: "Файл")
-            kind == "sticker" -> "Стикер"
-            kind == "poll" -> "📊 Опрос"
-            kind == "location" -> "📍 Геопозиция"
+            kind == "file" -> "📎 " + shownName
+            kind == "sticker" -> sticker?.label?.let { "$it Стикер" } ?: "Стикер"
+            poll?.checklist == true -> "☑️ " + body.ifBlank { "Чек-лист" }
+            kind == "poll" -> "📊 " + body.ifBlank { "Опрос" }
+            kind == "location" -> if (liveUntil > System.currentTimeMillis()) "📍 Геопозиция в реальном времени" else "📍 Геопозиция"
+            kind == "treat" -> "🍬 Сладость или гадость?"
             else -> body
         }
 
@@ -100,6 +125,13 @@ data class Message(
                 myReaction = o.optString("myReaction").ifBlank { null }?.takeUnless { it == "null" },
                 clientId = o.optString("clientMessageId").ifBlank { null }?.takeUnless { it == "null" },
                 raw = o,
+                file = FileMeta.parse(o.optJSONObject("_file")),
+                mediaSize = media?.optLong("size") ?: 0,
+                wave = o.optString("wave").takeIf { Regex("^[a-v]{8,128}$").matches(it) },
+                pinned = o.optBoolean("pinned") || o.optInt("pinned") == 1,
+                poll = Poll.parse(o.optJSONObject("poll"), o.optJSONObject("_p")),
+                sticker = Sticker.parse(o.optJSONObject("sticker"), o.optString("kind"), o.optString("body")),
+                liveUntil = o.optLong("live_until"),
             )
         }
     }
@@ -120,7 +152,14 @@ data class Chat(
     val memberCount: Int,
     val draft: String?,
     val verified: Boolean,
+    val canPin: Boolean = true,
+    val canEdit: Boolean = true,
+    val canDelete: Boolean = true,
+    val myRole: String = "",
+    val about: String = "",
 ) {
+    val owner get() = myRole == "owner"
+    val staff get() = myRole == "owner" || myRole == "admin"
     val sortTime: Long get() = last?.created ?: created
     val isGroup get() = kind == "group"
     val isChannel get() = kind == "channel"
@@ -153,6 +192,11 @@ data class Chat(
                 memberCount = o.optInt("member_count", members.size),
                 draft = o.opt("draft").let { d -> when (d) { is JSONObject -> d.optString("body"); is String -> d; else -> null } }?.ifBlank { null },
                 verified = peer?.verified == true,
+                canPin = o.optBoolean("canPin", true),
+                canEdit = o.optBoolean("canEdit", true),
+                canDelete = o.optBoolean("canDelete", true),
+                myRole = members.firstOrNull { it.user.id == me }?.role ?: "",
+                about = o.optString("about").takeUnless { it == "null" }.orEmpty(),
             )
         }
     }
@@ -175,3 +219,101 @@ data class Story(
 
 /** Сезонное событие в ленте историй (GET /api/stories/event). */
 data class StoryEvent(val title: String, val emoji: String, val text: String)
+
+const val SEALED_TYPE = "application/x-cipherion-sealed"
+
+/** Метаданные зашифрованного файла, как в public/sealed-media.js: {k, iv, n, m, s}. */
+data class FileMeta(val key: String, val iv: String, val name: String, val type: String, val size: Long) {
+    fun toJson(): JSONObject = JSONObject().put("k", key).put("iv", iv).put("n", name).put("m", type).put("s", size)
+    companion object {
+        fun parse(o: JSONObject?): FileMeta? {
+            if (o == null || o.optString("k").isBlank() || o.optString("iv").isBlank()) return null
+            return FileMeta(o.optString("k"), o.optString("iv"), o.optString("n", "file").take(200), o.optString("m", "application/octet-stream").take(100), o.optLong("s"))
+        }
+    }
+}
+
+/** Координаты из тела сообщения kind=location: {"lat","lng","acc"} (как parseLocation на сайте). */
+data class GeoPoint(val lat: Double, val lng: Double, val acc: Int) {
+    companion object {
+        fun parse(body: String): GeoPoint? = runCatching {
+            val o = JSONObject(body)
+            val lat = o.getDouble("lat"); val lng = o.getDouble("lng")
+            if (lat.isNaN() || lng.isNaN() || lat !in -90.0..90.0 || lng !in -180.0..180.0) null else GeoPoint(lat, lng, o.optInt("acc"))
+        }.getOrNull()
+    }
+}
+
+/** Стикер: id в теле сообщения, картинка — poster или /api/stickers/<id>/file. */
+data class Sticker(val id: String, val poster: String?, val label: String?) {
+    val path: String get() = poster ?: ("/api/stickers/" + java.net.URLEncoder.encode(id, "UTF-8") + "/file")
+    companion object {
+        fun parse(o: JSONObject?, kind: String, body: String): Sticker? {
+            if (kind != "sticker") return null
+            val id = o?.optString("id")?.ifBlank { null } ?: body.takeIf { Regex("^[a-zA-Z0-9_-]{1,100}$").matches(it) } ?: return null
+            fun str(k: String) = o?.optString(k)?.ifBlank { null }?.takeUnless { it == "null" }
+            return Sticker(id, str("poster"), str("label"))
+        }
+    }
+}
+
+/**
+ * Опрос в том виде, в каком его отдаёт сервер (server/polls.js → view). В зашифрованном
+ * чате варианты на сервере — номера «1», «2»…, а настоящие тексты лежат в шифртексте (p.o, p.d, p.x).
+ */
+data class Poll(
+    val options: List<String>,
+    val counts: Map<Int, Int>,
+    val mine: List<Int>,
+    val description: String,
+    val explanation: String,
+    val multiple: Boolean,
+    val quiz: Boolean,
+    val anonymous: Boolean,
+    val closed: Boolean,
+    val ends: Long,
+    val resultsVisible: Boolean,
+    val showCount: Boolean,
+    val showPercent: Boolean,
+    val total: Int?,
+    val correct: Int?,
+    val score: Int?,
+    val checklist: Boolean,
+    val shuffle: Boolean,
+    /** Чек-лист: какие пункты отмечены и кем. */
+    val done: Map<Int, String>,
+) {
+    val votes: Int get() = counts.values.sum()
+
+    companion object {
+        fun parse(o: JSONObject?, sealed: JSONObject?): Poll? {
+            o ?: return null
+            val base = sealed?.optJSONArray("o")?.let { a -> (0 until a.length()).map { a.optString(it).take(150) } }.orEmpty()
+            val raw = o.optJSONArray("options") ?: JSONArray()
+            val options = (0 until raw.length()).map { i ->
+                val t = raw.optString(i)
+                when {
+                    i < base.size -> base[i]
+                    t.startsWith("e1:") -> "🔒 Пункт зашифрован"
+                    else -> t
+                }
+            }
+            val counts = mutableMapOf<Int, Int>()
+            o.optJSONArray("counts")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { counts[it.optInt("choice")] = it.optInt("n") } }
+            val mine = o.optJSONArray("mine")?.let { a -> (0 until a.length()).map { a.optInt(it) } }.orEmpty()
+            val done = mutableMapOf<Int, String>()
+            o.optJSONArray("done")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { done[it.optInt("item")] = it.optString("name") } }
+            fun intOrNull(k: String) = if (o.isNull(k) || !o.has(k)) null else o.optInt(k)
+            return Poll(
+                options = options, counts = counts, mine = mine,
+                description = sealed?.optString("d")?.take(1000) ?: o.optString("description"),
+                explanation = sealed?.optString("x")?.take(1000)?.takeIf { !o.isNull("explanation") } ?: o.optString("explanation").takeUnless { o.isNull("explanation") }.orEmpty(),
+                multiple = o.optBoolean("multiple"), quiz = o.optBoolean("quiz"), anonymous = o.optBoolean("anonymous"),
+                closed = o.optBoolean("closed"), ends = o.optLong("ends"), resultsVisible = o.optBoolean("resultsVisible", true),
+                showCount = o.optBoolean("showCount", true), showPercent = o.optBoolean("showPercent", true),
+                total = intOrNull("total"), correct = intOrNull("correct"), score = intOrNull("score"),
+                checklist = o.optBoolean("checklist"), shuffle = o.optBoolean("shuffle"), done = done,
+            )
+        }
+    }
+}

@@ -46,8 +46,23 @@ class E2ECompatTest {
         // Для проверки веб-реализацией: node android/tools/e2e-vectors.mjs verify <файл>
         System.getenv("E2E_NATIVE_VECTOR")?.let { path ->
             File(path).writeText(JSONObject().put("chat", chat).put("body", body).put("recipientDevice", "dev-peer")
-                .put("recipientEcdhPkcs8", E2E.b64(peer.private.encoded)).put("senderEcdsa", senderRaw).put("envelope", env.toJson()).toString())
+                .put("recipientEcdhPkcs8", E2E.b64(peer.private.encoded)).put("senderEcdsa", senderRaw).put("envelope", env.toJson())
+                .put("file", sealedFileVector()).toString())
         }
+    }
+
+    /** Зашифрованное вложение: браузер должен открыть его тем же sealedURL(). */
+    private fun sealedFileVector(): JSONObject {
+        val plain = ByteArray(5000) { (it * 31 % 251).toByte() }
+        val s = io.cipherion.app.crypto.SealedFile.encrypt(plain)
+        return JSONObject().put("k", E2E.b64(s.key)).put("iv", E2E.b64(s.iv)).put("data", E2E.b64(s.data)).put("plain", E2E.b64(plain))
+    }
+
+    @Test
+    fun sealedFileRoundTrip() {
+        val plain = "фото".toByteArray()
+        val s = io.cipherion.app.crypto.SealedFile.encrypt(plain)
+        assertTrue(plain.contentEquals(io.cipherion.app.crypto.SealedFile.decrypt(s.data, s.key, s.iv)))
     }
 
     @Test

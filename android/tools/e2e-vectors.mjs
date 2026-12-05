@@ -24,7 +24,12 @@ if(process.argv[2]==='verify'){
   const raw=await subtle.decrypt({name:'AES-GCM',iv:unb64(slot.iv)},await wrappingKey(priv,e.eph,v.chat,slot.d),unb64(slot.k));
   const content=await subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
   const plain=JSON.parse(dec.decode(await subtle.decrypt({name:'AES-GCM',iv:unb64(e.iv),additionalData:enc.encode('cipherion-e2e-v1|'+v.chat)},content,unb64(e.ct))));
-  if(plain.b!==v.body)throw new Error('body mismatch');console.log('web opened native envelope:',plain.b);process.exit(0);
+  if(plain.b!==v.body)throw new Error('body mismatch');console.log('web opened native envelope:',plain.b);
+  if(v.file){// Как sealedURL() в public/sealed-media.js.
+    const fk=await subtle.importKey('raw',unb64(v.file.k),'AES-GCM',false,['decrypt']);
+    const out=new Uint8Array(await subtle.decrypt({name:'AES-GCM',iv:unb64(v.file.iv),additionalData:enc.encode('cipherion-file-v1')},fk,unb64(v.file.data)));
+    if(Buffer.compare(Buffer.from(out),Buffer.from(unb64(v.file.plain)))!==0)throw new Error('file mismatch');console.log('web opened native file:',out.length,'bytes');}
+  process.exit(0);
 }
 const chat='3f1c2a7e-0b4d-4c55-9a1e-6d2f8b9c0a11',from='11111111-2222-3333-4444-555555555555',to='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 const body='Привет из веба! 🔐 "кавычки" \\ и\nперенос';

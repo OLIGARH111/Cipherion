@@ -35,6 +35,7 @@ import io.cipherion.app.ui.LocalCipher
 class MainActivity : ComponentActivity() {
     private var openChat by mutableStateOf<String?>(null)
     private var shared by mutableStateOf<String?>(null)
+    private var sharedUris by mutableStateOf<List<android.net.Uri>>(emptyList())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
@@ -43,11 +44,18 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         val repo = CipherionApp.repo
         setContent {
-            CipherionTheme {
+            val settings by repo.settings.collectAsState()
+            val dark = settings.optString("theme") != "White"
+            LaunchedEffect(dark) {
+                val bars = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT) else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+            }
+            CipherionTheme(dark = dark) {
                 val c = LocalCipher.current
                 val auth by repo.auth.collectAsState()
                 var current by rememberSaveable { mutableStateOf<String?>(null) }
                 var draft by rememberSaveable { mutableStateOf<String?>(null) }
+                var files by androidx.compose.runtime.remember { mutableStateOf<List<android.net.Uri>>(emptyList()) }
                 LaunchedEffect(openChat) { openChat?.let { current = it; openChat = null } }
                 LaunchedEffect(current) { current?.let { Notifications.clear(this@MainActivity, it) } }
                 Box(Modifier.fillMaxSize().background(c.bg)) {
@@ -58,8 +66,9 @@ class MainActivity : ComponentActivity() {
                             if (targetState != null) (slideInHorizontally(tween(220)) { it } + fadeIn(tween(220))) togetherWith (slideOutHorizontally(tween(220)) { -it / 4 } + fadeOut(tween(220)))
                             else (slideInHorizontally(tween(220)) { -it / 4 } + fadeIn(tween(220))) togetherWith (slideOutHorizontally(tween(220)) { it } + fadeOut(tween(220)))
                         }) { chat ->
-                            if (chat == null) ChatListScreen(onOpen = { id -> draft = shared; shared = null; current = id }, sharedText = shared, onShareDone = { shared = null })
-                            else ChatScreen(chat, draft, onBack = { current = null; draft = null })
+                            if (chat == null) ChatListScreen(onOpen = { id -> draft = shared?.ifBlank { null }; files = sharedUris; shared = null; sharedUris = emptyList(); current = id },
+                                sharedText = shared, onShareDone = { shared = null; sharedUris = emptyList() })
+                            else ChatScreen(chat, draft, files, onBack = { current = null; draft = null; files = emptyList() })
                         }
                     }
                 }
@@ -75,6 +84,16 @@ class MainActivity : ComponentActivity() {
     private fun handle(intent: Intent?) {
         intent ?: return
         intent.getStringExtra("chat")?.let { openChat = it }
-        if (intent.action == Intent.ACTION_SEND) intent.getStringExtra(Intent.EXTRA_TEXT)?.let { shared = it.take(4096) }
+        if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            val uris = if (intent.action == Intent.ACTION_SEND) listOfNotNull(intentUri(intent)) else intentUris(intent)
+            if (uris.isNotEmpty()) { sharedUris = uris.take(10); shared = intent.getStringExtra(Intent.EXTRA_TEXT)?.take(4096) ?: "" }
+            else intent.getStringExtra(Intent.EXTRA_TEXT)?.let { shared = it.take(4096) }
+        }
     }
+
+    @Suppress("DEPRECATION")
+    private fun intentUri(i: Intent): android.net.Uri? = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java) else i.getParcelableExtra(Intent.EXTRA_STREAM)
+    @Suppress("DEPRECATION")
+    private fun intentUris(i: Intent): List<android.net.Uri> = (if (Build.VERSION.SDK_INT >= 33) i.getParcelableArrayListExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java) else i.getParcelableArrayListExtra(Intent.EXTRA_STREAM)).orEmpty()
+
 }

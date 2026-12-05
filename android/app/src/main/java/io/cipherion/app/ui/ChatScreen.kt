@@ -5,6 +5,16 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.automirrored.outlined.Forward
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.automirrored.outlined.ArrowBackIos
@@ -61,6 +71,7 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -104,14 +115,13 @@ import io.cipherion.app.data.SendState
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private val MenuBg = Color(0xF2152520)
 private val composerEmoji = listOf("😀", "😂", "😍", "🥰", "😎", "🤔", "👍", "🙏", "🔥", "🎉", "❤️")
 private fun toast(ctx: android.content.Context, text: String) = android.widget.Toast.makeText(ctx, text, android.widget.Toast.LENGTH_SHORT).show()
 
-private val quickReactions = listOf("👍", "❤️", "🔥", "😂", "🙏", "🎉", "✨", "🚀")
+private val quickReactions = listOf("👍", "❤️", "🔥", "😂", "🙏", "🎉", "✨", "💎", "🚀", "🌟")
 
 @Composable
-fun ChatScreen(chatId: String, initialText: String?, onBack: () -> Unit) {
+fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.net.Uri> = emptyList(), onBack: () -> Unit) {
     val c = LocalCipher.current
     val repo = CipherionApp.repo
     val chats by repo.chats.collectAsState()
@@ -131,14 +141,51 @@ fun ChatScreen(chatId: String, initialText: String?, onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var emoji by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    var viewing by remember { mutableStateOf<Message?>(null) }
+    var forwarding by remember { mutableStateOf<List<Message>?>(null) }
+    var info by remember { mutableStateOf(false) }
+    var pinnedList by remember { mutableStateOf<List<Message>>(emptyList()) }
+    var pinnedIndex by remember { mutableStateOf(0) }
+    LaunchedEffect(chatId) { pinnedList = runCatching { repo.pinned(chatId) }.getOrDefault(emptyList()) }
+    var attachMenu by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf(initialFiles.map { u -> u to (context.contentResolver.getType(u)?.let { it.startsWith("image/") || it.startsWith("video/") } == true) }) }
+    val recorder = remember { io.cipherion.app.data.VoiceRecorder(context) }
+    var recording by remember { mutableStateOf(false) }
+    var recLevel by remember { mutableFloatStateOf(0f) }
+    var recCancel by remember { mutableStateOf(false) }
+    var cameraFile by remember { mutableStateOf<java.io.File?>(null) }
+    val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris -> if (uris.isNotEmpty()) picked = uris.map { it to true } }
+    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) picked = uris.map { it to false } }
+    val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> cameraFile?.let { f -> if (ok) picked = listOf(android.net.Uri.fromFile(f) to true) } }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) toast(context, "Удерживайте микрофон, чтобы записать голосовое") }
+    var askLocation by remember { mutableStateOf(false) }
+    var locating by remember { mutableStateOf(false) }
+    val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> if (r.values.any { it }) askLocation = true else toast(context, "Разрешите доступ к геопозиции в настройках") }
+    LaunchedEffect(recording) { while (recording) { recLevel = recorder.sample(); kotlinx.coroutines.delay(60) } }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { recorder.stop(cancel = true); VoicePlayer.stop() } }
     val clipboard = LocalClipboardManager.current
     val haptics = LocalHapticFeedback.current
 
     BackHandler(onBack = onBack)
+    if (askLocation) androidx.compose.material3.AlertDialog(onDismissRequest = { if (!locating) askLocation = false }, containerColor = MenuBg,
+        title = { Text("Геопозиция", color = c.text) },
+        text = { Text(if (locating) "Определяем геопозицию…" else "Координаты отправляются только в этот чат. В зашифрованных чатах они шифруются на вашем устройстве.", color = c.muted) },
+        confirmButton = {
+            androidx.compose.material3.TextButton(enabled = !locating, onClick = {
+                locating = true
+                scope.launch {
+                    runCatching { io.cipherion.app.data.Geo.current(context) }
+                        .onSuccess { loc -> if (loc == null) toast(context, "Не удалось определить геопозицию") else repo.sendLocation(chatId, loc.latitude, loc.longitude, loc.accuracy.toInt()) }
+                        .onFailure { toast(context, humanError(it)) }
+                    locating = false; askLocation = false
+                }
+            }) { Text("Отправить текущую", color = c.accent, fontWeight = FontWeight.SemiBold) }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(enabled = !locating, onClick = { askLocation = false }) { Text("Отмена", color = c.muted) } })
     LaunchedEffect(chatId) {
         repo.visibleChat = chatId
         repo.loadCachedMessages(chatId)
-        runCatching { repo.loadMessages(chatId) }.onFailure { error = it.message }
+        runCatching { repo.loadMessages(chatId) }.onFailure { if (repo.messages.value[chatId].isNullOrEmpty()) error = humanError(it) }
         repo.markRead(chatId)
     }
     androidx.compose.runtime.DisposableEffect(chatId) { onDispose { if (repo.visibleChat == chatId) repo.visibleChat = null } }
@@ -167,14 +214,32 @@ fun ChatScreen(chatId: String, initialText: String?, onBack: () -> Unit) {
                     chat.kind == "direct" -> chat.peer(me)?.let { if (it.bot) "бот" else lastSeen(it.online, it.lastSeen) } ?: ""
                     else -> members(chat.memberCount, chat.isChannel)
                 }
-                Column(Modifier.align(Alignment.Center).widthIn(min = 150.dp, max = 250.dp).height(56.dp).glass(RoundedCornerShape(28.dp), c).padding(horizontal = 28.dp),
+                Column(Modifier.align(Alignment.Center).widthIn(min = 150.dp, max = 250.dp).height(56.dp).glass(RoundedCornerShape(28.dp), c).clickable { info = true }.padding(horizontal = 28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Text(chat.title, color = c.text, fontWeight = FontWeight(650), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
                     if (sub.isNotEmpty()) Text(sub, color = if (typing != null || sub == "в сети") c.accent else c.muted, fontSize = 13.sp, maxLines = 1, lineHeight = 16.sp)
                 }
-                Box(Modifier.align(Alignment.CenterEnd).size(56.dp).glass(CircleShape, c), contentAlignment = Alignment.Center) {
+                Box(Modifier.align(Alignment.CenterEnd).size(56.dp).glass(CircleShape, c).clickable { info = true }, contentAlignment = Alignment.Center) {
                     Avatar(chat.title, chat.avatar, 48.dp, saved = chat.kind == "saved")
                 }
+            }
+        }
+
+        // Закреплённые сообщения (.pinned-bar): касание — к сообщению и к следующему закреплённому.
+        if (pinnedList.isNotEmpty()) {
+            val idx = pinnedIndex.coerceIn(0, pinnedList.lastIndex)
+            val pm = pinnedList[idx]
+            Row(Modifier.padding(horizontal = 8.dp).padding(bottom = 4.dp).fillMaxWidth().glass(RoundedCornerShape(18.dp), c, shadow = false).clickable {
+                val pos = reversed.indexOfFirst { it.id == pm.id }
+                if (pos >= 0) scope.launch { list.animateScrollToItem(pos) }
+                pinnedIndex = (idx + 1) % pinnedList.size
+            }.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(3.dp).height(32.dp).clip(RoundedCornerShape(2.dp)).background(c.accent))
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text("Закреплённое сообщение" + if (pinnedList.size > 1) " #${pinnedList.size - idx}" else "", color = c.accent, fontSize = 13.sp, fontWeight = FontWeight(650))
+                    Text(pm.preview.replace('\n', ' '), color = c.text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Icon(Icons.Outlined.PushPin, null, tint = c.muted, modifier = Modifier.size(18.dp))
             }
         }
 
@@ -192,7 +257,7 @@ fun ChatScreen(chatId: String, initialText: String?, onBack: () -> Unit) {
                         Bubble(m, mine, chat, me, replied, first = newDay || !grouped(older, m), tail = !grouped(newer, m),
                             onLong = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); selected = m },
                             onSwipeReply = { if (m.state == SendState.SENT && !m.deleted) { replyTo = m; editing = null } },
-                            onRetry = { repo.retry(m) })
+                            onRetry = { repo.retry(m) }, onOpenMedia = { viewing = it })
                     }
                 }
             }
@@ -223,10 +288,33 @@ fun ChatScreen(chatId: String, initialText: String?, onBack: () -> Unit) {
                 if (emoji) Row(Modifier.padding(bottom = 6.dp).fillMaxWidth().glass(RoundedCornerShape(22.dp), c, shadow = false).padding(6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     composerEmoji.forEach { e -> Text(e, fontSize = 24.sp, modifier = Modifier.clip(CircleShape).clickable { text += e }.padding(5.dp)) }
                 }
+                if (attachMenu) Row(Modifier.padding(bottom = 6.dp).fillMaxWidth().glass(RoundedCornerShape(22.dp), c, shadow = false).padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    AttachItem(Icons.Outlined.Image, "Фото и видео") { attachMenu = false; pickMedia.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
+                    AttachItem(Icons.Outlined.PhotoCamera, "Камера") {
+                        attachMenu = false
+                        val f = repo.media.fileFor("camera-${System.currentTimeMillis()}.jpg"); cameraFile = f
+                        runCatching { takePhoto.launch(androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", f)) }.onFailure { toast(context, "Камера недоступна") }
+                    }
+                    AttachItem(Icons.Outlined.AttachFile, "Файл") { attachMenu = false; pickFile.launch(arrayOf("*/*")) }
+                    AttachItem(Icons.Outlined.LocationOn, "Геопозиция") {
+                        attachMenu = false
+                        val granted = listOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)
+                            .any { androidx.core.content.ContextCompat.checkSelfPermission(context, it) == android.content.pm.PackageManager.PERMISSION_GRANTED }
+                        if (granted) askLocation = true
+                        else locationPermission.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+                    }
+                }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(Modifier.size(48.dp).glass(CircleShape, c).clickable { toast(context, "Вложения появятся в следующем обновлении приложения") }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(48.dp).glass(CircleShape, c).clickable { attachMenu = !attachMenu; emoji = false }, contentAlignment = Alignment.Center) {
                         Icon(Icons.Outlined.Add, "Прикрепить", tint = c.text, modifier = Modifier.size(26.dp))
                     }
+                    if (recording) Row(Modifier.weight(1f).height(48.dp).glass(RoundedCornerShape(24.dp), c).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(c.danger))
+                        var secs by remember { mutableStateOf(0L) }
+                        LaunchedEffect(Unit) { while (true) { secs = (System.currentTimeMillis() - recorder.started) / 1000; kotlinx.coroutines.delay(250) } }
+                        Text("%d:%02d".format(secs / 60, secs % 60), color = c.text, fontSize = 15.sp, modifier = Modifier.padding(start = 10.dp))
+                        Text(if (recCancel) "Отпустите — запись удалится" else "‹ Влево — отмена", color = if (recCancel) c.danger else c.muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f))
+                    } else
                     Row(Modifier.weight(1f).heightIn(min = 48.dp).glass(RoundedCornerShape(24.dp), c).padding(start = 15.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
                             if (text.isEmpty()) Text(if (chat?.isChannel == true) "Публикация" else "Сообщение", color = c.muted, fontSize = 16.sp)
@@ -239,18 +327,39 @@ fun ChatScreen(chatId: String, initialText: String?, onBack: () -> Unit) {
                     }
                     val canSend = text.isNotBlank()
                     val scale by animateFloatAsState(if (canSend) 1f else 0.85f, label = "send")
-                    Box(Modifier.size(48.dp).then(if (canSend) Modifier.clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF9BE3C4), c.accent, Color(0xFF5FB592)))) else Modifier.glass(CircleShape, c))
-                        .clickable {
-                            val value = text.trim()
-                            if (value.isEmpty()) { toast(context, "Голосовые сообщения появятся в следующем обновлении"); return@clickable }
-                            val e = editing
-                            if (e != null) scope.launch { runCatching { repo.edit(e, value) }.onFailure { error = it.message } }
-                            else repo.send(chatId, value, replyTo?.id)
-                            text = ""; replyTo = null; editing = null; emoji = false
-                            scope.launch { list.animateScrollToItem(0) }
-                        }, contentAlignment = Alignment.Center) {
+                    val sendMod = if (canSend) Modifier.clickable {
+                        val value = text.trim()
+                        val e = editing
+                        if (e != null) scope.launch { runCatching { repo.edit(e, value) }.onFailure { error = humanError(it) } }
+                        else repo.send(chatId, value, replyTo?.id)
+                        text = ""; replyTo = null; editing = null; emoji = false
+                        scope.launch { list.animateScrollToItem(0) }
+                    } else Modifier.pointerInput(Unit) {
+                        // Удерживать — запись, отпустить — отправить, увести палец влево — отменить (как на сайте).
+                        awaitEachGesture {
+                            val down = awaitFirstDown()
+                            if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                micPermission.launch(android.Manifest.permission.RECORD_AUDIO); return@awaitEachGesture
+                            }
+                            if (runCatching { recorder.start() }.isFailure) { toast(context, "Не удалось включить микрофон"); return@awaitEachGesture }
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            recording = true; recCancel = false
+                            while (true) {
+                                val ev = awaitPointerEvent()
+                                val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                recCancel = ch.position.x - down.position.x < -size.width * 2.5f
+                                if (!ch.pressed) break
+                            }
+                            recording = false
+                            val result = recorder.stop(cancel = recCancel)
+                            if (result != null) repo.sendFile(chatId, io.cipherion.app.data.Outgoing(result.first, "audio/mp4", result.first.name), "voice", replyTo = replyTo?.id, wave = result.second).also { replyTo = null }
+                            else if (!recCancel) toast(context, "Слишком короткая запись")
+                        }
+                    }
+                    Box(Modifier.size(48.dp).then(if (canSend) Modifier.clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF9BE3C4), c.accent, Color(0xFF5FB592))))
+                        else if (recording) Modifier.clip(CircleShape).background(c.danger) else Modifier.glass(CircleShape, c)).then(sendMod), contentAlignment = Alignment.Center) {
                         if (canSend) Icon(if (editing != null) Icons.Default.Check else Icons.Default.ArrowUpward, "Отправить", tint = c.onAccent, modifier = Modifier.size((24 * scale).dp))
-                        else Icon(Icons.Outlined.Mic, "Голосовое", tint = c.text, modifier = Modifier.size(25.dp))
+                        else Icon(Icons.Outlined.Mic, "Голосовое — удерживайте", tint = if (recording) Color.White else c.text, modifier = Modifier.size((25 * (1f + recLevel * .25f)).dp))
                     }
                 }
             }
@@ -258,6 +367,24 @@ fun ChatScreen(chatId: String, initialText: String?, onBack: () -> Unit) {
             Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp).height(48.dp).glass(RoundedCornerShape(24.dp), c), contentAlignment = Alignment.Center) {
                 Text(if (chat.isChannel) "Только администраторы публикуют в канале" else "Отправка сообщений недоступна", color = c.muted, fontSize = 14.sp)
             }
+        }
+    }
+
+    viewing?.let { m -> MediaViewer(m) { viewing = null } }
+    if (picked.isNotEmpty()) AttachPreview(picked, initialCaption = text, onDismiss = { picked = emptyList() }) { items, caption ->
+        picked = emptyList(); text = ""
+        scope.launch {
+            items.forEachIndexed { i, (uri, visual) ->
+                runCatching {
+                    val type = context.contentResolver.getType(uri) ?: (if (uri.scheme == "file") "image/jpeg" else "")
+                    val photo = visual && type.startsWith("image/") && type != "image/gif"
+                    val out = repo.media.prepare(uri, asPhoto = photo)
+                    val kind = when { photo -> "photo"; visual && out.type.startsWith("video/") -> "video"; visual && out.type.startsWith("image/") -> "photo"; else -> "file" }
+                    repo.sendFile(chatId, out, kind, caption = if (i == 0) caption else "", replyTo = if (i == 0) replyTo?.id else null)
+                }.onFailure { error = humanError(it) }
+            }
+            replyTo = null
+            list.animateScrollToItem(0)
         }
     }
 
@@ -272,21 +399,30 @@ fun ChatScreen(chatId: String, initialText: String?, onBack: () -> Unit) {
                     if (m.state == SendState.SENT && !m.deleted) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         quickReactions.forEach { e ->
                             Text(e, fontSize = 26.sp, modifier = Modifier.clip(CircleShape).background(if (m.myReaction == e) c.accent.copy(alpha = .25f) else Color.Transparent)
-                                .clickable { selected = null; scope.launch { runCatching { repo.react(m, e) }.onFailure { error = it.message } } }.padding(4.dp))
+                                .clickable { selected = null; scope.launch { runCatching { repo.react(m, e) }.onFailure { error = humanError(it) } } }.padding(4.dp))
                         }
                     }
-                    MenuItem(Icons.AutoMirrored.Filled.Reply, "Ответить", m.state == SendState.SENT && !m.deleted) { replyTo = m; editing = null; selected = null }
-                    MenuItem(Icons.Default.ContentCopy, "Копировать", m.body.isNotBlank() && !m.locked) { clipboard.setText(AnnotatedString(m.body)); selected = null }
-                    MenuItem(Icons.Default.Edit, "Изменить", mine && m.kind == "text" && m.state == SendState.SENT && !m.deleted && !m.locked) { editing = m; replyTo = null; text = m.body; selected = null }
-                    MenuItem(Icons.Default.Delete, "Удалить", (mine || chat?.let { it.isGroup || it.isChannel } == true) && !m.deleted, c.danger) { confirmDelete = m; selected = null }
+                    val sent = m.state == SendState.SENT && !m.deleted
+                    val channel = chat?.isChannel == true
+                    MenuItem(Icons.AutoMirrored.Filled.Reply, "Ответить", sent && chat?.canPost != false) { replyTo = m; editing = null; selected = null }
+                    MenuItem(Icons.Default.ContentCopy, "Копировать текст", m.body.isNotBlank() && !m.locked && m.kind != "sticker") { clipboard.setText(AnnotatedString(m.body)); selected = null }
+                    MenuItem(Icons.AutoMirrored.Outlined.Forward, "Переслать", sent && !m.locked) { forwarding = listOf(m); selected = null }
+                    MenuItem(Icons.Outlined.PushPin, if (m.pinned) "Открепить" else "Закрепить", sent && (!channel || chat?.canPin == true)) {
+                        selected = null; scope.launch { runCatching { repo.pinMessage(m, !m.pinned); pinnedList = repo.pinned(chatId) }.onFailure { error = humanError(it) } }
+                    }
+                    MenuItem(Icons.Default.Edit, "Изменить", sent && !m.locked && (if (channel) chat?.canEdit == true else mine) && (m.kind == "text" || m.body.isNotBlank() || m.mediaId != null)) { editing = m; replyTo = null; text = m.body; selected = null }
+                    MenuItem(Icons.Default.Delete, "Удалить", !m.deleted && (if (channel) chat?.canDelete == true else (mine || chat?.canDelete == true)), c.danger) { confirmDelete = m; selected = null }
                 }
             },
         )
     }
+    forwarding?.let { list -> ForwardPicker(list, onClose = { forwarding = null }) { toast(context, it) } }
+    if (info && chat != null) ChatInfoScreen(chat, onClose = { info = false }, onGone = { info = false; onBack() })
+
     confirmDelete?.let { m ->
         AlertDialog(onDismissRequest = { confirmDelete = null }, containerColor = MenuBg,
             title = { Text("Удалить сообщение?") }, text = { Text("Сообщение удалится у всех участников чата.") },
-            confirmButton = { TextButton({ confirmDelete = null; scope.launch { runCatching { repo.delete(m) }.onFailure { error = it.message } } }) { Text("Удалить", color = c.danger) } },
+            confirmButton = { TextButton({ confirmDelete = null; scope.launch { runCatching { repo.delete(m) }.onFailure { error = humanError(it) } } }) { Text("Удалить", color = c.danger) } },
             dismissButton = { TextButton({ confirmDelete = null }) { Text("Отмена") } })
     }
 }
@@ -335,13 +471,15 @@ private fun TextWithFooter(text: @Composable (onLayout: (androidx.compose.ui.tex
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Bubble(m: Message, mine: Boolean, chat: Chat?, me: String, replied: Message?, first: Boolean, tail: Boolean, onLong: () -> Unit, onSwipeReply: () -> Unit, onRetry: () -> Unit) {
+private fun Bubble(m: Message, mine: Boolean, chat: Chat?, me: String, replied: Message?, first: Boolean, tail: Boolean, onLong: () -> Unit, onSwipeReply: () -> Unit, onRetry: () -> Unit, onOpenMedia: (Message) -> Unit = {}) {
     val c = LocalCipher.current
     val showAuthor = !mine && chat != null && chat.isGroup && first
     var drag by remember { mutableFloatStateOf(0f) }
     val shape = remember(mine, tail) { BubbleShape(20.dp, if (!tail) 0 else if (mine) 1 else -1) }
     val maxW = (LocalConfiguration.current.screenWidthDp * 0.82f).dp
     val meta = if (mine) c.metaOut else c.metaIn
+    // Стикер показывается без пузыря, как на сайте.
+    val bare = m.kind == "sticker" && m.sticker != null && !m.deleted
 
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 18.dp)
@@ -358,8 +496,8 @@ private fun Bubble(m: Message, mine: Boolean, chat: Chat?, me: String, replied: 
         }
         Column(
             Modifier.widthIn(max = maxW)
-                .shadow(1.dp, shape, ambientColor = Color(0x40000000), spotColor = Color(0x40000000))
-                .then(if (mine) Modifier.background(Brush.linearGradient(listOf(c.outTop, c.outBottom)), shape).border(1.dp, c.outLine, shape)
+                .then(if (bare) Modifier else Modifier.shadow(1.dp, shape, ambientColor = Color(0x40000000), spotColor = Color(0x40000000)))
+                .then(if (bare) Modifier else if (mine) Modifier.background(Brush.linearGradient(listOf(c.outTop, c.outBottom)), shape).border(1.dp, c.outLine, shape)
                       else Modifier.background(c.glass, shape).border(1.dp, c.hairline, shape))
                 .combinedClickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null,
                     onClick = { if (m.state == SendState.FAILED) onRetry() }, onLongClick = onLong)
@@ -379,13 +517,30 @@ private fun Bubble(m: Message, mine: Boolean, chat: Chat?, me: String, replied: 
                     }
                 }
             }
-            if (m.mediaId != null && !m.deleted && m.kind == "photo" && m.mediaType != "application/x-cipherion-sealed") {
-                AsyncImage(model = CipherionApp.repo.api.mediaUrl(m.mediaId), contentDescription = "Фото", imageLoader = CipherionApp.images, contentScale = ContentScale.Crop,
-                    modifier = Modifier.padding(bottom = 5.dp).widthIn(min = 160.dp, max = maxW).heightIn(max = 420.dp).clip(RoundedCornerShape(14.dp)))
+            if (!m.deleted && (m.mediaId != null || m.localPath != null)) when {
+                m.sealedMedia && m.file == null && m.localPath == null -> Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Lock, null, tint = c.muted, modifier = Modifier.size(20.dp))
+                    Column(Modifier.padding(start = 8.dp)) {
+                        Text("Зашифрованное вложение", color = c.text, fontSize = 14.sp)
+                        Text("Недоступно на этом устройстве", color = c.muted, fontSize = 12.sp)
+                    }
+                }
+                m.kind == "photo" -> PhotoContent(m, maxW - 26.dp) { onOpenMedia(m) }
+                m.kind == "video" || m.kind == "round" -> VideoContent(m, maxW - 26.dp, round = m.kind == "round") { onOpenMedia(m) }
+                m.kind == "voice" -> VoiceContent(m, mine)
+                else -> FileContent(m, mine)
             }
+            if (!m.deleted) when {
+                m.poll != null -> PollCard(m, mine, minOf(maxW - 26.dp, 280.dp))
+                m.kind == "location" -> LocationCard(m, mine, minOf(maxW - 26.dp, 260.dp))
+                bare -> StickerContent(m)
+            }
+            val hasMedia = !m.deleted && (m.mediaId != null || m.localPath != null)
             val body = when {
                 m.deleted -> "Сообщение удалено"
+                m.poll != null || bare || (m.kind == "location" && !m.locked) -> ""
                 m.kind == "text" || m.body.isNotBlank() -> m.body
+                hasMedia -> ""
                 else -> m.preview
             }
             TextWithFooter(
@@ -395,6 +550,7 @@ private fun Bubble(m: Message, mine: Boolean, chat: Chat?, me: String, replied: 
                 },
                 footer = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        if (m.pinned) Icon(Icons.Outlined.PushPin, "Закреплено", tint = meta, modifier = Modifier.size(11.dp))
                         if (m.encrypted) Icon(Icons.Outlined.Lock, "Зашифровано", tint = meta, modifier = Modifier.size(11.dp))
                         if (m.edited > 0) Text("изм.", color = meta, fontSize = 11.5.sp)
                         Text(time(m.created), color = meta, fontSize = 11.5.sp, lineHeight = 12.sp)
@@ -419,4 +575,43 @@ private fun Bubble(m: Message, mine: Boolean, chat: Chat?, me: String, replied: 
             }
         }
     }
+}
+
+@Composable
+private fun AttachItem(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    val c = LocalCipher.current
+    Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(46.dp).clip(CircleShape).background(c.accent.copy(alpha = .16f)), contentAlignment = Alignment.Center) { Icon(icon, null, tint = c.accent, modifier = Modifier.size(24.dp)) }
+        Text(label, color = c.text, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+/** Перед отправкой: миниатюры выбранного и подпись (как окно отправки файлов на сайте). */
+@Composable
+private fun AttachPreview(items: List<Pair<android.net.Uri, Boolean>>, initialCaption: String, onDismiss: () -> Unit, onSend: (List<Pair<android.net.Uri, Boolean>>, String) -> Unit) {
+    val c = LocalCipher.current
+    val context = LocalContext.current
+    var caption by remember { mutableStateOf(initialCaption) }
+    AlertDialog(onDismissRequest = onDismiss, containerColor = MenuBg,
+        title = { Text(if (items.size == 1) (if (items[0].second) "Отправить медиа" else "Отправить файл") else "Отправить ${items.size} шт.", color = c.text) },
+        text = {
+            Column {
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(items.size) { i ->
+                        val (uri, visual) = items[i]
+                        val type = context.contentResolver.getType(uri) ?: ""
+                        if (visual && !type.startsWith("video/")) AsyncImage(uri, null, contentScale = ContentScale.Crop, modifier = Modifier.size(if (items.size == 1) 220.dp else 96.dp).clip(RoundedCornerShape(12.dp)))
+                        else Box(Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)).background(c.text.copy(alpha = .06f)), contentAlignment = Alignment.Center) {
+                            Icon(if (type.startsWith("video/")) Icons.Default.PlayArrow else Icons.Outlined.AttachFile, null, tint = c.accent, modifier = Modifier.size(32.dp))
+                        }
+                    }
+                }
+                Box(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.text.copy(alpha = .06f)).padding(12.dp)) {
+                    if (caption.isEmpty()) Text("Подпись", color = c.muted, fontSize = 15.sp)
+                    BasicTextField(caption, { caption = it }, textStyle = TextStyle(color = c.text, fontSize = 15.sp), cursorBrush = SolidColor(c.accent), maxLines = 4, modifier = Modifier.fillMaxWidth())
+                }
+            }
+        },
+        confirmButton = { TextButton({ onSend(items, caption.trim()) }) { Text("Отправить", color = c.accent, fontWeight = FontWeight.SemiBold) } },
+        dismissButton = { TextButton(onDismiss) { Text("Отмена", color = c.muted) } })
 }

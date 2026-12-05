@@ -151,3 +151,10 @@ fun members(n: Int, channel: Boolean): String {
     val w = when { m10 == 1 && m100 != 11 -> word[0]; m10 in 2..4 && m100 !in 12..14 -> word[1]; else -> word[2] }
     return "$n $w"
 }
+
+/** Текст ошибки для человека: сетевые сбои без технических подробностей. */
+fun humanError(t: Throwable): String = when (t) {
+    is io.cipherion.app.data.ApiException -> t.message ?: "Ошибка сервера"
+    is java.io.IOException -> "Нет соединения с сервером"
+    else -> t.message ?: "Что-то пошло не так"
+}
