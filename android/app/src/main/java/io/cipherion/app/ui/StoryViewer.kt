@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,11 +54,12 @@ fun StoryViewer(stories: List<Story>, onClose: () -> Unit) {
     var index by remember { mutableIntStateOf(0) }
     val progress = remember { Animatable(0f) }
     val story = stories[index.coerceIn(0, stories.lastIndex)]
+    var paused by remember { mutableStateOf(false) }
     BackHandler(onBack = onClose)
-    LaunchedEffect(story.id) {
-        CipherionApp.repo.viewStory(story)
-        progress.snapTo(0f)
-        progress.animateTo(1f, tween(6000, easing = LinearEasing))
+    LaunchedEffect(story.id) { CipherionApp.repo.viewStory(story); progress.snapTo(0f) }
+    LaunchedEffect(story.id, paused) {
+        if (paused) return@LaunchedEffect
+        progress.animateTo(1f, tween(((1f - progress.value) * 6000).toInt().coerceAtLeast(1), easing = LinearEasing))
         if (index < stories.lastIndex) index++ else onClose()
     }
     Box(Modifier.fillMaxSize().background(Color.Black).pointerInput(stories) {
@@ -90,5 +92,6 @@ fun StoryViewer(stories: List<Story>, onClose: () -> Unit) {
                 Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onClose), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Close, "Закрыть", tint = Color.White) }
             }
         }
+        StoryFooter(story, Modifier.align(Alignment.BottomCenter), onPause = { paused = it }, onDeleted = { if (stories.size <= 1) onClose() else if (index < stories.lastIndex) index++ else index-- })
     }
 }

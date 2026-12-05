@@ -23,8 +23,8 @@ class CallService : Service() {
         const val INCOMING_CHANNEL = "calls-incoming"
         private const val ID = 7001
 
-        fun start(context: Context, title: String, video: Boolean) {
-            val i = Intent(context, CallService::class.java).putExtra("title", title).putExtra("video", video)
+        fun start(context: Context, title: String, video: Boolean, screen: Boolean = false) {
+            val i = Intent(context, CallService::class.java).putExtra("title", title).putExtra("video", video).putExtra("screen", screen)
             runCatching { ContextCompat.startForegroundService(context, i) }
         }
         fun stop(context: Context) { runCatching { context.stopService(Intent(context, CallService::class.java)) } }
@@ -50,7 +50,9 @@ class CallService : Service() {
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .build()
         val video = intent?.getBooleanExtra("video", false) == true
-        val type = if (Build.VERSION.SDK_INT >= 30) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or (if (video) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0) else 0
+        val screen = intent?.getBooleanExtra("screen", false) == true
+        val type = if (Build.VERSION.SDK_INT >= 30) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or (if (video) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0) or
+            (if (screen) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0) else 0
         runCatching { ServiceCompat.startForeground(this, ID, n, type) }.onFailure { stopSelf() }
         return START_NOT_STICKY
     }

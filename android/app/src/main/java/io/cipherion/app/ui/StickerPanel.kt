@@ -38,6 +38,11 @@ import coil.compose.AsyncImage
 import io.cipherion.app.CipherionApp
 import io.cipherion.app.data.Repository
 import io.cipherion.app.data.Sticker
+import io.cipherion.app.data.favoriteStickers
+import io.cipherion.app.data.gifs
+import io.cipherion.app.data.toggleFavoriteSticker
+import androidx.compose.foundation.combinedClickable
+import kotlinx.coroutines.launch
 
 private val panelEmoji = listOf(
     "😀", "😂", "🤣", "😊", "😍", "🥰", "😘", "😎", "🤔", "😴", "😢", "😭", "😡", "🤯", "🥳", "😇",
@@ -68,9 +73,12 @@ fun EmojiStickerPanel(onEmoji: (String) -> Unit, onSticker: (Sticker) -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun Stickers(onSticker: (Sticker) -> Unit) {
     val c = LocalCipher.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val repo = CipherionApp.repo
     var packs by remember { mutableStateOf(StickerCache.packs) }
     var current by rememberSaveable { mutableStateOf("recent") }
@@ -79,12 +87,12 @@ private fun Stickers(onSticker: (Sticker) -> Unit) {
     LaunchedEffect(Unit) { if (packs == null) runCatching { repo.stickerPacks() }.onSuccess { StickerCache.packs = it; packs = it } }
     LaunchedEffect(current) {
         items = StickerCache.items[current]; error = null
-        runCatching { if (current == "recent") repo.recentStickers() else repo.packStickers(current) }
+        runCatching { when (current) { "recent" -> repo.recentStickers(); "favorites" -> repo.favoriteStickers(); "gifs" -> repo.gifs(); else -> repo.packStickers(current) } }
             .onSuccess { StickerCache.items[current] = it; items = it }
             .onFailure { if (items == null) error = humanError(it) }
     }
     LazyRow(Modifier.fillMaxWidth().padding(top = 6.dp), contentPadding = PaddingValues(horizontal = 2.dp)) {
-        val tabs = listOf(Repository.StickerPack("recent", "Недавние")) + packs.orEmpty()
+        val tabs = listOf(Repository.StickerPack("recent", "Недавние"), Repository.StickerPack("favorites", "★ Избранные"), Repository.StickerPack("gifs", "GIF")) + packs.orEmpty()
         items(tabs, key = { it.id }) { p ->
             Text(p.title, color = if (current == p.id) c.text else c.muted, fontSize = 13.sp, maxLines = 1,
                 modifier = Modifier.padding(end = 4.dp).clip(RoundedCornerShape(50)).background(if (current == p.id) c.text.copy(alpha = .1f) else c.bg.copy(alpha = 0f)).clickable { current = p.id }.padding(horizontal = 10.dp, vertical = 5.dp))
@@ -95,12 +103,18 @@ private fun Stickers(onSticker: (Sticker) -> Unit) {
         when {
             error != null -> Text(error ?: "", color = c.muted, fontSize = 13.sp)
             list == null -> CircularProgressIndicator(color = c.accent, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
-            list.isEmpty() -> Text(if (current == "recent") "Здесь появятся отправленные стикеры. Наборы добавляются на сайте." else "В наборе пока нет стикеров", color = c.muted, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
+            list.isEmpty() -> Text(when (current) { "recent" -> "Здесь появятся отправленные стикеры."; "favorites" -> "Удерживайте стикер, чтобы добавить его в избранные."; "gifs" -> "Анимаций пока нет"; else -> "В наборе пока нет стикеров" }, color = c.muted, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
             else -> LazyVerticalGrid(GridCells.Fixed(4), Modifier.fillMaxWidth()) {
                 items(list, key = { it.id }) { s ->
                     val url = if (s.path.startsWith("http")) s.path else repo.api.origin + (if (s.path.startsWith("/")) s.path else "/" + s.path)
                     AsyncImage(url, s.label ?: "Стикер", imageLoader = CipherionApp.images, contentScale = ContentScale.Fit,
-                        modifier = Modifier.aspectRatio(1f).padding(4.dp).clip(RoundedCornerShape(12.dp)).clickable { onSticker(s) })
+                        modifier = Modifier.aspectRatio(1f).padding(4.dp).clip(RoundedCornerShape(12.dp)).combinedClickable(onLongClick = {
+                            val fav = current == "favorites"
+                            scope.launch { runCatching { repo.toggleFavoriteSticker(s.id, !fav) }.onSuccess {
+                                toastText(context, if (fav) "Убрано из избранных" else "Добавлено в избранные")
+                                StickerCache.items.remove("favorites"); if (fav) items = items?.filterNot { it.id == s.id }
+                            }.onFailure { toastText(context, humanError(it)) } }
+                        }) { onSticker(s) })
                 }
             }
         }

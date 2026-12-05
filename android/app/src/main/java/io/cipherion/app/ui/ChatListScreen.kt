@@ -115,6 +115,8 @@ fun ChatListScreen(onOpen: (String) -> Unit, sharedText: String?, onShareDone: (
         }
         if (sharedText == null) BottomNav(tab, Modifier.align(Alignment.BottomCenter)) { tab = it }
         stories?.let { list -> StoryViewer(list) { stories = null } }
+        if (storyComposer) StoryCreator { storyComposer = false }
+        LaunchedEffect(pendingOpenChat) { pendingOpenChat?.let { pendingOpenChat = null; onOpen(it) } }
     }
 }
 
@@ -253,12 +255,11 @@ private fun StoriesStrip(me: User?, stories: List<Story>, event: io.cipherion.ap
     LazyRow(Modifier.fillMaxWidth().padding(top = 8.dp), contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             StoryBubble("Моя история", ring = if (mine != null) c.accent else c.muted.copy(alpha = .7f), onClick = {
-                // Публикация историй пока на сайте (нужен редактор и VIP).
-                if (mine != null) onOpen(mine) else context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CipherionApp.repo.api.origin + "/")))
+                if (mine != null) onOpen(mine) else storyComposer = true
             }) {
                 Box {
                     Avatar(me?.name ?: "?", me?.avatar, 54.dp)
-                    Box(Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).size(22.dp).clip(CircleShape).background(c.accent), contentAlignment = Alignment.Center) {
+                    Box(Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).size(22.dp).clip(CircleShape).background(c.accent).clickable { storyComposer = true }, contentAlignment = Alignment.Center) {
                         Text("+", color = c.onAccent, fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 15.sp)
                     }
                 }

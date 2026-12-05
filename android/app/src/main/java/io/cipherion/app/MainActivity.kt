@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         handle(intent)
+        if (savedInstanceState == null) io.cipherion.app.ui.Passcode.onLaunch(this)
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         val repo = CipherionApp.repo
         setContent {
@@ -75,6 +76,8 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     if (auth is Repository.Auth.SignedIn) io.cipherion.app.ui.CallOverlay()
+                    if (auth is Repository.Auth.SignedIn) io.cipherion.app.ui.pendingInvite?.let { (id, key) -> io.cipherion.app.ui.JoinCommunityDialog(id, key) { chat -> io.cipherion.app.ui.pendingInvite = null; chat?.let { current = it } } }
+                    if (auth is Repository.Auth.SignedIn && io.cipherion.app.ui.Passcode.locked) io.cipherion.app.ui.PasscodeLock()
                 }
                 // Входящий звонок показываем и поверх экрана блокировки.
                 val call by io.cipherion.app.data.Calls.ui.collectAsState()
@@ -94,6 +97,12 @@ class MainActivity : ComponentActivity() {
     private fun handle(intent: Intent?) {
         intent ?: return
         intent.getStringExtra("chat")?.let { openChat = it }
+        // Ссылка-приглашение: https://<сайт>/#community=<id>&invite=<ключ>
+        intent.data?.fragment?.let { f ->
+            val q = f.split('&').mapNotNull { p -> p.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to android.net.Uri.decode(it[1]) } }.toMap()
+            val community = q["community"]; val invite = q["invite"]
+            if (community != null && invite != null) io.cipherion.app.ui.pendingInvite = community to invite
+        }
         if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
             val uris = if (intent.action == Intent.ACTION_SEND) listOfNotNull(intentUri(intent)) else intentUris(intent)
             if (uris.isNotEmpty()) { sharedUris = uris.take(10); shared = intent.getStringExtra(Intent.EXTRA_TEXT)?.take(4096) ?: "" }

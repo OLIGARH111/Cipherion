@@ -62,6 +62,8 @@ import io.cipherion.app.data.Comment
 import io.cipherion.app.data.Message
 import io.cipherion.app.data.Topic
 import io.cipherion.app.data.addComment
+import io.cipherion.app.data.communityPreview
+import io.cipherion.app.data.joinCommunity
 import io.cipherion.app.data.comments
 import io.cipherion.app.data.createTopic
 import io.cipherion.app.data.deleteComment
@@ -308,4 +310,38 @@ suspend fun exportChat(context: Context, chat: Chat, limitPages: Int = 100) {
     val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", file)
     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Экспорт переписки"))
+}
+
+// ---------- вступление по ссылке-приглашению (app.js → #community=…&invite=…) ----------
+
+/** Ссылка-приглашение, открытая в приложении: показываем сообщество и предлагаем вступить. */
+internal var pendingInvite by mutableStateOf<Pair<String, String>?>(null)
+
+@Composable
+fun JoinCommunityDialog(id: String, invite: String, onDone: (String?) -> Unit) {
+    val c = LocalCipher.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var info by remember { mutableStateOf<JSONObject?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(id) { runCatching { info = CipherionApp.repo.communityPreview(id, invite) }.onFailure { error = humanError(it) } }
+    AlertDialog(onDismissRequest = { onDone(null) }, containerColor = MenuBg,
+        title = { Text(info?.optString("title") ?: "Приглашение", color = c.text) },
+        text = {
+            val i = info
+            Text(when {
+                error != null -> error!!
+                i == null -> "Загрузка…"
+                i.optBoolean("subscribed") -> "Вы уже состоите в этом сообществе."
+                else -> (if (i.optString("kind") == "channel") "Канал" else "Группа") + " · " + members(i.optInt("count"), i.optString("kind") == "channel")
+            }, color = c.muted)
+        },
+        confirmButton = {
+            TextButton({
+                val i = info ?: return@TextButton
+                if (i.optBoolean("subscribed")) onDone(id)
+                else scope.act(context) { CipherionApp.repo.joinCommunity(id, invite); onDone(id) }
+            }, enabled = info != null) { Text(if (info?.optBoolean("subscribed") == true) "Открыть" else "Вступить", color = c.accent, fontWeight = FontWeight.SemiBold) }
+        },
+        dismissButton = { TextButton({ onDone(null) }) { Text("Отмена", color = c.muted) } })
 }

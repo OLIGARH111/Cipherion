@@ -267,7 +267,10 @@ fun SettingsSection(key: String, onClose: () -> Unit) {
         "ai" -> AiSettingsPage(onClose)
         "bots" -> BotsPage(onClose)
         "vip" -> VipPage(onClose)
-        "accounts" -> AccountsPage(onClose)
+        "accounts" -> AccountsSwitcherPage(onClose)
+        "security" -> SecurityPage(onClose)
+        "growth" -> GrowthPage(onClose)
+        "passcode" -> PasscodePage(onClose)
         "family" -> SitePage("Семья и дети", "Правила и защита ребёнка: расписание, контакты, сигналы риска. Родительская панель и привязка детского аккаунта открываются на сайте Cipherion — настройки общие для всех устройств.", onClose)
         "admin-access" -> SitePage("Администрирование", "Управление Cipherion — пользователи, промокоды, VIP и модели AI — доступно в веб-версии.", onClose)
         "about" -> AboutPage(onClose)
@@ -1233,28 +1236,6 @@ private fun VipPage(onClose: () -> Unit) {
 
 // ---------- аккаунты ----------
 
-@Composable
-private fun AccountsPage(onClose: () -> Unit) {
-    val c = LocalCipher.current
-    val me = CipherionApp.repo.me
-    val context = LocalContext.current
-    SettingsPageFrame("Аккаунты", onClose) {
-        Caption("Этот телефон")
-        Group {
-            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(me?.name ?: "?", me?.avatar, 46.dp)
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text(me?.name ?: "", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                    Text("@" + (me?.username ?: ""), color = c.muted, fontSize = 12.sp)
-                }
-                Icon(Icons.Filled.Check, null, tint = c.accent)
-            }
-        }
-        Hint("Приложение работает с одним аккаунтом. Чтобы войти в другой, выйдите из текущего — сообщения останутся на сервере. Несколько аккаунтов одновременно поддерживает веб-версия.")
-        PrimaryButton("Открыть веб-версию") { openSite(context) }
-    }
-}
-
 // ---------- о приложении ----------
 
 @Composable
@@ -1266,6 +1247,6 @@ private fun AboutPage(onClose: () -> Unit) {
             Text("Версия ${BuildConfig.VERSION_NAME} · Android", color = c.muted, fontSize = 13.sp)
             Text("Личное пространство для настоящих разговоров.", color = c.text, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
         }
-        Hint("Этот выпуск поддерживает сообщения со сквозным шифрованием, медиа, голосовые, группы, каналы, опросы, стикеры, истории, звонки WebRTC (групповые — через сервер звонков) и голосовые комнаты, AI-ассистента и все разделы настроек сайта. Надёжные звонки через разные сети требуют TURN на сервере.")
+        Hint("Этот выпуск поддерживает сообщения со сквозным шифрованием, медиа, голосовые и кружки, группы, каналы с комментариями, темы, опросы, стикеры, истории (просмотр и публикацию), звонки WebRTC и голосовые комнаты, ботов с кнопками и мини-приложениями, AI-ассистента, несколько аккаунтов, код-пароль и все разделы настроек сайта. Надёжные звонки через разные сети требуют TURN на сервере.")
     }
 }

@@ -38,6 +38,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.outlined.Cameraswitch
+import androidx.compose.material.icons.outlined.ScreenShare
+import androidx.compose.material.icons.outlined.StopScreenShare
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MicOff
@@ -143,6 +145,9 @@ private fun rememberElapsed(started: Long): String? {
 
 @Composable
 private fun CallScreen(call: Calls.Ui, onMinimize: () -> Unit) {
+    val screenShare = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == android.app.Activity.RESULT_OK && r.data != null) Calls.startScreenShare(r.data!!)
+    }
     val c = LocalCipher.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -229,7 +234,12 @@ private fun CallScreen(call: Calls.Ui, onMinimize: () -> Unit) {
                     if (!call.listener) {
                         SmallButton(if (call.mic) Icons.Outlined.Mic else Icons.Outlined.MicOff, if (call.mic) "Микрофон" else "Без звука", active = !call.mic) { Calls.toggleMic() }
                         if (!call.room) SmallButton(if (call.camera) Icons.Outlined.Videocam else Icons.Outlined.VideocamOff, "Камера", active = call.camera) { ask(true) { Calls.toggleCamera() } }
-                        if (call.camera) SmallButton(Icons.Outlined.Cameraswitch, "Повернуть", active = false) { Calls.switchCamera() }
+                        if (call.camera && !call.screen) SmallButton(Icons.Outlined.Cameraswitch, "Повернуть", active = false) { Calls.switchCamera() }
+                        if (!call.room) SmallButton(if (call.screen) Icons.Outlined.StopScreenShare else Icons.Outlined.ScreenShare, "Экран", active = call.screen) {
+                            if (call.screen) Calls.stopScreenShare()
+                            else runCatching { screenShare.launch((context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager).createScreenCaptureIntent()) }
+                                .onFailure { toastText(context, "Демонстрация экрана недоступна") }
+                        }
                     }
                     SmallButton(if (call.speaker) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeDown, "Динамик", active = call.speaker) { Calls.toggleSpeaker() }
                 }

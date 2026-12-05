@@ -49,17 +49,19 @@ suspend fun Repository.resetPassword(username: String, key: String, password: St
 }
 
 suspend fun Repository.recoveryKeyStatus(): JSONObject = api.obj("/recovery-key")
-suspend fun Repository.newRecoveryKey(): String = api.obj("/recovery-key", "POST", JSONObject()).optString("recoveryKey")
-suspend fun Repository.changePassword(next: String) { api.call("/password", "POST", JSONObject().put("newPassword", next)) }
+/** Действия безопасности подтверждаются текущим паролем, а у аккаунтов без пароля — кодом из email (approvalToken). */
+suspend fun Repository.newRecoveryKey(password: String): String = api.obj("/recovery-key", "POST", JSONObject().put("password", password)).optString("recoveryKey")
+suspend fun Repository.changePassword(password: String, next: String) { api.call("/password", "POST", JSONObject().put("password", password).put("newPassword", next)) }
 suspend fun Repository.cloudPasswordEnabled(): Boolean = api.obj("/auth/cloud-password").optBoolean("enabled")
 suspend fun Repository.setCloudPassword(current: String?, password: String?) {
     val body = JSONObject().apply { current?.let { put("current", it) }; password?.let { put("password", it) } }
     api.call("/auth/cloud-password", if (password == null) "DELETE" else "POST", body)
 }
+suspend fun Repository.securityApproval(challenge: EmailChallenge, code: String): String = api.obj("/auth/email/confirm", "POST", JSONObject().put("challengeId", challenge.id).put("code", code)).optString("approvalToken")
 suspend fun Repository.twoFactorStatus(): JSONObject = api.obj("/security/2fa")
-suspend fun Repository.twoFactorSetup(): JSONObject = api.obj("/security/2fa/setup", "POST", JSONObject())
-suspend fun Repository.twoFactorConfirm(code: String): JSONObject = api.obj("/security/2fa/confirm", "POST", JSONObject().put("code", code.trim()))
-suspend fun Repository.twoFactorDisable(code: String) { api.call("/security/2fa", "DELETE", JSONObject().put("code", code.trim())) }
+suspend fun Repository.twoFactorSetup(auth: JSONObject): JSONObject = api.obj("/security/2fa/setup", "POST", auth)
+suspend fun Repository.twoFactorConfirm(auth: JSONObject, code: String): JSONObject = api.obj("/security/2fa/confirm", "POST", JSONObject(auth.toString()).put("code", code.trim()))
+suspend fun Repository.twoFactorDisable(auth: JSONObject, code: String) { api.call("/security/2fa", "DELETE", JSONObject(auth.toString()).put("code", code.trim())) }
 
 // ---------- группы и каналы (groups.js) ----------
 
@@ -199,7 +201,7 @@ suspend fun Repository.publishStory(kind: String, media: String?, caption: Strin
 suspend fun Repository.uploadMedia(out: Outgoing): String = media.upload(out.file, out.type, out.name, out.type.startsWith("image/")).getString("id")
 
 suspend fun Repository.storyReply(story: String, text: String) { api.call("/stories/${enc(story)}/reply", "POST", JSONObject().put("body", text)) }
-suspend fun Repository.storyReact(story: String, emoji: String) { api.call("/stories/${enc(story)}/reaction", "POST", JSONObject().put("emoji", emoji)) }
+suspend fun Repository.storyReact(story: String, emoji: String) { api.call("/stories/${enc(story)}/reaction", "POST", JSONObject().put("reaction", emoji)) }
 suspend fun Repository.storyDelete(story: String) { api.call("/stories/${enc(story)}", "DELETE"); runCatching { loadStories() } }
 suspend fun Repository.storyViewers(story: String): JSONObject = api.obj("/stories/${enc(story)}/viewers")
 

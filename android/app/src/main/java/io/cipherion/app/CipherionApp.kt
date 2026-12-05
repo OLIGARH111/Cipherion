@@ -32,8 +32,8 @@ class CipherionApp : Application() {
         io.cipherion.app.data.Calls.onEnded = { text -> Notifications.clearCall(this); android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_SHORT).show() }
         io.cipherion.app.data.Calls.onIncoming = { c -> if (!repo.foreground) Notifications.incomingCall(this, c.optString("id"), repo.chats.value.firstOrNull { it.id == c.optString("chat") }?.title ?: c.optString("name"), c.optBoolean("video")) }
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) { repo.foreground = true; repo.events.start(); repo.events.reconnectNow() }
-            override fun onStop(owner: LifecycleOwner) { repo.foreground = false }
+            override fun onStart(owner: LifecycleOwner) { io.cipherion.app.ui.Passcode.onForeground(this@CipherionApp); repo.foreground = true; repo.events.start(); repo.events.reconnectNow() }
+            override fun onStop(owner: LifecycleOwner) { repo.foreground = false; io.cipherion.app.ui.Passcode.onBackground() }
         })
         repo.start()
     }

@@ -24,6 +24,7 @@ android {
         versionCode = (findProperty("cipherionVersionCode") ?: "1").toString().toInt()
         versionName = (findProperty("cipherionVersionName") ?: "0.2.0").toString()
         buildConfigField("String", "ORIGIN", "\"$origin\"")
+        manifestPlaceholders["originHost"] = origin.substringAfter("://").substringBefore("/").substringBefore(":")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Звонки (WebRTC) несут нативную библиотеку: только ARM — это почти все телефоны, APK меньше вдвое.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }

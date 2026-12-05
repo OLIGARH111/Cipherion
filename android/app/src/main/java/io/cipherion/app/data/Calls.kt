@@ -69,6 +69,8 @@ object Calls {
         val remotes: Map<String, Remote> = emptyMap(),
         val mic: Boolean = true,
         val camera: Boolean = false,
+        /** Идёт демонстрация экрана вместо камеры. */
+        val screen: Boolean = false,
         val speaker: Boolean = false,
         val started: Long = 0,
         val localVideo: VideoTrack? = null,
@@ -292,6 +294,62 @@ object Calls {
 
     fun switchCamera() { capturer?.switchCamera(null) }
 
+    // ---------- демонстрация экрана (как getDisplayMedia на сайте) ----------
+
+    private var screenCapturer: org.webrtc.ScreenCapturerAndroid? = null
+    private var screenTrack: VideoTrack? = null
+    private var screenHelper: SurfaceTextureHelper? = null
+    private var screenSource: org.webrtc.VideoSource? = null
+
+    /** Отдать в звонок видео: экран, камеру или ничего — у всех собеседников и на сервере звонков. */
+    private fun useOutgoingVideo(track: VideoTrack?) {
+        for (p in peers.values) if (p.attached) {
+            val sender = p.pc.senders.firstOrNull { it.track()?.kind() == "video" }
+            if (sender != null) sender.setTrack(track, false) else if (track != null) p.pc.addTrack(track, listOf("local"))
+            p.send(JSONObject().put("camera", track != null && track.enabled()))
+        }
+        track?.let { sfu?.setTrack("video", it) }
+    }
+
+    /** data — результат системного запроса MediaProjectionManager.createScreenCaptureIntent(). */
+    fun startScreenShare(data: android.content.Intent) = scope.launch(signaling) {
+        if (screenCapturer != null || _ui.value == null) return@launch
+        // Android 14: служба переднего плана с типом mediaProjection должна работать до захвата экрана.
+        CallService.start(app, _ui.value?.title ?: "Cipherion", videoTrack != null, screen = true)
+        kotlinx.coroutines.delay(400)
+        val track = withContext(Dispatchers.Main) {
+            runCatching {
+                val cap = org.webrtc.ScreenCapturerAndroid(data, object : android.media.projection.MediaProjection.Callback() { override fun onStop() { stopScreenShare() } })
+                val helper = SurfaceTextureHelper.create("screen", egl.eglBaseContext)
+                val source = factory().createVideoSource(true)
+                cap.initialize(helper, app, source.capturerObserver)
+                val dm = app.resources.displayMetrics
+                val scale = 1280f / maxOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1)
+                cap.startCapture((dm.widthPixels * minOf(1f, scale)).toInt() / 2 * 2, (dm.heightPixels * minOf(1f, scale)).toInt() / 2 * 2, 15)
+                screenCapturer = cap; screenHelper = helper; screenSource = source
+                factory().createVideoTrack("screen0", source)
+            }.getOrNull()
+        } ?: return@launch
+        screenTrack = track
+        useOutgoingVideo(track)
+        _ui.update { it?.copy(screen = true, localVideo = track) }
+    }
+
+    fun stopScreenShare() = scope.launch(signaling) {
+        val cap = screenCapturer ?: return@launch
+        screenCapturer = null
+        val camera = videoTrack
+        useOutgoingVideo(camera)
+        _ui.update { it?.copy(screen = false, localVideo = camera, camera = camera?.enabled() == true) }
+        val helper = screenHelper; val source = screenSource; val track = screenTrack
+        screenHelper = null; screenSource = null; screenTrack = null
+        withContext(Dispatchers.Main) {
+            runCatching { cap.stopCapture() }; runCatching { cap.dispose() }
+            runCatching { track?.dispose() }; runCatching { source?.dispose() }; runCatching { helper?.dispose() }
+        }
+        _ui.value?.let { CallService.start(app, it.title, videoTrack != null) }
+    }
+
     // ---------- медиа ----------
 
     private fun factory(): PeerConnectionFactory = factory ?: run {
@@ -375,6 +433,8 @@ object Calls {
 
     fun stop() {
         generation++
+        screenCapturer?.let { cap -> screenCapturer = null; runCatching { cap.stopCapture() }; runCatching { cap.dispose() } }
+        screenTrack = null; screenSource = null; screenHelper?.let { runCatching { it.dispose() } }; screenHelper = null
         ping?.cancel(); ping = null
         val links = peers.values.toList(); peers.clear()
         val link = sfu; sfu = null
