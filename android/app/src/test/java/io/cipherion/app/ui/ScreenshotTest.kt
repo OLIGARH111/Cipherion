@@ -1,10 +1,8 @@
 package io.cipherion.app.ui
 
 import android.graphics.Bitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import io.cipherion.app.CipherionApp
 import io.cipherion.app.data.Chat
 import io.cipherion.app.data.Member
@@ -24,7 +22,7 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-night-xxhdpi")
 class ScreenshotTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val now = System.currentTimeMillis()
     private val me = User("me", "alex", "Алекс", null)
@@ -56,7 +54,10 @@ class ScreenshotTest {
 
     private fun save(name: String) {
         val dir = System.getenv("SCREENSHOT_DIR") ?: return
-        val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+        // Рисуем окно в bitmap напрямую: PixelCopy в Robolectric недоступен.
+        val view = rule.activity.window.decorView
+        val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        rule.runOnUiThread { view.draw(android.graphics.Canvas(bmp)) }
         File(dir).mkdirs(); File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 

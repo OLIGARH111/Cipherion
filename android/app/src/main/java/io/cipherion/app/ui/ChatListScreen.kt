@@ -145,11 +145,12 @@ private fun ChatRow(chat: Chat, me: String, typing: String?, onClick: () -> Unit
         Avatar(chat.title, chat.avatar, 54.dp, saved = chat.kind == "saved")
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 if (last?.encrypted == true) Icon(Icons.Default.Lock, null, tint = c.accent, modifier = Modifier.size(14.dp).padding(end = 3.dp))
                 Text(chat.title, color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (chat.verified) Icon(Icons.Default.Verified, "Подтверждён", tint = Color(0xFF4DA3FF), modifier = Modifier.padding(start = 4.dp).size(16.dp))
                 if (chat.muted) Icon(Icons.Default.VolumeOff, "Без звука", tint = c.muted, modifier = Modifier.padding(start = 4.dp).size(14.dp))
-                Spacer(Modifier.weight(1f))
+                }
                 if (last != null && last.userId == me && !last.deleted) {
                     val read = chat.members.any { it.user.id != me && it.readAt >= last.created }
                     Icon(if (read) Icons.Default.DoneAll else Icons.Default.Check, null, tint = c.accent, modifier = Modifier.size(16.dp).padding(end = 2.dp))

@@ -4,6 +4,15 @@
 что веб-версия, и с тем же сквозным шифрованием: сообщения, отправленные с Android, открываются в браузере,
 и наоборот. Прежняя оболочка на Chrome (Trusted Web Activity) лежит в `android-twa/` (docs/ANDROID.md).
 
+<p>
+<img src="screenshots-android/chat-list.png" width="240" alt="Список чатов">
+<img src="screenshots-android/chat.png" width="240" alt="Чат">
+<img src="screenshots-android/auth.png" width="240" alt="Вход">
+</p>
+
+Снимки обновляются тестом `ScreenshotTest` (`SCREENSHOT_DIR=… ./gradlew testDebugUnitTest`; если Maven Central
+отвечает 429 на файлы Robolectric, задайте `ROBOLECTRIC_REPO=https://maven-central.storage-download.googleapis.com/maven2`).
+
 ## Что уже есть (этап 1)
 
 - Вход по username и паролю, двухфакторный код.
