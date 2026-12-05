@@ -352,3 +352,23 @@ fun ReportDialog(userId: String, name: String, onClose: () -> Unit) {
         confirmButton = { TextButton({ scope.act(context, "Жалоба отправлена модераторам") { CipherionApp.repo.report(userId, reason + if (details.isNotBlank()) ": $details" else "") }; onClose() }) { Text("Отправить", color = c.danger) } },
         dismissButton = { TextButton(onClose) { Text("Отмена", color = c.muted) } })
 }
+
+/** «Защита контента» (public/content-protection.js): владелец сообщества или любой участник личного чата. */
+@Composable
+fun ProtectionDialog(chat: io.cipherion.app.data.Chat, onClose: () -> Unit) {
+    val c = LocalCipher.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val on = chat.protected
+    androidx.compose.material3.AlertDialog(onDismissRequest = onClose, containerColor = MenuBg,
+        title = { Text(if (on) "Выключить защиту контента?" else "Включить защиту контента?", color = c.text) },
+        text = { Text(if (chat.kind == "direct") "Сообщения этого чата нельзя будет пересылать, копировать и сохранять, а экран — снимать. Правило действует для обоих собеседников."
+            else "Подписчики и участники не смогут пересылать, копировать и сохранять сообщения, а также снимать экран. Владелец и администраторы сохраняют полный доступ.", color = c.muted) },
+        confirmButton = { androidx.compose.material3.TextButton({
+            onClose()
+            scope.act(context, if (on) "Защита выключена" else "Защита включена") {
+                CipherionApp.repo.api.call("/chats/${chat.id}/protection", "POST", org.json.JSONObject().put("enabled", !on)); CipherionApp.repo.refreshChats()
+            }
+        }) { Text(if (on) "Выключить" else "Включить", color = c.accent) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClose) { Text("Отмена", color = c.muted) } })
+}

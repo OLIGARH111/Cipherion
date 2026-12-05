@@ -232,6 +232,14 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
         repo.markRead(chatId)
     }
     androidx.compose.runtime.DisposableEffect(chatId) { onDispose { if (repo.visibleChat == chatId) repo.visibleChat = null } }
+    // Защита контента: система не даёт сделать снимок или запись экрана, меню не предлагает копировать и пересылать.
+    val restricted = chat?.restricted == true
+    androidx.compose.runtime.DisposableEffect(restricted) {
+        val w = (context as? android.app.Activity)?.window
+        contentRestricted = restricted
+        if (restricted) w?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { contentRestricted = false; w?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
+    }
 
     // Новые сообщения внизу: держим ленту у последнего сообщения, если человек и так был внизу.
     val reversed = remember(messages) { messages.asReversed() }
@@ -269,10 +277,10 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp).height(56.dp).glass(RoundedCornerShape(28.dp), c).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(44.dp).clip(CircleShape).clickable { chosenIds.clear() }, contentAlignment = Alignment.Center) { Icon(Icons.Default.Close, "Отменить выбор", tint = c.text) }
                 Text("Выбрано: ${chosenIds.size}", color = c.text, fontSize = 17.sp, fontWeight = FontWeight(650), modifier = Modifier.weight(1f).padding(start = 6.dp))
-                Box(Modifier.size(44.dp).clip(CircleShape).clickable {
+                if (!restricted) Box(Modifier.size(44.dp).clip(CircleShape).clickable {
                     clipboard.setText(AnnotatedString(chosen.filter { it.body.isNotBlank() && !it.locked && it.kind == "text" }.joinToString("\n\n") { it.body })); chosenIds.clear(); toast(context, "Скопировано")
                 }, contentAlignment = Alignment.Center) { Icon(Icons.Default.ContentCopy, "Копировать", tint = c.text) }
-                Box(Modifier.size(44.dp).clip(CircleShape).clickable { forwarding = chosen.filter { it.state == SendState.SENT && !it.deleted && !it.locked }; chosenIds.clear() }, contentAlignment = Alignment.Center) {
+                if (!restricted) Box(Modifier.size(44.dp).clip(CircleShape).clickable { forwarding = chosen.filter { it.state == SendState.SENT && !it.deleted && !it.locked }; chosenIds.clear() }, contentAlignment = Alignment.Center) {
                     Icon(Icons.AutoMirrored.Outlined.Forward, "Переслать", tint = c.text)
                 }
                 if (canDel) Box(Modifier.size(44.dp).clip(CircleShape).clickable { confirmDeleteMany = true }, contentAlignment = Alignment.Center) { Icon(Icons.Default.Delete, "Удалить", tint = c.danger) }
@@ -517,8 +525,8 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                     val sent = m.state == SendState.SENT && !m.deleted
                     val channel = chat?.isChannel == true
                     MenuItem(Icons.AutoMirrored.Filled.Reply, "Ответить", sent && chat?.canPost != false) { replyTo = m; editing = null; selected = null }
-                    MenuItem(Icons.Default.ContentCopy, "Копировать текст", m.body.isNotBlank() && !m.locked && m.kind != "sticker") { clipboard.setText(AnnotatedString(m.body)); selected = null }
-                    MenuItem(Icons.AutoMirrored.Outlined.Forward, "Переслать", sent && !m.locked) { forwarding = listOf(m); selected = null }
+                    MenuItem(Icons.Default.ContentCopy, "Копировать текст", !restricted && m.body.isNotBlank() && !m.locked && m.kind != "sticker") { clipboard.setText(AnnotatedString(m.body)); selected = null }
+                    MenuItem(Icons.AutoMirrored.Outlined.Forward, "Переслать", sent && !m.locked && !restricted) { forwarding = listOf(m); selected = null }
                     MenuItem(Icons.Outlined.PushPin, if (m.pinned) "Открепить" else "Закрепить", sent && (!channel || chat?.canPin == true)) {
                         selected = null; scope.launch { runCatching { repo.pinMessage(m, !m.pinned); pinnedList = repo.pinned(chatId) }.onFailure { error = humanError(it) } }
                     }

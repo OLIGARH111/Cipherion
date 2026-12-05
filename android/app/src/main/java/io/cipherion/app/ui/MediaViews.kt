@@ -296,7 +296,7 @@ fun MediaViewer(m: Message, onClose: () -> Unit) {
         }
         Row(Modifier.statusBarsPadding().padding(10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(m.author?.name ?: "", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 8.dp))
-            if (file != null) Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0x66000000)).clickable { shareFile(context, file, m.shownType) }, contentAlignment = Alignment.Center) {
+            if (file != null && !contentRestricted) Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0x66000000)).clickable { shareFile(context, file, m.shownType) }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.Share, "Поделиться", tint = Color.White)
             }
             Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0x66000000)).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
@@ -305,3 +305,6 @@ fun MediaViewer(m: Message, onClose: () -> Unit) {
         }
     }
 }
+
+/** Открыт чат с защитой контента: просмотр медиа без «Поделиться». */
+internal var contentRestricted by androidx.compose.runtime.mutableStateOf(false)

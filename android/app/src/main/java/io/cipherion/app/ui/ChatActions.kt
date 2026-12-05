@@ -9,6 +9,7 @@ import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Flag
 import io.cipherion.app.data.chatRaw
 import kotlinx.coroutines.launch
@@ -163,7 +164,7 @@ fun ChatDialogs(chat: Chat, confirm: ChatConfirm?, mute: Boolean, onClose: () ->
         ChatConfirm.Delete -> if (chat.kind == "saved") "Удалить «Избранное»? Все сохранённые сообщения исчезнут из этого списка." else "Удалить чат с ${chat.title}?"
         ChatConfirm.Leave -> "Покинуть «${chat.title}»?"
         ChatConfirm.Block -> "Заблокировать пользователя? Он не сможет отправлять вам сообщения и звонить."
-        ChatConfirm.Manage -> "Удаление сообщества доступно в настройках группы на сайте: там же можно передать права владельца."
+        ChatConfirm.Manage -> "Удалить ${if (chat.isChannel) "канал" else "группу"} «${chat.title}»? Это действие нельзя отменить."
     }
     AlertDialog(onDismissRequest = onClose, containerColor = MenuBg, title = { Text(title, color = c.text) },
         text = {
@@ -178,8 +179,7 @@ fun ChatDialogs(chat: Chat, confirm: ChatConfirm?, mute: Boolean, onClose: () ->
         },
         dismissButton = { TextButton(onClose) { Text("Отмена", color = c.muted) } },
         confirmButton = {
-            if (confirm == ChatConfirm.Manage) TextButton({ onClose(); context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(repo.api.origin + "/"))) }) { Text("Открыть сайт", color = c.accent) }
-            else TextButton({
+            TextButton({
                 onClose()
                 scope.launch {
                     runCatching {
@@ -188,11 +188,11 @@ fun ChatDialogs(chat: Chat, confirm: ChatConfirm?, mute: Boolean, onClose: () ->
                             ChatConfirm.Delete -> { repo.deleteChat(chat.id, both); onGone(); "Чат удалён" }
                             ChatConfirm.Leave -> { repo.leave(chat.id); onGone(); "Вы покинули чат" }
                             ChatConfirm.Block -> { chat.peer(repo.me?.id ?: "")?.let { repo.block(it.id) }; "Пользователь заблокирован" }
-                            else -> ""
+                            ChatConfirm.Manage -> { repo.deleteCommunity(chat.id); onGone(); if (chat.isChannel) "Канал удалён" else "Группа удалена" }
                         }
                     }.onSuccess { if (it.isNotEmpty()) onToast(it) }.onFailure { onToast(humanError(it)) }
                 }
-            }) { Text(when (confirm) { ChatConfirm.Clear -> "Очистить"; ChatConfirm.Delete -> "Удалить"; ChatConfirm.Leave -> "Покинуть"; else -> "Заблокировать" }, color = c.danger, fontWeight = FontWeight.SemiBold) }
+            }) { Text(when (confirm) { ChatConfirm.Clear -> "Очистить"; ChatConfirm.Delete -> "Удалить"; ChatConfirm.Leave -> "Покинуть"; ChatConfirm.Manage -> "Удалить"; else -> "Заблокировать" }, color = c.danger, fontWeight = FontWeight.SemiBold) }
         })
 }
 
@@ -343,7 +343,8 @@ fun ChatInfoScreen(chat: Chat, onClose: () -> Unit, onGone: () -> Unit, onSearch
         if (chat.isGroup && forum) MenuAction(Icons.Outlined.Forum, "Темы") { extra = "topics" } else null,
         MenuAction(Icons.Outlined.Wallpaper, "Обои чата") { extra = "wallpaper" },
         MenuAction(Icons.Outlined.Schedule, "Отложенные сообщения") { extra = "scheduled" },
-        MenuAction(Icons.Outlined.FileDownload, "Экспорт переписки") { scope.launch { runCatching { exportChat(context, chat) }.onFailure { toast(humanError(it)) } } },
+        if (chat.kind != "saved" && (chat.kind == "direct" || chat.owner)) MenuAction(Icons.Outlined.Shield, if (chat.protected) "Защита контента: включена" else "Защита контента") { extra = "protect" } else null,
+        if (!chat.restricted) MenuAction(Icons.Outlined.FileDownload, "Экспорт переписки") { scope.launch { runCatching { exportChat(context, chat) }.onFailure { toast(humanError(it)) } } } else null,
         if (peer != null && !peer.bot) MenuAction(Icons.Outlined.Flag, "Пожаловаться", danger = true) { extra = "report" } else null,
     ) + chatActions(chat, toast, { confirm = it }, { mute = true })
     LazyColumn(Modifier.fillMaxSize().ambient(c), contentPadding = PaddingValues(bottom = 32.dp)) {
@@ -392,5 +393,6 @@ fun ChatInfoScreen(chat: Chat, onClose: () -> Unit, onGone: () -> Unit, onSearch
     ChatDialogs(chat, confirm, mute, onClose = { confirm = null; mute = false }, onToast = toast, onGone = onGone)
     if (extra == "wallpaper") ChatWallpaperDialog(chat) { extra = null }
     if (extra == "scheduled") ScheduledDialog(chat.id) { extra = null }
+    if (extra == "protect") ProtectionDialog(chat) { extra = null }
     if (extra == "report" && peer != null) ReportDialog(peer.id, peer.name) { extra = null }
 }

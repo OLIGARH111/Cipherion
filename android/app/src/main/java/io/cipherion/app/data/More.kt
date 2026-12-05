@@ -248,3 +248,25 @@ suspend fun Repository.stopLiveLocation(message: String) { api.call("/messages/$
 
 /** Полная запись чата с сервера (настройки: ttl, slow_mode, forum, comments, permissions, reactions_enabled). */
 suspend fun Repository.chatRaw(chat: String): JSONObject = (api.call("/chats?chat=${enc(chat)}") as? JSONArray)?.optJSONObject(0) ?: JSONObject()
+
+// ---------- глобальный поиск (chat-tools.js /api/search) ----------
+
+/**
+ * Поиск по всем чатам: сервер ищет в открытом тексте, а зашифрованные сообщения он прочитать не может —
+ * их приложение ищет среди уже расшифрованных на этом телефоне.
+ */
+suspend fun Repository.searchMessages(q: String, type: String): List<Message> {
+    val server = runCatching {
+        val a = api.arr("/search?type=$type&q=" + java.net.URLEncoder.encode(q, "UTF-8"))
+        (0 until a.length()).map { reveal(a.getJSONObject(it)) }
+    }.getOrDefault(emptyList())
+    val needle = q.lowercase()
+    val local = messages.value.values.flatten().filter { m ->
+        !m.deleted && !m.locked && when (type) {
+            "media" -> m.kind in setOf("photo", "video", "round") && (needle.isEmpty() || m.body.lowercase().contains(needle) || m.shownName.lowercase().contains(needle))
+            "links" -> Regex("https?://|www\\.").containsMatchIn(m.body) && m.body.lowercase().contains(needle)
+            else -> m.kind != "sticker" && needle.isNotEmpty() && m.body.lowercase().contains(needle)
+        }
+    }
+    return (server + local).distinctBy { it.id }.sortedByDescending { it.created }.take(80)
+}

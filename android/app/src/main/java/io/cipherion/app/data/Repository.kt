@@ -325,6 +325,11 @@ class Repository(private val context: Context) {
         _chats.update { l -> l.filterNot { it.id == chat } }; saveChats()
     }
 
+    suspend fun deleteCommunity(chat: String) {
+        api.call("/communities/${enc(chat)}", "DELETE", JSONObject())
+        _chats.update { l -> l.filterNot { it.id == chat } }; saveChats()
+    }
+
     suspend fun leave(chat: String) {
         api.call("/communities/${enc(chat)}/leave", "POST", JSONObject())
         _chats.update { l -> l.filterNot { it.id == chat } }; saveChats()

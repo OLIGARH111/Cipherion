@@ -159,7 +159,11 @@ data class Chat(
     val canDelete: Boolean = true,
     val myRole: String = "",
     val about: String = "",
+    val protected: Boolean = false,
+    val canShare: Boolean = true,
 ) {
+    /** Защита контента (server/content-protection.js): нельзя копировать, пересылать, сохранять и снимать экран. */
+    val restricted get() = protected && !canShare
     val owner get() = myRole == "owner"
     val staff get() = myRole == "owner" || myRole == "admin"
     val sortTime: Long get() = last?.created ?: created
@@ -199,6 +203,8 @@ data class Chat(
                 canDelete = o.optBoolean("canDelete", true),
                 myRole = members.firstOrNull { it.user.id == me }?.role ?: "",
                 about = o.optString("about").takeUnless { it == "null" }.orEmpty(),
+                protected = o.optInt("protect_content") == 1 && kind != "saved",
+                canShare = o.optBoolean("canShare", true),
             )
         }
     }

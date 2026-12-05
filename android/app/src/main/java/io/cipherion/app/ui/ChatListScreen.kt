@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.cipherion.app.BuildConfig
 import io.cipherion.app.CipherionApp
+import io.cipherion.app.data.searchMessages
 import io.cipherion.app.data.Chat
 import io.cipherion.app.data.Events
 import io.cipherion.app.data.Story
@@ -147,6 +148,14 @@ private fun ChatsTab(onOpen: (String) -> Unit, sharedText: String?, onShareDone:
         people = runCatching { repo.searchUsers(query.trim()) }.getOrDefault(emptyList())
     }
 
+    var searchType by remember { mutableStateOf("messages") }
+    var found by remember { mutableStateOf<List<io.cipherion.app.data.Message>>(emptyList()) }
+    var finding by remember { mutableStateOf(false) }
+    LaunchedEffect(query, searching, searchType) {
+        if (!searching || query.trim().length < 2) { found = emptyList(); return@LaunchedEffect }
+        finding = true; kotlinx.coroutines.delay(350)
+        found = runCatching { repo.searchMessages(query.trim(), searchType) }.getOrDefault(emptyList()); finding = false
+    }
     val q = query.trim().lowercase()
     val pins = settings.optJSONArray("pins")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
     // Как renderChats() на сайте: закреплённые — первыми.
@@ -192,7 +201,7 @@ private fun ChatsTab(onOpen: (String) -> Unit, sharedText: String?, onShareDone:
                 .border(1.dp, c.line, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Search, null, tint = c.muted, modifier = Modifier.size(18.dp))
                 Box(Modifier.weight(1f).padding(start = 10.dp)) {
-                    if (query.isEmpty()) Text("Поиск чатов и людей", color = c.muted, fontSize = 13.sp)
+                    if (query.isEmpty()) Text("Поиск чатов, людей и сообщений", color = c.muted, fontSize = 13.sp)
                     BasicTextField(query, { query = it }, singleLine = true, textStyle = TextStyle(color = c.text, fontSize = 13.sp), cursorBrush = SolidColor(c.accent), modifier = Modifier.fillMaxWidth())
                 }
                 if (query.isNotEmpty()) Icon(Icons.Outlined.Close, "Очистить", tint = c.muted, modifier = Modifier.size(18.dp).clickable { query = "" })
@@ -212,6 +221,25 @@ private fun ChatsTab(onOpen: (String) -> Unit, sharedText: String?, onShareDone:
         }
         items(shown, key = { it.id }) { chat ->
             ChatRow(chat, me?.id ?: "", typing[chat.id]?.takeIf { System.currentTimeMillis() - it.second < 6000 }?.first, pinned = chat.id in pins, onOpen = onOpen)
+        }
+        if (searching && q.length >= 2) {
+            item {
+                Row(Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("messages" to "Сообщения", "media" to "Медиа", "links" to "Ссылки").forEach { (k, t) -> Chip(t, searchType == k) { searchType = k } }
+                }
+            }
+            if (found.isEmpty()) item { Text(if (finding) "Ищем…" else "Сообщений не найдено", color = c.muted, fontSize = 13.sp, modifier = Modifier.padding(start = 24.dp, top = 6.dp)) }
+            items(found, key = { "m-" + it.id }) { m ->
+                val chat = chats.firstOrNull { it.id == m.chatId }
+                Row(Modifier.padding(horizontal = 14.dp).fillMaxWidth().clip(RoundedCornerShape(15.dp)).clickable { searching = false; query = ""; onOpen(m.chatId) }.padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(chat?.title ?: m.author?.name ?: "?", chat?.avatar ?: m.author?.avatar, 46.dp)
+                    Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                        Row { Text(chat?.title ?: "Чат", color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, modifier = Modifier.weight(1f)); Text(listTime(m.created), color = c.muted, fontSize = 12.sp) }
+                        Text((m.author?.name?.let { "$it: " } ?: "") + m.preview, color = c.muted, fontSize = 13.sp, maxLines = 2)
+                    }
+                }
+            }
         }
         if (searching && people.isNotEmpty()) {
             item { Text("Люди", color = c.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 24.dp, top = 14.dp, bottom = 6.dp)) }
