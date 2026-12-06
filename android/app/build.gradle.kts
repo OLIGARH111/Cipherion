@@ -82,6 +82,12 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("androidx.glance:glance-appwidget:1.1.1")
+    val camerax = "1.4.1"
+    implementation("androidx.camera:camera-camera2:$camerax")
+    implementation("androidx.camera:camera-lifecycle:$camerax")
+    implementation("androidx.camera:camera-video:$camerax")
+    implementation("androidx.camera:camera-view:$camerax")
     // WebRTC для звонков — та же технология, что в браузере, совместима с public/calls.js и сервером звонков.
     implementation("io.github.webrtc-sdk:android:125.6422.06")
     // Вход по QR-коду (рисуем код) и по ключу доступа (passkey через Credential Manager).

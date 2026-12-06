@@ -22,6 +22,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -75,7 +81,7 @@ private val roleNames = mapOf("owner" to "владелец", "admin" to "адм�
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ManageChatScreen(chat: Chat, onClose: () -> Unit) {
+fun ManageChatScreen(chat: Chat, focus: String? = null, onClose: () -> Unit) {
     val c = LocalCipher.current
     val repo = CipherionApp.repo
     val context = LocalContext.current
@@ -87,6 +93,7 @@ fun ManageChatScreen(chat: Chat, onClose: () -> Unit) {
     var about by remember { mutableStateOf(chat.about) }
     var avatar by remember { mutableStateOf<String?>(null) }
     var page by remember { mutableStateOf<String?>(null) }
+    var sub by remember { mutableStateOf<String?>(null) }
     var target by remember { mutableStateOf<MemberInfo?>(null) }
     suspend fun load() {
         error = null
@@ -100,7 +107,38 @@ fun ManageChatScreen(chat: Chat, onClose: () -> Unit) {
         "stats" -> { StatsPage(chat) { page = null }; return }
         "audit" -> { AuditPage(chat) { page = null }; return }
     }
-    SettingsPageFrame(if (chat.isChannel) "Управление каналом" else "Управление группой", onClose) {
+    if (focus == "audit") { AuditPage(chat, onClose); return }
+    sub?.let { f -> ManageChatScreen(chat, focus = f) { sub = null; scope.launch { load() } }; return }
+    // Отдельные списки из профиля сообщества: администраторы, участники, заблокированные.
+    if (focus == "admins" || focus == "members" || focus == "banned") {
+        val title = when (focus) { "admins" -> "Администраторы"; "banned" -> "Заблокированные"; else -> if (chat.isChannel) "Подписчики" else "Участники" }
+        SettingsPageFrame(title, onClose) {
+            if (raw == null) { LoadingBox(error) { scope.launch { load() } }; return@SettingsPageFrame }
+            val list = members.filter { m -> when (focus) { "admins" -> m.role == "owner" || m.role == "admin"; "banned" -> m.role == "banned"; else -> m.role != "banned" } }
+                .sortedBy { listOf("owner", "admin", "member", "subscriber", "banned").indexOf(it.role).let { i -> if (i < 0) 9 else i } }
+            if (focus == "members") {
+                Caption("Добавить")
+                UserSearch(members.map { it.user.id }.toSet(), {}) { u -> scope.act(context, "${u.name} добавлен(а)") { repo.memberAction(chat.id, u.id, "invite"); load() } }
+            }
+            if (focus == "admins" && chat.owner) Hint("Чтобы назначить администратора, откройте участника в списке «${if (chat.isChannel) "Подписчики" else "Участники"}».")
+            if (list.isEmpty()) Hint(if (focus == "banned") "Заблокированных нет." else "Список пуст.")
+            else Group {
+                list.forEach { m ->
+                    Row(Modifier.fillMaxWidth().clickable(enabled = m.user.id != repo.me?.id && m.role != "owner") { target = m }.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(m.user.name, m.user.avatar, 40.dp)
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(m.user.name + if (m.user.id == repo.me?.id) " (вы)" else "", color = c.text, fontSize = 15.sp)
+                            Text(listOfNotNull(roleNames[m.role], m.tag.ifBlank { null }, m.user.username?.let { "@$it" }).joinToString(" · "), color = if (m.role == "banned") c.danger else c.muted, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+        target?.let { m -> MemberDialog(chat, m, onDone = { target = null; scope.launch { load() } }) }
+        return
+    }
+    SettingsPageFrame("Изм.", onClose) {
         val r = raw
         if (r == null) { LoadingBox(error) { scope.launch { load() } }; return@SettingsPageFrame }
         Caption("Информация")
@@ -120,6 +158,16 @@ fun ManageChatScreen(chat: Chat, onClose: () -> Unit) {
             }
         }
         PrimaryButton("Сохранить", enabled = title.isNotBlank()) { scope.act(context, "Сохранено") { repo.updateChatInfo(chat.id, title, about, avatar) } }
+        // Разделы сообщества (cp-list на сайте) — здесь, а не на экране профиля.
+        Group {
+            val staff = members.count { it.role == "owner" || it.role == "admin" }
+            val banned = members.count { it.role == "banned" }
+            PanelRow(Icons.Outlined.Shield, "green", "Администраторы", staff.toString(), true) { sub = "admins" }
+            PanelRow(Icons.Outlined.Group, "blue", if (chat.isChannel) "Подписчики" else "Участники", (members.size - banned).toString(), false) { sub = "members" }
+            PanelRow(Icons.Outlined.Close, "red", "Заблокированные", banned.takeIf { it > 0 }?.toString().orEmpty(), false) { sub = "banned" }
+            PanelRow(Icons.Outlined.History, "gray", "Недавние действия", "", false) { page = "audit" }
+            PanelRow(Icons.Outlined.BarChart, "purple", "Статистика", "", false) { page = "stats" }
+        }
 
         if (chat.owner) {
             Caption("Ссылка-приглашение")
@@ -179,30 +227,6 @@ fun ManageChatScreen(chat: Chat, onClose: () -> Unit) {
             }
         }
 
-        Caption("Добавить участника")
-        UserSearch(members.map { it.user.id }.toSet(), {}) { u ->
-            scope.act(context, "${u.name} добавлен(а)") { repo.memberAction(chat.id, u.id, "invite"); load() }
-        }
-
-        Caption(if (chat.isChannel) "Подписчики · ${members.size}" else "Участники · ${members.size}")
-        Group {
-            members.sortedBy { listOf("owner", "admin", "member", "subscriber", "banned").indexOf(it.role).let { i -> if (i < 0) 9 else i } }.forEach { m ->
-                Row(Modifier.fillMaxWidth().clickable(enabled = m.user.id != repo.me?.id && m.role != "owner") { target = m }.padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(m.user.name, m.user.avatar, 40.dp)
-                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text(m.user.name + if (m.user.id == repo.me?.id) " (вы)" else "", color = c.text, fontSize = 15.sp)
-                        Text(listOfNotNull(roleNames[m.role], m.tag.ifBlank { null }, m.user.username?.let { "@$it" }).joinToString(" · "), color = if (m.role == "banned") c.danger else c.muted, fontSize = 12.sp)
-                    }
-                }
-            }
-        }
-
-        Caption("Аналитика")
-        Group {
-            NavRow("Статистика") { page = "stats" }
-            NavRow("Журнал действий") { page = "audit" }
-        }
     }
     target?.let { m -> MemberDialog(chat, m, onDone = { target = null; scope.launch { load() } }) }
 }

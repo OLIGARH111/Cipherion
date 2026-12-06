@@ -82,7 +82,7 @@ private const val LEVELS = "abcdefghijklmnopqrstuv"
 
 /** Локальный файл вложения (скачивается и расшифровывается при первом показе). */
 @Composable
-private fun rememberLocalFile(m: Message, enabled: Boolean = true): Pair<File?, Boolean> {
+internal fun rememberLocalFile(m: Message, enabled: Boolean = true): Pair<File?, Boolean> {
     var file by remember(m.mediaId, m.localPath) { mutableStateOf(CipherionApp.repo.media.cached(m)) }
     var failed by remember(m.mediaId) { mutableStateOf(false) }
     LaunchedEffect(m.mediaId, m.localPath, enabled) {
@@ -114,10 +114,9 @@ fun PhotoContent(m: Message, maxW: Dp, onOpen: () -> Unit) {
 
 private val frames = ConcurrentHashMap<String, Bitmap>()
 
-/** Кадр видео для обложки (как <video preload=metadata> с плашкой ▶). */
+/** Первый кадр видео (обложка), у зашифрованного — из расшифрованного файла. */
 @Composable
-fun VideoContent(m: Message, maxW: Dp, round: Boolean, onOpen: () -> Unit) {
-    val c = LocalCipher.current
+fun rememberVideoFrame(m: Message): Bitmap? {
     val key = m.mediaId ?: m.localPath ?: m.id
     var frame by remember(key) { mutableStateOf(frames[key]) }
     val (file, _) = rememberLocalFile(m, enabled = m.sealedMedia || m.localPath != null)
@@ -135,6 +134,36 @@ fun VideoContent(m: Message, maxW: Dp, round: Boolean, onOpen: () -> Unit) {
             }.getOrNull()
         }?.also { frames[key] = it }
     }
+    return frame
+}
+
+/** Плитка сетки «Медиа» в профиле (.tgp-tile): фото или кадр видео, кружок — круглый. */
+@Composable
+fun MediaTile(m: Message, modifier: Modifier, onOpen: () -> Unit) {
+    val c = LocalCipher.current
+    val video = m.kind == "video" || m.kind == "round"
+    Box(modifier.clip(RoundedCornerShape(16.dp)).background(c.text.copy(alpha = .06f)).clickable(onClick = onOpen), contentAlignment = Alignment.Center) {
+        if (video) {
+            rememberVideoFrame(m)?.let { androidx.compose.foundation.Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().then(if (m.kind == "round") Modifier.clip(CircleShape) else Modifier)) }
+            Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).size(20.dp))
+        } else when {
+            m.localPath != null -> AsyncImage(File(m.localPath), "Фото", imageLoader = CipherionApp.images, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            m.sealedMedia -> {
+                val (file, failed) = rememberLocalFile(m)
+                if (file != null) AsyncImage(file, "Фото", imageLoader = CipherionApp.images, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                else if (failed) Icon(Icons.Outlined.Lock, "Недоступно", tint = c.muted)
+                else CircularProgressIndicator(Modifier.size(22.dp), color = c.accent, strokeWidth = 2.dp)
+            }
+            m.mediaId != null -> AsyncImage(CipherionApp.repo.api.mediaUrl(m.mediaId), "Фото", imageLoader = CipherionApp.images, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+    }
+}
+
+/** Кадр видео для обложки (как <video preload=metadata> с плашкой ▶). */
+@Composable
+fun VideoContent(m: Message, maxW: Dp, round: Boolean, onOpen: () -> Unit) {
+    val c = LocalCipher.current
+    val frame = rememberVideoFrame(m)
     val shape = if (round) CircleShape else RoundedCornerShape(16.dp)
     val size = if (round) Modifier.size(220.dp) else Modifier.widthIn(min = 200.dp, max = maxW).heightIn(min = 140.dp, max = 420.dp)
     Box(Modifier.padding(bottom = 5.dp).then(size).clip(shape).background(Color(0xFF0E1A17)).then(if (round) Modifier.border(3.dp, c.accent.copy(alpha = .5f), shape) else Modifier)

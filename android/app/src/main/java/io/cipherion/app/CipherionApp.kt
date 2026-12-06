@@ -39,5 +39,6 @@ class CipherionApp : Application() {
             override fun onStop(owner: LifecycleOwner) { repo.foreground = false; io.cipherion.app.ui.Passcode.onBackground() }
         })
         repo.start()
+        io.cipherion.app.widget.Widgets.start(this, repo.chats)
     }
 }

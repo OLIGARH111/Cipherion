@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -97,8 +98,9 @@ fun AccountsSwitcherPage(onClose: () -> Unit) {
 
 // ---------- безопасность (security.js, recovery.js, email-auth.js) ----------
 
+/** Вход, 2FA и код-пароль — часть раздела «Конфиденциальность». [open] открывает вложенную страницу. */
 @Composable
-fun SecurityPage(onClose: () -> Unit) {
+fun ColumnScope.SecuritySection(open: (String) -> Unit) {
     val c = LocalCipher.current
     val repo = CipherionApp.repo
     val context = LocalContext.current
@@ -109,15 +111,13 @@ fun SecurityPage(onClose: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var dialog by remember { mutableStateOf<String?>(null) }
     var secret by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var page by remember { mutableStateOf<String?>(null) }
     suspend fun load() {
         runCatching { status = repo.twoFactorStatus(); keyInfo = repo.recoveryKeyStatus(); cloud = repo.cloudPasswordEnabled() }.onFailure { error = humanError(it) }
     }
     LaunchedEffect(Unit) { load() }
-    if (page == "passcode") { PasscodePage { page = null }; return }
-    if (page == "passkeys") { PasskeysPage { page = null }; return }
-    SettingsPageFrame("Безопасность", onClose) {
-        val s = status ?: run { LoadingBox(error) { error = null; scope.launch { load() } }; return@SettingsPageFrame }
+    val s = status
+    if (s == null) error?.let { e -> Caption("Вход"); Hint(e) }
+    else {
         val passwordAccount = keyInfo?.optBoolean("passwordAccount") == true
         Caption("Вход")
         Group {
@@ -126,7 +126,7 @@ fun SecurityPage(onClose: () -> Unit) {
                 NavRow("Ключ восстановления", value = if (keyInfo?.optLong("created", 0L)?.let { it > 0 } == true) "создан" else "нет") { dialog = "key" }
             }
             NavRow("Облачный пароль", value = if (cloud == true) "включён" else "выключен", detail = "Нужен при входе по коду из письма на новом устройстве") { dialog = "cloud" }
-            NavRow("Ключи доступа", detail = "Вход по отпечатку или PIN телефона") { page = "passkeys" }
+            NavRow("Ключи доступа", detail = "Вход по отпечатку или PIN телефона") { open("passkeys") }
         }
         Caption("Двухэтапная проверка")
         Group {
@@ -136,7 +136,7 @@ fun SecurityPage(onClose: () -> Unit) {
         }
         Hint("Коды 2FA создаёт приложение-аутентификатор (Google Authenticator, Aegis и т. п.).")
         Caption("Этот телефон")
-        Group { NavRow("Код-пароль", value = if (Passcode.enabled(context)) "включён" else "выключен") { page = "passcode" } }
+        Group { NavRow("Код-пароль", value = if (Passcode.enabled(context)) "включён" else "выключен") { open("passcode") } }
     }
 
     when (val d = dialog) {

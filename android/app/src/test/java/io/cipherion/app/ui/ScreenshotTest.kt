@@ -77,6 +77,27 @@ class ScreenshotTest {
     }
 
     @Test
+    fun userProfile() {
+        CipherionApp.repo.preview(me, chats, mapOf("c1" to thread), stories, event)
+        val data = org.json.JSONObject().put("vip", true).put("bio", "Наша машина проедет мимо").put("profile", org.json.JSONObject()
+            .put("background", "Emerald").put("accent", "#83d9b5").put("nameColor", "#b8f9dc").put("status", "🎧 Слушаю музыку").put("frame", "Emerald")
+            .put("patternEmoji", org.json.JSONArray(listOf("✨", "⭐", "🌙"))).put("description", "Наша машина проедет мимо\nНаша машина неуловима"))
+        val chat = chats[2]
+        rule.setContent { CipherionTheme(dark = true) { ProfilePanel(chat, me.id, anna, data, 0, 0, false,
+            roundActions(chat, anna, {}, {}, {}, {}, {}), emptyList(), {}, {}, {}, { _, _ -> }, {}) } }
+        rule.waitForIdle(); save("profile-user")
+    }
+
+    @Test
+    fun channelProfile() {
+        val channel = Chat("ch", "channel", "Серафим Миронов", null, null, 0, 0, false, true, 0, listOf(Member(me, "owner", now)), 11, null, false, about = "Основатель Cipherion, создатель Cypher", myRole = "owner")
+        CipherionApp.repo.preview(me, chats + channel, emptyMap(), stories, event)
+        rule.setContent { CipherionTheme(dark = true) { ProfilePanel(channel, me.id, null, null, 1, 0, true,
+            roundActions(channel, null, {}, {}, {}, null, {}), emptyList(), {}, {}, {}, { _, _ -> }, {}) } }
+        rule.waitForIdle(); save("profile-channel")
+    }
+
+    @Test
     fun chatList() {
         CipherionApp.repo.preview(me, chats, mapOf("c1" to thread), stories, event)
         rule.setContent { CipherionTheme(dark = true) { ChatListScreen(onOpen = {}, sharedText = null, onShareDone = {}) } }

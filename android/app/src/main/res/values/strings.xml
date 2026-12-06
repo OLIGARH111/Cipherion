@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Cipherion</string>
+    <string name="widget_chats_description">Непрочитанные чаты Cipherion</string>
+    <string name="widget_badge_description">Счётчик непрочитанных</string>
 </resources>

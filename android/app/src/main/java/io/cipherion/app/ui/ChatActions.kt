@@ -85,6 +85,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.cipherion.app.CipherionApp
 import io.cipherion.app.data.profile
+import io.cipherion.app.data.updateChatInfo
+import io.cipherion.app.data.chatMembers
 import io.cipherion.app.data.Chat
 import io.cipherion.app.data.Message
 import io.cipherion.app.data.User
@@ -333,6 +335,8 @@ fun ChatInfoScreen(chat: Chat, onClose: () -> Unit, onGone: () -> Unit, onSearch
     LaunchedEffect(chat.id) { if (chat.isGroup) forum = runCatching { repo.chatRaw(chat.id).optInt("forum") == 1 }.getOrDefault(false) }
     when (extra) {
         "manage" -> { ManageChatScreen(chat) { extra = null; scope.launch { forum = runCatching { repo.chatRaw(chat.id).optInt("forum") == 1 }.getOrDefault(forum) } }; return }
+        "manage:admins", "manage:members", "manage:banned", "manage:audit", "manage:permissions", "manage:info" ->
+            { ManageChatScreen(chat, focus = extra!!.removePrefix("manage:")) { extra = null; scope.launch { forum = runCatching { repo.chatRaw(chat.id).optInt("forum") == 1 }.getOrDefault(forum) } }; return }
         "topics" -> { TopicsScreen(chat) { extra = null }; return }
     }
     val actions = listOfNotNull(
@@ -360,56 +364,24 @@ fun ChatInfoScreen(chat: Chat, onClose: () -> Unit, onGone: () -> Unit, onSearch
         val look = peerData?.takeIf { hasProfileLook(it) }
         look?.optJSONObject("profile")?.let { if (look?.optBoolean("vip") == true && profileEffectsOn()) profileEffect(it.optString("effect"), peer!!.id) }
     }
-    val lookProfile = look?.optJSONObject("profile")
-    LazyColumn(Modifier.fillMaxSize().then(if (lookProfile != null && look?.optBoolean("vip") == true) Modifier.profileBackground(lookProfile) else Modifier.ambient(c)), contentPadding = PaddingValues(bottom = 32.dp)) {
-        item {
-            Row(Modifier.statusBarsPadding().padding(8.dp)) {
-                Box(Modifier.size(48.dp).glass(CircleShape, c).clickable(onClick = onClose), contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Outlined.ArrowBackIos, "Назад", tint = c.text, modifier = Modifier.padding(start = 6.dp).size(20.dp)) }
-            }
-            val heroSub = when {
-                peer != null -> (peer.username?.let { "@$it · " } ?: "") + if (peer.bot) "бот" else lastSeen(peer.online, peer.lastSeen)
-                chat.kind == "saved" -> "заметки для себя"
-                else -> members(chat.memberCount, chat.isChannel)
-            }
-            if (look != null) ProfileHero(look, chat.title, chat.avatar, heroSub, peer?.online == true, onAvatar = openAvatar)
-            else Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.clip(CircleShape).clickable(enabled = avatarPhotos.isNotEmpty()) { openAvatar() }) { Avatar(chat.title, chat.avatar, 104.dp, saved = chat.kind == "saved") }
-                Text(chat.title, color = c.text, fontSize = 24.sp, fontWeight = FontWeight(650), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 14.dp))
-                val sub = when {
-                    peer != null -> (peer.username?.let { "@$it · " } ?: "") + if (peer.bot) "бот" else lastSeen(peer.online, peer.lastSeen)
-                    chat.kind == "saved" -> "заметки для себя"
-                    else -> members(chat.memberCount, chat.isChannel)
-                }
-                Text(sub, color = if (peer?.online == true) c.accent else c.muted, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
-                if (chat.about.isNotBlank()) Text(chat.about, color = c.text, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
-                Row(Modifier.padding(top = 12.dp).clip(RoundedCornerShape(50)).background(c.accent.copy(alpha = .1f)).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Lock, null, tint = c.accent, modifier = Modifier.size(14.dp))
-                    Text(if (chat.isChannel) "Канал: сообщения видят подписчики" else "Сквозное шифрование, если у всех есть ключи", color = c.accent, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp))
-                }
-            }
-            Column(Modifier.padding(16.dp).fillMaxWidth().glass(RoundedCornerShape(20.dp), c, shadow = false).padding(vertical = 6.dp)) {
-                actions.forEach { a ->
-                    Row(Modifier.fillMaxWidth().clickable(onClick = a.run).padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(a.icon, null, tint = if (a.danger) c.danger else c.accent, modifier = Modifier.size(21.dp))
-                        Text(a.label, color = if (a.danger) c.danger else c.text, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp))
-                    }
-                }
-            }
-            if (peer != null && !peer.bot) PeerProfileCard(peer.id) { id -> photos = avatarPhotos.ifEmpty { gallery } to maxOf(0, avatarPhotos.indexOf(id)) }
-            if (chat.isGroup || (chat.isChannel && chat.staff)) Text("Участники · ${chat.memberCount}", color = c.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 28.dp, bottom = 6.dp))
+    var staffCount by remember(chat.id) { mutableStateOf(chat.members.count { it.role == "owner" || it.role == "admin" }) }
+    var bannedCount by remember(chat.id) { mutableStateOf(0) }
+    LaunchedEffect(chat.id) {
+        if (chat.staff && (chat.isGroup || chat.isChannel)) runCatching { repo.chatMembers(chat.id) }.onSuccess { list ->
+            staffCount = list.count { it.role == "owner" || it.role == "admin" }; bannedCount = list.count { it.role == "banned" }
         }
-        if (chat.isGroup || (chat.isChannel && chat.staff)) items(chat.members, key = { it.user.id }) { m ->
-            Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(15.dp)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(m.user.name, m.user.avatar, 44.dp)
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text(m.user.name + if (m.user.id == me) " (вы)" else "", color = c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text(if (m.user.online) "в сети" else lastSeen(false, m.user.lastSeen), color = if (m.user.online) c.accent else c.muted, fontSize = 12.sp)
-                }
-                when (m.role) { "owner" -> "владелец"; "admin" -> "админ"; else -> null }?.let { Text(it, color = c.accent, fontSize = 12.sp) }
-            }
-        }
-        item { Spacer(Modifier.height(16.dp)) }
     }
+    var viewing by remember { mutableStateOf<io.cipherion.app.data.Message?>(null) }
+    val pickPhoto = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.act(context, "Фото обновлено") { val id = repo.uploadImage(uri); repo.updateChatInfo(chat.id, chat.title, chat.about, id) }
+    }
+    val roundButtons = roundActions(chat, peer, call = { video -> startCall(chat, video) }, room = { joinRoom(chat) }, mute = { mute = true }, search = onSearch, openChat = onClose)
+    val roundLabels = setOf("Аудиозвонок", "Видеозвонок", "Трансляция", "Голосовая комната", "Поиск в переписке", "Управление каналом", "Управление группой")
+    ProfilePanel(chat, me, peer, peerData, staffCount, bannedCount, canEdit = chat.staff,
+        round = roundButtons, more = actions.filter { it.label !in roundLabels }, onClose = onClose,
+        onManage = { extra = "manage:$it" }, onChangePhoto = { pickPhoto.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        onPhotos = { ids, at -> photos = ids to at }, onOpenMedia = { viewing = it })
+    viewing?.let { m -> MediaViewer(m) { viewing = null } }
     ChatDialogs(chat, confirm, mute, onClose = { confirm = null; mute = false }, onToast = toast, onGone = onGone)
     if (extra == "wallpaper") ChatWallpaperDialog(chat) { extra = null }
     if (extra == "scheduled") ScheduledDialog(chat.id) { extra = null }

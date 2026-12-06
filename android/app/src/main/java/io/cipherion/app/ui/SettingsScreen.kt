@@ -296,8 +296,7 @@ private class SectionRow(val icon: ImageVector, val color: Color, val title: Str
 private val SettingsSections = listOf(
     listOf(SectionRow(Icons.Outlined.People, Color(0xFF2F7DE1), "Аккаунты", "Переключение и добавление", "accounts"), SectionRow(Icons.Outlined.SmartToy, Color(0xFF1A95A3), "Мои боты", "Создание ботов и токены", "bots"),
         SectionRow(Icons.Outlined.Star, Color(0xFF8A56D8), "Cipherion VIP", "Подписка, подарки и возможности", "vip"), SectionRow(Icons.Outlined.Shield, Color(0xFF6F7B85), "Администрирование", "Управление Cipherion", "admin-access")),
-    listOf(SectionRow(Icons.Outlined.Notifications, Color(0xFFE0444B), "Уведомления", "Звуки и ваш ритм общения", "notifications"), SectionRow(Icons.Outlined.Lock, Color(0xFF6F7B85), "Конфиденциальность", "Правила, контакты и защита", "privacy"),
-        SectionRow(Icons.Outlined.Key, Color(0xFF2B9A5A), "Безопасность", "Пароль, 2FA, ключи доступа, код-пароль", "security"),
+    listOf(SectionRow(Icons.Outlined.Notifications, Color(0xFFE0444B), "Уведомления", "Звуки и ваш ритм общения", "notifications"), SectionRow(Icons.Outlined.Lock, Color(0xFF6F7B85), "Конфиденциальность", "Правила, пароль, 2FA, код-пароль", "privacy"),
         SectionRow(Icons.Outlined.ChatBubbleOutline, Color(0xFF2B9A5A), "Чаты", "Ввод текста и анимации", "chats"), SectionRow(Icons.Outlined.Folder, Color(0xFF2F7DE1), "Папки чатов", "Личные, работа, каналы — вкладки над списком", "folders"),
         SectionRow(Icons.Outlined.EmojiEmotions, Color(0xFFD6457E), "Стикеры и эмодзи", "Свои наборы и каталог", "stickers"),
         SectionRow(Icons.Outlined.DarkMode, Color(0xFF5662D8), "Ночной режим", "Ночной «Изумруд» или дневная White", "night"),

@@ -268,7 +268,6 @@ fun SettingsSection(key: String, onClose: () -> Unit) {
         "bots" -> BotsPage(onClose)
         "vip" -> VipPage(onClose)
         "accounts" -> AccountsSwitcherPage(onClose)
-        "security" -> SecurityPage(onClose)
         "growth" -> GrowthPage(onClose)
         "passcode" -> PasscodePage(onClose)
         "history" -> HistoryTransferPage(onClose)
@@ -277,7 +276,6 @@ fun SettingsSection(key: String, onClose: () -> Unit) {
         "seasons" -> SeasonsPage(onClose)
         "family" -> FamilyPage(onClose)
         "admin-access" -> AdminPage(onClose)
-        "cloud" -> CloudPage(onClose)
         "about" -> AboutPage(onClose)
         else -> onClose()
     }
@@ -400,11 +398,8 @@ private fun PrivacyPage(onClose: () -> Unit) {
                 NavRow("Заблокированные", blocks.size.toString()) { stack += "blocked" }
                 RowDivider()
                 NavRow("Недавние события") { stack += "events" }
-                RowDivider()
-                NavRow("Ключи доступа", detail = "Вход отпечатком пальца или блокировкой экрана") { stack += "passkeys" }
-                RowDivider()
-                NavRow("Пароль и двухэтапная защита", detail = "Настраиваются на сайте") { openSite(context) }
             }
+            SecuritySection { stack += it }
             PrivacyGroups.forEach { (caption, keys) ->
                 Caption(caption)
                 Group {
@@ -480,6 +475,7 @@ private fun PrivacyPage(onClose: () -> Unit) {
             }
         }
         page == "passkeys" -> PasskeysPage(back)
+        page == "passcode" -> PasscodePage(back)
         page == "blocked" -> SettingsPageFrame("Заблокированные", back) {
             Spacer(Modifier.height(8.dp))
             Group {
@@ -1028,7 +1024,7 @@ private fun StorySettingsPage(onClose: () -> Unit) {
 
 // ---------- AI: разрешения и память (aiSettings в public/extensions.js) ----------
 
-private val AiAccess = listOf("direct" to "Личные чаты", "group" to "Группы", "channel" to "Каналы", "photos" to "Фотографии", "files" to "Документы", "voice" to "Голосовые", "contacts" to "Контакты", "cloud" to "Заметки Cloud")
+private val AiAccess = listOf("direct" to "Личные чаты", "group" to "Группы", "channel" to "Каналы", "photos" to "Фотографии", "files" to "Документы", "voice" to "Голосовые", "contacts" to "Контакты")
 private val AiStyles = listOf("Кратко", "Дружелюбно", "Подробно", "Официально")
 
 @Composable
@@ -1234,7 +1230,6 @@ private fun BotsPage(onClose: () -> Unit) {
 private val VipRows = listOf(
     Triple("✨ AI-ассистент", "20 запросов в день", "100 запросов в день, выбор модели"),
     Triple("🧠 Память AI", "100 записей", "500 записей"),
-    Triple("☁️ VIP Cloud", "—", "Личные заметки и файлы"),
     Triple("🎙 Голосовые и кружочки", "До 3 минут", "До 10 минут"),
     Triple("🗓 Отложенные сообщения", "—", "До 50 публикаций"),
     Triple("📌 Закреплённые чаты", "До 5", "До 20"),
@@ -1254,7 +1249,7 @@ private fun VipPage(onClose: () -> Unit) {
     var tick by remember { mutableIntStateOf(0) }
     var code by remember { mutableStateOf("") }
     var sub by remember { mutableStateOf<String?>(null) }
-    when (sub) { "cloud" -> { CloudPage { sub = null }; return }; "studio" -> { ProfileStudioPage { sub = null }; return }; "admin" -> { AdminPage { sub = null }; return } }
+    when (sub) { "studio" -> { ProfileStudioPage { sub = null }; return }; "admin" -> { AdminPage { sub = null }; return } }
     LaunchedEffect(tick) { runCatching { repo.api.obj("/vip") }.onSuccess { v = it; error = null }.onFailure { error = humanError(it) } }
     SettingsPageFrame("Cipherion VIP", onClose) {
         val vip = v
@@ -1286,7 +1281,6 @@ private fun VipPage(onClose: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Group {
             NavRow(if (active) "Выбрать VIP-значок и оформление" else "Оформление профиля") { sub = "studio" }
-            if (active) { RowDivider(); NavRow("Открыть Cloud", detail = "Личные заметки и файлы") { sub = "cloud" } }
             if (vip.optBoolean("admin")) { RowDivider(); NavRow("Управление VIP") { sub = "admin" } }
         }
     }
@@ -1319,6 +1313,6 @@ private fun AboutPage(onClose: () -> Unit) {
                 }
             }
         }
-        Hint("Этот выпуск поддерживает сообщения со сквозным шифрованием, медиа, голосовые и кружки, группы, каналы с комментариями, темы, опросы, стикеры, истории (просмотр и публикацию), звонки WebRTC и голосовые комнаты, ботов с кнопками и мини-приложениями, AI-ассистента, несколько аккаунтов, перенос истории между устройствами, семейную панель, администрирование, VIP Cloud, студию профиля, свои наборы стикеров, код-пароль и все разделы настроек сайта. Надёжные звонки через разные сети требуют TURN на сервере.")
+        Hint("Этот выпуск поддерживает сообщения со сквозным шифрованием, медиа, голосовые и кружки, группы, каналы с комментариями, темы, опросы, стикеры, истории (просмотр и публикацию), звонки WebRTC и голосовые комнаты, ботов с кнопками и мини-приложениями, AI-ассистента, несколько аккаунтов, перенос истории между устройствами, семейную панель, администрирование, студию профиля, свои наборы стикеров, код-пароль и все разделы настроек сайта. Надёжные звонки через разные сети требуют TURN на сервере.")
     }
 }

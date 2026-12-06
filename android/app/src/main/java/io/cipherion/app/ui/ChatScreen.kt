@@ -206,9 +206,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
     var recLevel by remember { mutableFloatStateOf(0f) }
     var recCancel by remember { mutableStateOf(false) }
     var cameraFile by remember { mutableStateOf<java.io.File?>(null) }
-    val recordRound = rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo()) { ok ->
-        cameraFile?.let { f -> if (ok && f.length() > 0) repo.sendFile(chatId, io.cipherion.app.data.Outgoing(f, "video/mp4", f.name), "round", replyTo = replyTo?.id).also { replyTo = null } }
-    }
+    var roundFile by remember { mutableStateOf<java.io.File?>(null) }
     val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris -> if (uris.isNotEmpty()) picked = uris.map { it to true } }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) picked = uris.map { it to false } }
     val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> cameraFile?.let { f -> if (ok) picked = listOf(android.net.Uri.fromFile(f) to true) } }
@@ -451,6 +449,10 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                     emoji = false
                     scope.launch { runCatching { repo.sendSticker(chatId, st.id) }.onFailure { error = humanError(it) } }
                 }
+                roundFile?.let { target -> RoundRecorder(target, onClose = { roundFile = null }) { f ->
+                    roundFile = null
+                    repo.sendFile(chatId, io.cipherion.app.data.Outgoing(f, "video/mp4", f.name), "round", replyTo = replyTo?.id); replyTo = null
+                } }
                 if (attachMenu) Row(Modifier.padding(bottom = 6.dp).fillMaxWidth().glass(RoundedCornerShape(22.dp), c, shadow = false).horizontalScroll(rememberScrollState()).padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     AttachItem(Icons.Outlined.Image, "Фото и видео") { attachMenu = false; pickMedia.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
                     AttachItem(Icons.Outlined.PhotoCamera, "Камера") {
@@ -460,8 +462,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                     }
                     AttachItem(Icons.Outlined.Videocam, "Кружок") {
                         attachMenu = false
-                        val f = repo.media.fileFor("round-${System.currentTimeMillis()}.mp4"); cameraFile = f
-                        runCatching { recordRound.launch(androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", f)) }.onFailure { toast(context, "Камера недоступна") }
+                        roundFile = repo.media.fileFor("round-${System.currentTimeMillis()}.mp4")
                     }
                     AttachItem(Icons.Outlined.AttachFile, "Файл") { attachMenu = false; pickFile.launch(arrayOf("*/*")) }
                     AttachItem(Icons.Outlined.Poll, "Опрос") { attachMenu = false; pollEditor = true }
@@ -707,7 +708,7 @@ private fun Bubble(m: Message, mine: Boolean, chat: Chat?, me: String, replied: 
     val meta = if (mine) c.metaOut else c.metaIn
     // Стикер показывается без пузыря, как на сайте.
     val jumbo = if (m.kind == "text" && !m.deleted && !m.locked && m.replyTo == null && m.forwarded == null && m.mediaId == null && m.localPath == null) remember(m.body) { jumboSize(m.body) } else 0
-    val bare = m.kind == "sticker" && m.sticker != null && !m.deleted || jumbo > 0
+    val bare = m.kind == "sticker" && m.sticker != null && !m.deleted || jumbo > 0 || m.kind == "round" && !m.deleted && m.replyTo == null && m.forwarded == null
 
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 18.dp)
@@ -755,7 +756,8 @@ private fun Bubble(m: Message, mine: Boolean, chat: Chat?, me: String, replied: 
                     }
                 }
                 m.kind == "photo" -> PhotoContent(m, maxW - 26.dp) { onOpenMedia(m) }
-                m.kind == "video" || m.kind == "round" -> VideoContent(m, maxW - 26.dp, round = m.kind == "round") { onOpenMedia(m) }
+                m.kind == "round" -> RoundNote(m, onLong)
+                m.kind == "video" -> VideoContent(m, maxW - 26.dp, round = false) { onOpenMedia(m) }
                 m.kind == "voice" -> VoiceContent(m, mine)
                 else -> FileContent(m, mine)
             }

@@ -90,5 +90,13 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <receiver android:name=".widget.ChatsWidgetReceiver" android:exported="true" android:label="Чаты">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_chats" />
+        </receiver>
+        <receiver android:name=".widget.BadgeWidgetReceiver" android:exported="true" android:label="Непрочитанные">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_badge" />
+        </receiver>
     </application>
 </manifest>
