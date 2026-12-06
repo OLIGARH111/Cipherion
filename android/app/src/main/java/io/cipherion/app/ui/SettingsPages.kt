@@ -1305,6 +1305,20 @@ private fun AboutPage(onClose: () -> Unit) {
             Text("Версия ${BuildConfig.VERSION_NAME} · Android", color = c.muted, fontSize = 13.sp)
             Text("Личное пространство для настоящих разговоров.", color = c.text, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
         }
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        var checking by remember { mutableStateOf(false) }
+        Group {
+            NavRow(if (checking) "Проверяем…" else "Проверить обновления", detail = "Новые версии приходят прямо в приложение") {
+                if (checking) return@NavRow
+                checking = true
+                scope.launch {
+                    try { if (Updater.check(context, force = true) == null) toastText(context, "У вас последняя версия") }
+                    catch (e: Exception) { toastText(context, "Не удалось проверить: " + (e.message ?: "нет сети")) }
+                    finally { checking = false }
+                }
+            }
+        }
         Hint("Этот выпуск поддерживает сообщения со сквозным шифрованием, медиа, голосовые и кружки, группы, каналы с комментариями, темы, опросы, стикеры, истории (просмотр и публикацию), звонки WebRTC и голосовые комнаты, ботов с кнопками и мини-приложениями, AI-ассистента, несколько аккаунтов, перенос истории между устройствами, семейную панель, администрирование, VIP Cloud, студию профиля, свои наборы стикеров, код-пароль и все разделы настроек сайта. Надёжные звонки через разные сети требуют TURN на сервере.")
     }
 }

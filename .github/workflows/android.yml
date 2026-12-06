@@ -49,6 +49,9 @@ jobs:
               echo "CIPHERION_KEY_ALIAS=$KEY_ALIAS"
               echo "CIPHERION_KEY_PASSWORD=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
             } >> "$GITHUB_ENV"
+          elif [[ "$GITHUB_REF" == refs/tags/android-v* ]]; then
+            echo "::error::Релиз без постоянного ключа подписи не публикуется: задайте секреты ANDROID_KEYSTORE_* (docs/ANDROID-NATIVE.md)."
+            exit 1
           else
             echo "::warning::ANDROID_KEYSTORE_BASE64 не задан: APK подписан временным ключом, обновление поверх прошлой сборки не встанет. См. docs/ANDROID-NATIVE.md."
           fi
@@ -76,20 +79,25 @@ jobs:
           node tools/history-vectors.mjs verify "$RUNNER_TEMP/history-vector.json"
       - name: Сборка
         run: |
-          ./gradlew --no-daemon assembleRelease \
-            -PcipherionOrigin="$CIPHERION_ORIGIN" \
-            -PcipherionVersionCode="$((100 + ${{ github.run_number }}))" \
-            -PcipherionVersionName="0.2.${{ github.run_number }}"
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/Cipherion.apk"
-          ls -la "$RUNNER_TEMP/Cipherion.apk"
+          # Версия — из gradle.properties: приложение сравнивает её с релизами, чтобы предложить обновление.
+          VERSION=$(grep '^cipherionVersionName=' gradle.properties | cut -d= -f2)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          if [[ "$GITHUB_REF" == refs/tags/android-v* && "$GITHUB_REF_NAME" != "android-v$VERSION" ]]; then
+            echo "::error::Тег $GITHUB_REF_NAME не совпадает с версией $VERSION в android/gradle.properties"
+            exit 1
+          fi
+          ./gradlew --no-daemon assembleRelease -PcipherionOrigin="$CIPHERION_ORIGIN"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/Cipherion-Android-$VERSION.apk"
+          ls -la "$RUNNER_TEMP/Cipherion-Android-$VERSION.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: Cipherion-android
-          path: ${{ runner.temp }}/Cipherion.apk
+          path: ${{ runner.temp }}/Cipherion-Android-*.apk
           if-no-files-found: error
       - name: Релиз
         if: startsWith(github.ref, 'refs/tags/android-v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/Cipherion.apk" --title "Cipherion для Android $GITHUB_REF_NAME" --notes "Нативное приложение Cipherion для Android. Подробнее — docs/ANDROID-NATIVE.md"
+          # Описание релиза показывается в окне обновления в приложении.
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/Cipherion-Android-$VERSION.apk" --title "Cipherion для Android $VERSION" --notes-file release-notes.md
