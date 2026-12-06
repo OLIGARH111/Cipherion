@@ -140,15 +140,20 @@ suspend fun Repository.sendToTopic(chat: String, topic: String, text: String): M
 /** Нажатие callback-кнопки: бот может ответить всплывающим текстом. */
 suspend fun Repository.pressButton(message: String, data: String): JSONObject = api.obj("/messages/${enc(message)}/callback", "POST", JSONObject().put("data", data))
 
-data class MiniAppLaunch(val url: String, val initData: String, val queryId: String, val botName: String)
+data class MiniAppLaunch(val url: String, val initData: String, val queryId: String, val botName: String,
+                         val botId: String = "", val username: String = "", val builtin: Boolean = false)
 
-suspend fun Repository.launchMiniApp(bot: String, message: String?, url: String?): MiniAppLaunch {
+/** Запуск мини-приложения: кнопка под сообщением ([message], [url]), кнопка меню в чате ([chat]) или витрина (только [bot]). */
+suspend fun Repository.launchMiniApp(bot: String, message: String? = null, url: String? = null, chat: String? = null): MiniAppLaunch {
     val body = JSONObject().put("bot", bot)
-    message?.let { body.put("message", it) }; url?.let { body.put("url", it) }
+    message?.let { body.put("message", it) }; url?.let { body.put("url", it) }; chat?.let { body.put("chat", it) }
     val r = api.obj("/miniapps/launch", "POST", body)
     val raw = r.getString("url")
-    return MiniAppLaunch(if (raw.startsWith("/")) api.origin + raw else raw, r.optString("init_data"), r.optString("query_id"), r.optJSONObject("bot")?.optString("name") ?: "Мини-приложение")
+    val b = r.optJSONObject("bot")
+    return MiniAppLaunch(if (raw.startsWith("/")) api.origin + raw else raw, r.optString("init_data"), r.optString("query_id"), b?.optString("name") ?: "Мини-приложение",
+        b?.optString("id").orEmpty(), b?.optString("username").orEmpty(), r.optBoolean("builtin") || raw.startsWith("/miniapps/"))
 }
+suspend fun Repository.featuredMiniApps(): List<JSONObject> = api.arr("/miniapps/featured").let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }
 suspend fun Repository.miniAppData(query: String, data: String) { api.call("/miniapps/data", "POST", JSONObject().put("query_id", query).put("data", data)) }
 suspend fun Repository.miniAppStorage(query: String, payload: JSONObject): Any? = api.obj("/miniapps/storage", "POST", JSONObject(payload.toString()).put("query_id", query)).opt("result")
 

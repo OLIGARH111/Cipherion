@@ -9,8 +9,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.AutoAwesome
+import io.cipherion.app.data.launchMiniApp
 import io.cipherion.app.data.sendTreat
 import androidx.compose.ui.draw.alpha
 import io.cipherion.app.data.chatMembers
@@ -208,6 +210,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
     var recCancel by remember { mutableStateOf(false) }
     var cameraFile by remember { mutableStateOf<java.io.File?>(null) }
     var roundFile by remember { mutableStateOf<java.io.File?>(null) }
+    var miniApp by remember { mutableStateOf<io.cipherion.app.data.MiniAppLaunch?>(null) }
     val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris -> if (uris.isNotEmpty()) picked = uris.map { it to true } }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) picked = uris.map { it to false } }
     val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> cameraFile?.let { f -> if (ok) picked = listOf(android.net.Uri.fromFile(f) to true) } }
@@ -450,6 +453,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                     emoji = false
                     scope.launch { runCatching { repo.sendSticker(chatId, st.id) }.onFailure { error = humanError(it) } }
                 }
+                miniApp?.let { l -> MiniAppScreen(l) { miniApp = null } }
                 roundFile?.let { target -> RoundRecorder(target, onClose = { roundFile = null }) { f ->
                     roundFile = null
                     repo.sendFile(chatId, io.cipherion.app.data.Outgoing(f, "video/mp4", f.name), "round", replyTo = replyTo?.id); replyTo = null
@@ -474,6 +478,14 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                             .any { androidx.core.content.ContextCompat.checkSelfPermission(context, it) == android.content.pm.PackageManager.PERMISSION_GRANTED }
                         if (granted) askLocation = true
                         else locationPermission.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+                    }
+                }
+                chat?.botMenu?.let { (bot, label) ->
+                    Row(Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(18.dp)).glass(RoundedCornerShape(18.dp), c)
+                        .clickable { scope.launch { runCatching { miniApp = repo.launchMiniApp(bot, chat = chatId) }.onFailure { error = humanError(it) } } }
+                        .padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.SmartToy, null, tint = c.accent, modifier = Modifier.size(18.dp))
+                        Text(label, color = c.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
                     }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

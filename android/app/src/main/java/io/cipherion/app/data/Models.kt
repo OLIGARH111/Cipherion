@@ -170,6 +170,8 @@ data class Chat(
     val about: String = "",
     val protected: Boolean = false,
     val canShare: Boolean = true,
+    /** Кнопка меню бота в личном чате (bot id, текст): открывает его мини-приложение. */
+    val botMenu: Pair<String, String>? = null,
 ) {
     /** Защита контента (server/content-protection.js): нельзя копировать, пересылать, сохранять и снимать экран. */
     val restricted get() = protected && !canShare
@@ -213,6 +215,7 @@ data class Chat(
                 myRole = members.firstOrNull { it.user.id == me }?.role ?: "",
                 about = o.optString("about").takeUnless { it == "null" }.orEmpty(),
                 protected = o.optInt("protect_content") == 1 && kind != "saved",
+                botMenu = o.optJSONObject("botMenu")?.let { b -> b.optString("bot").takeIf { it.isNotBlank() }?.let { it to b.optString("text").ifBlank { "Открыть" } } },
                 canShare = o.optBoolean("canShare", true),
             )
         }

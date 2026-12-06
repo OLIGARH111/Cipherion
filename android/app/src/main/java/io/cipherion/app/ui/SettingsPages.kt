@@ -82,6 +82,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.cipherion.app.BuildConfig
 import io.cipherion.app.CipherionApp
+import io.cipherion.app.data.featuredMiniApps
+import io.cipherion.app.data.launchMiniApp
 import io.cipherion.app.data.Story
 import io.cipherion.app.data.User
 import kotlinx.coroutines.CoroutineScope
@@ -1144,6 +1146,10 @@ private fun BotsPage(onClose: () -> Unit) {
     var token by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(tick) { runCatching { repo.api.call("/bots") as? JSONArray ?: JSONArray() }.onSuccess { list = it; error = null }.onFailure { error = humanError(it) } }
+    var featured by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var miniApp by remember { mutableStateOf<io.cipherion.app.data.MiniAppLaunch?>(null) }
+    LaunchedEffect(Unit) { runCatching { repo.featuredMiniApps() }.onSuccess { featured = it } }
+    miniApp?.let { l -> MiniAppScreen(l) { miniApp = null } }
     val current = page
     if (current != null) {
         val fresh = !current.has("id")
@@ -1196,6 +1202,24 @@ private fun BotsPage(onClose: () -> Unit) {
             }
         }
         PrimaryButton("Создать бота") { page = JSONObject() }
+        if (featured.isNotEmpty()) {
+            Caption("Мини-приложения")
+            Group {
+                featured.forEachIndexed { i, f ->
+                    if (i > 0) RowDivider()
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(f.optString("name"), null, 40.dp)
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(f.optString("name"), color = c.text, fontSize = 15.sp)
+                            Text("@" + f.optString("username") + f.optString("description").takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty(), color = c.muted, fontSize = 12.sp, maxLines = 2)
+                        }
+                        Chip("Чат") { scope.act(context) { repo.openDirect(f.optString("id")); toastText(context, "Чат добавлен в список чатов") } }
+                        Spacer(Modifier.width(6.dp))
+                        Chip(f.optJSONObject("menu")?.optString("text")?.ifBlank { null } ?: "Открыть") { scope.act(context) { miniApp = repo.launchMiniApp(f.optString("id")) } }
+                    }
+                }
+            }
+        }
         Hint("Запросы: POST ${repo.api.origin}/api/bot/<токен>/<метод> — getMe, getUpdates, sendMessage, editMessageText, setWebhook и другие. Подробное описание API — в разделе «Мои боты» на сайте. Чаты с ботом не шифруются сквозным образом.")
     }
     token?.let { t ->
