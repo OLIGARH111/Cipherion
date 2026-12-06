@@ -334,3 +334,7 @@ data class Poll(
         }
     }
 }
+
+/** Последнее сообщение для списка чатов и виджета: удалённое заменяется предыдущим из кэша (или ничем). */
+fun Chat.visibleLast(cached: List<Message>?): Message? =
+    last?.takeUnless { it.deleted } ?: cached?.lastOrNull { !it.deleted && it.state == SendState.SENT }

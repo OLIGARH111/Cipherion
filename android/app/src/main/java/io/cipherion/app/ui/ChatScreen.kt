@@ -153,7 +153,8 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
     val olderMap by repo.hasOlder.collectAsState()
     val chat = chats.firstOrNull { it.id == chatId }
     val me = repo.me?.id ?: ""
-    val messages = all[chatId].orEmpty()
+    // Удалённые сообщения в ленте не показываются, как на сайте.
+    val messages = remember(all[chatId]) { all[chatId].orEmpty().filter { !it.deleted } }
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
     var text by remember { mutableStateOf(initialText ?: chat?.draft ?: "") }

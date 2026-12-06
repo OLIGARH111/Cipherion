@@ -90,6 +90,7 @@ import io.cipherion.app.BuildConfig
 import io.cipherion.app.CipherionApp
 import io.cipherion.app.data.searchMessages
 import io.cipherion.app.data.Chat
+import io.cipherion.app.data.visibleLast
 import io.cipherion.app.data.Events
 import io.cipherion.app.data.Story
 import io.cipherion.app.data.User
@@ -333,7 +334,7 @@ private fun StoryBubble(label: String, ring: Color, verified: Boolean = false, g
 private fun ChatRow(chat: Chat, me: String, typing: String?, pinned: Boolean, onOpen: (String) -> Unit) {
     val c = LocalCipher.current
     val context = LocalContext.current
-    val last = chat.last
+    val last = chat.visibleLast(io.cipherion.app.CipherionApp.repo.messages.value[chat.id])
     var menu by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<ChatConfirm?>(null) }
     var mute by remember { mutableStateOf(false) }

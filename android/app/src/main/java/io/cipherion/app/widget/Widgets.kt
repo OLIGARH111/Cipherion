@@ -39,6 +39,7 @@ import androidx.glance.unit.ColorProvider
 import io.cipherion.app.MainActivity
 import io.cipherion.app.R
 import io.cipherion.app.data.Chat
+import io.cipherion.app.data.visibleLast
 import io.cipherion.app.ui.Passcode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +72,7 @@ object Widgets {
             .put("chats", JSONArray(rows.map { c ->
                 JSONObject().put("id", c.id).put("title", c.title).put("unread", c.unread).put("muted", c.muted)
                     .put("time", c.last?.created ?: c.created)
-                    .put("text", if (hideText) (if (c.unread > 0) "Новое сообщение" else "") else c.last?.let { m ->
+                    .put("text", if (hideText) (if (c.unread > 0) "Новое сообщение" else "") else c.visibleLast(io.cipherion.app.CipherionApp.repo.messages.value[c.id])?.let { m ->
                         (if (c.kind != "direct" && m.author != null) m.author.name + ": " else "") + m.preview
                     }.orEmpty().replace('\n', ' ').take(120))
             })).toString()
