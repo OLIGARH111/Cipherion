@@ -873,7 +873,7 @@ function setupNotificationLinks(){if(notificationLinksReady)return;notificationL
 window.addEventListener('profile-saved',()=>guard(async()=>{const r=await api('/me');state.user=r.user;document.querySelectorAll('.account').forEach(el=>el.innerHTML=avatar(state.user.name,state.user.avatar));await refresh();pageCache.delete('settings');if(state.tab==='settings')settingsPage(state,saveSettings,()=>guard(()=>accountManager.logout())());})());
 function blockedScreen(message){
   applyTheme({theme:'Emerald'});
-  app.innerHTML=`<main class="auth blocked-screen"><section class="blocked-card glass"><div class="blocked-icon">${icon('shield')}</div><h1>Аккаунт заблокирован</h1><p>${esc(message||'Доступ к этому аккаунту ограничен администратором Cipherion.')}</p></section><div class="blocked-actions"><button class="secondary" id="blocked-logout">${icon('logout')} Выйти</button></div></main>`;
+  app.innerHTML=`<main class="auth blocked-screen"><section class="blocked-card glass"><div class="blocked-icon">${icon('shield-alert')}</div><h1>Аккаунт заблокирован</h1><p>${esc(message||'Доступ к этому аккаунту ограничен администратором Cipherion.')}</p></section><div class="blocked-actions"><button class="secondary" id="blocked-logout">${icon('logout')} Выйти</button></div></main>`;
   $('#blocked-logout').onclick=guard(async()=>{try{await api('/logout','POST',{});}finally{location.reload();}});
 }
 async function boot(){

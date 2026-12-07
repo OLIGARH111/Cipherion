@@ -28,8 +28,9 @@ export async function blockAdmin(q=''){
  const form=$('#block-search');if(form)form.onsubmit=e=>{e.preventDefault();clearTimeout(timer);blockAdmin(field.value).catch(e=>toast(e.message));};
  document.querySelectorAll('[data-block-toggle]').forEach(btn=>btn.onclick=guard(async()=>{
   const u=rows[Number(btn.getAttribute('data-block-toggle'))];
-  if(u.blocked){await api('/admin/unblock','POST',{user:u.id});toast('Аккаунт разблокирован');}
-  else{const reason=prompt('Причина блокировки (необязательно, покажем только в журнале):','');if(reason===null)return;await api('/admin/block','POST',{user:u.id,reason});toast('Аккаунт заблокирован');}
+  const who=u.username?'@'+u.username:(u.name||u.id);
+  if(u.blocked){if(!confirm(`Разблокировать ${who}? Аккаунт снова получит полный доступ.`))return;await api('/admin/unblock','POST',{user:u.id});toast('Аккаунт разблокирован');}
+  else{if(!confirm(`Заблокировать ${who}?\n\nПользователь сразу потеряет доступ: при входе он увидит экран «Аккаунт заблокирован» и сможет только выйти.`))return;const reason=prompt('Причина блокировки (необязательно, покажем только в журнале):','');if(reason===null)return;await api('/admin/block','POST',{user:u.id,reason});toast('Аккаунт заблокирован');}
   await blockAdmin(query);
  }));
 }

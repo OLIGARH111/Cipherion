@@ -311,6 +311,12 @@ const server = http.createServer(async (req, res) => {
     if (!['GET', 'HEAD'].includes(req.method) && req.headers.origin && req.headers.origin !== expectedOrigin) fail(403, 'Недопустимый источник запроса');
     rate(req.socket.remoteAddress, 600);
     const user = accounts.authenticate(req);
+    // A blocked account keeps a valid session but may do nothing except sign out: every other request
+    // is refused with a "blocked" marker the client turns into the full-screen lock notice. This runs
+    // before any feature, auth, bot or mini-app route so a blocked session has no reachable action.
+    // /api/logout lets the lock screen's only button work; /api/accounts lets the shell bootstrap the
+    // account switcher (and reach other, non-blocked accounts) without exposing any blocked feature.
+    if (user && path !== '/api/logout' && path !== '/api/accounts' && adminAccess.isBlocked(user.id)) throw Object.assign(new Error('Ваш аккаунт заблокирован администратором.'), { status: 403, need: 'blocked' });
     let b = {};
     if (!['GET', 'HEAD'].includes(req.method) && path !== '/api/media' && !/^\/api\/media\/[^/]+\/preview$/.test(path)) {
       if (!(req.headers['content-type'] || '').startsWith('application/json')) fail(415, 'Ожидается JSON');
@@ -354,9 +360,6 @@ const server = http.createServer(async (req, res) => {
       return json({ user: publicUser(account,account.id), settings: JSON.parse(account.settings), familyCode, ...(b.register?{recoveryKey:recovery.issue(account.id)}:{}) });
     }
     if (!user) fail(401, 'Войдите в аккаунт');
-    // A blocked account keeps a valid session but may do nothing except sign out: every other request
-    // is refused with a "blocked" marker the client turns into the full-screen lock notice.
-    if (path !== '/api/logout' && adminAccess.isBlocked(user.id)) throw Object.assign(new Error('Ваш аккаунт заблокирован администратором.'), { status: 403, need: 'blocked' });
     if (path === '/api/me' && req.method === 'GET') { official.ensure(user.id); return json({ user: {...publicUser(user,user.id),vip:vip.active(user.id),...(growth.isGuest(user.id)?{guest:true}:{})}, settings: JSON.parse(user.settings), family:family.info(user.id), rtcDebug:process.env.NODE_ENV==='development', transcription: !!process.env.TRANSCRIPTION_KEY, halloween:{active:halloween.season(),ghostSeconds:GHOST_SECONDS}, newYear:{active:newYear.season(),review:newYear.reviewOpen(),year:newYear.year(),at:newYear.countdown()}, ...await rtcConfigurationAsync(user.id) }); }
     if(await communities.route({path,req,b,user,json}))return;
     if(await family.route({path,req,b,user,json}))return;
