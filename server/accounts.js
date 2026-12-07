@@ -1,5 +1,5 @@
 import {createHash,randomBytes} from 'node:crypto';
-export function createAccounts({one,all,run,now,fail,clean,publicUser,privacy,streams,env=process.env}) {
+export function createAccounts({one,all,run,now,fail,clean,publicUser,privacy,streams,isBlocked,env=process.env}) {
  const digest=raw=>createHash('sha256').update(raw).digest('hex');
  const cookieName=id=>'session_'+id.replaceAll('-','');
  const cookies=req=>Object.fromEntries(String(req.headers.cookie||'').split(';').map(v=>v.trim().split('=')));
@@ -12,7 +12,7 @@ export function createAccounts({one,all,run,now,fail,clean,publicUser,privacy,st
  const cookie=(name,token,max=2592000)=>`${name}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${max}${env.COOKIE_SECURE==='1'?'; Secure':''}`;
  // No limit on how many accounts one device can hold.
  function assertCapacity(){}
- function create(req,res,account){assertCapacity(req,account.id);const token=randomBytes(32).toString('hex'),at=now();run('INSERT INTO sessions VALUES(?,?,?,?,?,?)',digest(token),account.id,clean(req.headers['user-agent'],200),at,at,at+30*86400000);
+ function create(req,res,account){if(isBlocked?.(account.id))fail(403,'Этот аккаунт заблокирован администратором');assertCapacity(req,account.id);const token=randomBytes(32).toString('hex'),at=now();run('INSERT INTO sessions VALUES(?,?,?,?,?,?)',digest(token),account.id,clean(req.headers['user-agent'],200),at,at,at+30*86400000);
   const values=[cookie('session',token),cookie(cookieName(account.id),token)];for(const [uid,s]of sessions(req))if(uid!==account.id)values.push(cookie(cookieName(uid),s.raw,Math.max(1,Math.floor((s.expires-at)/1000))));res.setHeader('Set-Cookie',values);privacy.event(account.id,'new_session');
  }
  function logout(req,res,user){const raw=cookies(req).session;const values=[cookie(cookieName(user.id),'',0)];if(raw&&digest(raw)===user.session.id)values.push(cookie('session','',0));res.setHeader('Set-Cookie',values);}

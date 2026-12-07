@@ -13,6 +13,23 @@ export function trafficCard(t){
 }
 export async function adminAccessPage(){const access=await api('/admin/access');if(!access.admin){toast('Нет доступа к администрированию');return;}
  const traffic=await api('/admin/traffic').catch(()=>null);
- modal('Администрирование',`${traffic?trafficCard(traffic):'<p class="note">Не удалось загрузить данные о трафике.</p>'}<button class="primary" id="admin-promos">VIP → Промокоды</button>`);
+ modal('Администрирование',`${traffic?trafficCard(traffic):'<p class="note">Не удалось загрузить данные о трафике.</p>'}<button class="primary" id="admin-promos">VIP → Промокоды</button><button class="primary" id="admin-block">Блокировка аккаунтов</button>`);
  $('#admin-promos').onclick=guard(promoAdmin);
+ $('#admin-block').onclick=guard(()=>blockAdmin());
+}
+export async function blockAdmin(q=''){
+ const query=String(q||'').trim();
+ const rows=await api('/admin/users'+(query?'?q='+encodeURIComponent(query):''));
+ modal('Блокировка аккаунтов',`<form id="block-search" class="stack"><label class="field">Найти аккаунт по @username, имени или ID<input name="q" value="${esc(query)}" placeholder="@username" autocomplete="off" autocapitalize="off" spellcheck="false"></label></form><div class="table-scroll"><table><thead><tr><th>Аккаунт</th><th>Статус</th><th>Действие</th></tr></thead><tbody>${rows.length?rows.map((u,i)=>`<tr><td><b>${u.username?'@'+esc(u.username):esc(u.name||u.id)}</b><br><small>${esc(u.name||'')}${u.owner?' · владелец':''}</small></td><td>${u.blocked?'<span class="block-flag">Заблокирован</span>':'Активен'}</td><td>${u.owner?'<span class="muted">—</span>':`<button class="chip ${u.blocked?'':'danger'}" data-block-toggle="${i}">${u.blocked?'Разблокировать':'Заблокировать'}</button>`}</td></tr>`).join(''):`<tr><td colspan="3" class="muted">${query?'Ничего не найдено':'Начните вводить @username, имя или ID'}</td></tr>`}</tbody></table></div><p class="note">Заблокированный пользователь при входе видит экран «Аккаунт заблокирован» и может только выйти. Владельца заблокировать нельзя.</p>`,true);
+ const field=$('#block-search')?.elements.q;
+ if(field){field.focus();field.setSelectionRange(field.value.length,field.value.length);}
+ let timer;const rerun=value=>{clearTimeout(timer);timer=setTimeout(()=>blockAdmin(value).catch(e=>toast(e.message)),300);};
+ if(field)field.oninput=()=>rerun(field.value);
+ const form=$('#block-search');if(form)form.onsubmit=e=>{e.preventDefault();clearTimeout(timer);blockAdmin(field.value).catch(e=>toast(e.message));};
+ document.querySelectorAll('[data-block-toggle]').forEach(btn=>btn.onclick=guard(async()=>{
+  const u=rows[Number(btn.getAttribute('data-block-toggle'))];
+  if(u.blocked){await api('/admin/unblock','POST',{user:u.id});toast('Аккаунт разблокирован');}
+  else{const reason=prompt('Причина блокировки (необязательно, покажем только в журнале):','');if(reason===null)return;await api('/admin/block','POST',{user:u.id,reason});toast('Аккаунт заблокирован');}
+  await blockAdmin(query);
+ }));
 }

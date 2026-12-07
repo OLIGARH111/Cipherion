@@ -90,3 +90,13 @@ dialog.auth-splash::backdrop{background:#070c13;backdrop-filter:none}
 .family-code{display:block;text-align:center;font-size:20px;letter-spacing:1px;padding:16px;border-radius:16px;word-break:break-all;user-select:all;background:var(--hover);border:1px dashed color-mix(in srgb,var(--accent) 45%,transparent)}
 .flow-actions{display:grid;gap:10px;margin-top:auto;padding-top:18px}
 .auth-flow input[type=date]{min-height:52px}
+/* Blocked account lock screen */
+.auth.blocked-screen{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;max-width:none;min-height:100dvh;padding:28px;text-align:center}
+.blocked-card{max-width:420px;padding:40px 34px;display:flex;flex-direction:column;align-items:center;gap:16px}
+.blocked-card h1{font-size:30px}
+.blocked-card p{color:var(--muted);font-size:15px;line-height:1.6}
+.blocked-icon{width:88px;height:88px;border-radius:30px;display:grid;place-items:center;background:color-mix(in srgb,#ff6b6b 16%,transparent);border:1px solid color-mix(in srgb,#ff6b6b 38%,transparent);margin-bottom:6px}
+.blocked-icon svg{width:40px;height:40px;color:#ff8a8a}
+.blocked-actions{position:fixed;left:0;right:0;bottom:0;padding:20px 24px calc(20px + env(safe-area-inset-bottom));display:flex;justify-content:center}
+.blocked-actions .secondary{min-width:min(420px,100%);padding:14px 20px;font-size:15px}
+.block-flag{color:#ff8a8a;font-weight:600}

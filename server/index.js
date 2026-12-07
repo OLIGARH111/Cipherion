@@ -178,7 +178,7 @@ function endCall(call, status = 'ended') {
 }
 const mime = { '.webp':'image/webp', '.png':'image/png', '.jpeg':'image/jpeg', '.jpg':'image/jpeg', '.gif':'image/gif', '.txt':'text/plain; charset=utf-8', '.xml':'application/xml; charset=utf-8', '.webmanifest':'application/manifest+json', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json' };
 const storage=createStorage({db,one,run,data});
-const adminAccess=createAdmin({db,one,run,fail,now,rate});
+const adminAccess=createAdmin({db,one,all,run,fail,now,id,rate,streams});
 const traffic=createTraffic({db,run,all,now});
 const PREVIEW_MAX=300*1024;
 // Background jobs run fast while people use the app and slow down when it is idle (see pacer.js).
@@ -213,7 +213,7 @@ const publishUpdates=()=>{try{updates.publish();}catch(error){logFailure('offici
 publishUpdates();
 setInterval(publishUpdates,3600_000).unref();
 const newYear=createNewYear({db,one,all,now,profile:(u,viewer)=>publicUser(u,viewer),isBot:uid=>official.isBot(uid)||bots.isBot(uid),isOfficialChat:chatId=>official.isOfficialChat(chatId)});
-const accounts=createAccounts({one,all,run,now,fail,clean,publicUser,privacy,streams});
+const accounts=createAccounts({one,all,run,now,fail,clean,publicUser,privacy,streams,isBlocked:adminAccess.isBlocked});
 const emailAuth=createEmailAuth({db,one,all,run,fail,now,id,rate,accounts,publicUser,security,emit,family,onRegister:(req,res,uid)=>growth.registered(req,res,uid)});
 const recovery=createRecovery({db,one,run,fail,now,rate,accounts,publicUser,security,streams});
 const chatTools=createChatTools({db,one,all,run,fail,now,id,clean,membership,family,emit,broadcast,projectMessage:message});
@@ -354,6 +354,9 @@ const server = http.createServer(async (req, res) => {
       return json({ user: publicUser(account,account.id), settings: JSON.parse(account.settings), familyCode, ...(b.register?{recoveryKey:recovery.issue(account.id)}:{}) });
     }
     if (!user) fail(401, 'Войдите в аккаунт');
+    // A blocked account keeps a valid session but may do nothing except sign out: every other request
+    // is refused with a "blocked" marker the client turns into the full-screen lock notice.
+    if (path !== '/api/logout' && adminAccess.isBlocked(user.id)) throw Object.assign(new Error('Ваш аккаунт заблокирован администратором.'), { status: 403, need: 'blocked' });
     if (path === '/api/me' && req.method === 'GET') { official.ensure(user.id); return json({ user: {...publicUser(user,user.id),vip:vip.active(user.id),...(growth.isGuest(user.id)?{guest:true}:{})}, settings: JSON.parse(user.settings), family:family.info(user.id), rtcDebug:process.env.NODE_ENV==='development', transcription: !!process.env.TRANSCRIPTION_KEY, halloween:{active:halloween.season(),ghostSeconds:GHOST_SECONDS}, newYear:{active:newYear.season(),review:newYear.reviewOpen(),year:newYear.year(),at:newYear.countdown()}, ...await rtcConfigurationAsync(user.id) }); }
     if(await communities.route({path,req,b,user,json}))return;
     if(await family.route({path,req,b,user,json}))return;
