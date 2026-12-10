@@ -56,7 +56,7 @@ export const button = (name, title, attrs = '') => `<button class="icon-button" 
 // Letters on a coloured gradient when there is no photo; the colour is stable per name.
 export const initials = name => { const words = String(name || '?').trim().split(/\s+/).filter(Boolean); const first = w => Array.from(w || '')[0] || ''; return ((first(words[0]) || '?') + (words.length > 1 ? first(words[1]) : '')).toUpperCase(); };
 export const tone = name => { let h = 0; for (const ch of String(name || '')) h = (h * 31 + ch.codePointAt(0)) >>> 0; return h % 7; };
-export const avatar = (name, media, cls = '') => `<span class="avatar ${cls}" data-tone="${tone(name)}">${media ? `<img src="${previewURL(media)}" alt="">` : esc(initials(name))}</span>`;
+export const avatar = (name, media, cls = '') => `<span class="avatar ${cls}" data-tone="${tone(name)}">${media ? `<img src="${previewURL(media)}" alt="" loading="lazy" decoding="async">` : esc(initials(name))}</span>`;
 // Creating a date formatter is slow (it loads locale data each time) and a chat shows dozens of
 // times, so each format is made once and reused. The output is the same as toLocale*String.
 const formats = new Map();
@@ -76,10 +76,17 @@ export function setResponseFilter(fn){responseFilter=fn;}
 // before an error is shown. Errors written by the app itself (JSON with a message) are never retried.
 const RETRY_DELAYS=[700,1500,2500,4000,6000,10000];
 const wait=(ms,signal)=>new Promise((resolve,reject)=>{const timer=setTimeout(resolve,ms);signal?.addEventListener('abort',()=>{clearTimeout(timer);reject(new DOMException('Отменено','AbortError'));},{once:true});});
+// The last answer to each GET is kept in memory with its ETag. Asking again sends If-None-Match, and
+// an unchanged list (chats, stories, profile) comes back as an empty 304 instead of the whole JSON.
+// The text is kept, not the object, so every caller still gets its own fresh copy.
+const answers=new Map(),ANSWER_LIMIT=40,ANSWER_BYTES=1<<20;
 async function requestOnce(url,options,account){
-  let response;
-  try{response=await accountFetch(url,options,account);}catch(error){if(error.name==='AbortError')throw error;throw Object.assign(new Error('Нет соединения с сервером. Проверьте интернет и повторите попытку.'),{transient:true});}
-  let result;try{result=await response.json();}catch{throw Object.assign(new Error('Сервер временно недоступен. Попробуйте позже.'),{status:response.status>=400?response.status:502,transient:true});}
+  let response;const read=(options?.method||'GET').toUpperCase()==='GET',key=read?(account||'')+' '+url:null,saved=key&&answers.get(key);
+  const sent=saved?{...options,headers:{...options?.headers,'If-None-Match':saved.etag}}:options;
+  try{response=await accountFetch(url,sent,account);}catch(error){if(error.name==='AbortError')throw error;throw Object.assign(new Error('Нет соединения с сервером. Проверьте интернет и повторите попытку.'),{transient:true});}
+  if(response.status===304&&saved){answers.delete(key);answers.set(key,saved);return JSON.parse(saved.text);}
+  let result;try{const text=await response.text();result=JSON.parse(text);const etag=key&&response.ok&&response.headers.get('ETag');
+    if(etag&&text.length<=ANSWER_BYTES){answers.delete(key);answers.set(key,{etag,text});if(answers.size>ANSWER_LIMIT)answers.delete(answers.keys().next().value);}else if(key)answers.delete(key);}catch{throw Object.assign(new Error('Сервер временно недоступен. Попробуйте позже.'),{status:response.status>=400?response.status:502,transient:true});}
   if(!response.ok){const message=typeof result?.error==='string'?result.error:'';throw Object.assign(new Error(message||'Не удалось выполнить действие. Попробуйте позже.'),{status:response.status,need:typeof result?.need==='string'?result.need:undefined,transient:!message&&[502,503,504].includes(response.status)});}
   return result;
 }

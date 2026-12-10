@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {readFile, readdir, stat} from 'node:fs/promises';
 import {join} from 'node:path';
-import {brotliCompressSync, gzipSync, constants} from 'node:zlib';
+import {brotliCompressSync, gzipSync, createGzip, constants} from 'node:zlib';
 
 // Text responses shrink 3-5x when compressed; images and video are already compressed.
 const compressible = /^(text\/|application\/(javascript|json|manifest\+json|xml)|image\/svg\+xml)/;
@@ -20,6 +20,25 @@ export function compress(body, encoding, fast = false) {
     [constants.BROTLI_PARAM_SIZE_HINT]: body.length,
   }});
   return gzipSync(body, {level: fast ? 6 : 9});
+}
+
+// A live event stream repeats the same JSON keys in every event, so one gzip context for the whole
+// connection shrinks it 5-10x. Every write is flushed at once (Z_SYNC_FLUSH), so events are not delayed.
+// A small window keeps the memory per open connection around 64 KB. Without gzip support the
+// stream is written as is. The returned object is what callers keep: write, end, writableEnded.
+export function eventStream(req, res, headers) {
+  const gzip = /\bgzip\b/.test(String(req.headers['accept-encoding'] || '')) && process.env.CIPHERION_SSE_GZIP !== '0';
+  res.writeHead(200, gzip ? {...headers, 'Content-Encoding': 'gzip', 'Vary': 'Accept-Encoding'} : headers);
+  if (!gzip) return res;
+  const packer = createGzip({level: 6, windowBits: 13, memLevel: 6, flush: constants.Z_SYNC_FLUSH});
+  packer.pipe(res);
+  packer.on('error', () => res.destroy());
+  res.on('close', () => packer.destroy());
+  return {
+    write: text => !packer.destroyed && !packer.writableEnded && packer.write(text),
+    end: () => { if (!packer.destroyed && !packer.writableEnded) packer.end(); },
+    get writableEnded() { return res.writableEnded || packer.writableEnded || packer.destroyed; },
+  };
 }
 
 export function etagMatches(ifNoneMatch, etag) {
