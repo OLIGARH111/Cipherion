@@ -85,8 +85,10 @@ async function requestOnce(url,options,account){
   const sent=saved?{...options,headers:{...options?.headers,'If-None-Match':saved.etag}}:options;
   try{response=await accountFetch(url,sent,account);}catch(error){if(error.name==='AbortError')throw error;throw Object.assign(new Error('Нет соединения с сервером. Проверьте интернет и повторите попытку.'),{transient:true});}
   if(response.status===304&&saved){answers.delete(key);answers.set(key,saved);return JSON.parse(saved.text);}
-  let result;try{const text=await response.text();result=JSON.parse(text);const etag=key&&response.ok&&response.headers.get('ETag');
-    if(etag&&text.length<=ANSWER_BYTES){answers.delete(key);answers.set(key,{etag,text});if(answers.size>ANSWER_LIMIT)answers.delete(answers.keys().next().value);}else if(key)answers.delete(key);}catch{throw Object.assign(new Error('Сервер временно недоступен. Попробуйте позже.'),{status:response.status>=400?response.status:502,transient:true});}
+  let result;try{const etag=key&&response.ok&&response.headers?.get?.('ETag');
+    if(etag&&typeof response.text==='function'){const text=await response.text();result=JSON.parse(text);
+      if(text.length<=ANSWER_BYTES){answers.delete(key);answers.set(key,{etag,text});if(answers.size>ANSWER_LIMIT)answers.delete(answers.keys().next().value);}else answers.delete(key);}
+    else{if(key)answers.delete(key);result=await response.json();}}catch{throw Object.assign(new Error('Сервер временно недоступен. Попробуйте позже.'),{status:response.status>=400?response.status:502,transient:true});}
   if(!response.ok){const message=typeof result?.error==='string'?result.error:'';throw Object.assign(new Error(message||'Не удалось выполнить действие. Попробуйте позже.'),{status:response.status,need:typeof result?.need==='string'?result.need:undefined,transient:!message&&[502,503,504].includes(response.status)});}
   return result;
 }
