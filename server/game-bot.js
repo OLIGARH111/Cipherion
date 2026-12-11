@@ -1,8 +1,8 @@
-// «Неон-Бэй»: a bot that lives inside the server and opens a vertical open-city game as a mini app
-// (public/miniapps/neonbay/). The game sends its result back with sendData; the bot keeps a
+// «Неон-Бэй»: a bot that lives inside the server and opens «Залив Неона», a 3D open-city game played
+// in landscape, as a mini app (public/miniapps/neonbay/). The game sends its result back with sendData; the bot keeps a
 // leaderboard and answers /start, /top and /help.
 export const GAME_URL='/miniapps/neonbay/index.html';
-const NAME='Неон-Бэй',DESCRIPTION='Вертикальная игра про открытый город: угоняй машины, выполняй заказы, уходи от погони. Нажмите «Играть».';
+const NAME='Неон-Бэй',DESCRIPTION='3D-игра про открытый город «Залив Неона»: миссии, погони, стрельба, машины, мотоциклы, вертолёты и самолёт. Держите телефон горизонтально. Нажмите «Играть».';
 const PLAY={inline_keyboard:[[{text:'🎮 Играть',web_app:{url:GAME_URL}}],[{text:'🏆 Рекорды',callback_data:'top'}]]};
 const stars=n=>'★'.repeat(n)+'☆'.repeat(5-n);
 const money=n=>'$'+Math.round(n).toLocaleString('ru-RU').replace(/ /g,' ');
@@ -17,6 +17,8 @@ export function createGameBot({db,one,all,run,now,bots,ownerId,logFailure=()=>{}
     botId=bots.createOwned(ownerId,{username,name:NAME,description:DESCRIPTION});
     run('INSERT INTO builtin_bots(key,user_id) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET user_id=excluded.user_id','neonbay',botId);
   }
+  // The bot first opened a vertical 2D game; a description still saying so is brought up to date.
+  run('UPDATE users SET bio=? WHERE id=? AND bio=?',DESCRIPTION,botId,'Вертикальная игра про открытый город: угоняй машины, выполняй заказы, уходи от погони. Нажмите «Играть».');
   bots.setMenu(botId,{text:'Играть',url:GAME_URL});
   const call=(method,params)=>bots.call(botId,method,params);
 
@@ -45,7 +47,7 @@ export function createGameBot({db,one,all,run,now,bots,ownerId,logFailure=()=>{}
     if(m.web_app_data){
       let result={};try{result=JSON.parse(m.web_app_data.data);}catch{}
       const r=record(m.from.id,result);
-      const text=`${r.record?'🎉 Новый рекорд!':'🏁 Заезд окончен.'}\n\n💰 Заработано: ${money(r.score)}\n🚨 Розыск: ${stars(r.wanted)}\n📦 Заказов выполнено: ${r.missions}\n\nЛучший результат: ${money(r.best)} · место в рейтинге: ${r.place}`;
+      const text=`${r.record?'🎉 Новый рекорд!':'🏁 Заезд окончен.'}\n\n💰 Заработано: ${money(r.score)}\n🚨 Розыск: ${stars(r.wanted)}\n🎯 Миссий пройдено: ${r.missions}\n\nЛучший результат: ${money(r.best)} · место в рейтинге: ${r.place}`;
       await call('sendMessage',{chat_id:m.chat.id,text,reply_markup:{inline_keyboard:[[{text:'🎮 Ещё раз',web_app:{url:GAME_URL}}],[{text:'🏆 Рекорды',callback_data:'top'}]]}});
       return;
     }
@@ -53,9 +55,9 @@ export function createGameBot({db,one,all,run,now,bots,ownerId,logFailure=()=>{}
     // In groups the bot answers commands only.
     if(m.chat.type!=='private'&&!command.startsWith('/'))return;
     if(command==='/top'){await call('sendMessage',{chat_id:m.chat.id,text:top()});return;}
-    if(command==='/help'){await call('sendMessage',{chat_id:m.chat.id,text:'Как играть\n\n🕹 Джойстик слева — ходьба и руль.\n🚗 «Сесть» — угнать машину рядом.\n👊 «Удар» / 🔫 «Огонь» — драка и стрельба.\n📦 Жёлтый маркер — заказ: доставьте его к зелёному флажку.\n🚨 Нарушения поднимают розыск. Спрячьтесь или сотрите звёзды в покрасочной 🎨.\n\nНа компьютере: WASD/стрелки, E — сесть, Пробел — удар/огонь, Esc — пауза.\n\n/top — рекорды'});return;}
+    if(command==='/help'){await call('sendMessage',{chat_id:m.chat.id,text:'Как играть\n\n📱 Держите телефон горизонтально.\n🕹 Левая половина экрана — джойстик, правая — камера.\n🚗 «Сесть» — угнать машину, мотоцикл, вертолёт или самолёт рядом.\n🔫 «Огонь» — стрельба с автонаводкой, «Прицел» — ручное прицеливание.\n🎯 Миссии даёт Рико — жёлтый маяк «Р» на карте.\n🚨 Нарушения поднимают розыск. Оторвитесь или сотрите звёзды в автопокраске «П».\n🏁 «Итог» — закончить игру и отправить результат в рейтинг.\n\nНа компьютере: WASD — движение, мышь — камера, F — огонь, E — сесть, Пробел — прыжок/ручник.\n\n/top — рекорды'});return;}
     if(m.chat.type==='private'||command==='/start'||command==='/play')
-      await call('sendMessage',{chat_id:m.chat.id,text:`🌴 Добро пожаловать в Неон-Бэй!\n\nОткрытый город у океана: угоняйте машины, выполняйте заказы, зарабатывайте и уходите от полиции. Экран вертикальный — играйте одной рукой.\n\nНажмите «Играть» или кнопку меню рядом с полем ввода.`,reply_markup:PLAY});
+      await call('sendMessage',{chat_id:m.chat.id,text:`🌴 Добро пожаловать в Неон-Бэй!\n\n«Залив Неона» — 3D-город у океана: миссии Рико, погони с полицией, стрельба, машины, мотоциклы, вертолёты и самолёт. Держите телефон горизонтально.\n\nНажмите «Играть» или кнопку меню рядом с полем ввода.`,reply_markup:PLAY});
   }
   bots.attach(botId,update=>handle(update).catch(error=>logFailure('game_bot_failed',error)));
   const info=()=>{const u=one('SELECT id,username,name,bio FROM users WHERE id=?',botId);return {id:u.id,username:u.username,name:u.name,description:u.bio||DESCRIPTION,menu:bots.menuOf(botId)};};

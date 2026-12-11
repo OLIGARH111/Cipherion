@@ -185,7 +185,7 @@ function endCall(call, status = 'ended') {
   broadcast(call.chat, 'call', { ...call, participants: [...call.participants], state: status });
   liveCalls.delete(call.id);
 }
-const mime = { '.webp':'image/webp', '.png':'image/png', '.jpeg':'image/jpeg', '.jpg':'image/jpeg', '.gif':'image/gif', '.txt':'text/plain; charset=utf-8', '.xml':'application/xml; charset=utf-8', '.webmanifest':'application/manifest+json', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json' };
+const mime = { '.webp':'image/webp', '.png':'image/png', '.jpeg':'image/jpeg', '.jpg':'image/jpeg', '.gif':'image/gif', '.txt':'text/plain; charset=utf-8', '.xml':'application/xml; charset=utf-8', '.webmanifest':'application/manifest+json', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2' };
 const storage=createStorage({db,one,run,data});
 const adminAccess=createAdmin({db,one,all,run,fail,now,id,rate,streams});
 const traffic=createTraffic({db,run,all,now});
@@ -273,6 +273,8 @@ const server = http.createServer(async (req, res) => {
   // everything else may never be framed. The app may frame mini apps from https sites.
   const miniAppPage = /^\/miniapps\//.test(req.url);
   res.setHeader('X-Frame-Options', miniAppPage ? 'SAMEORIGIN' : 'DENY');
+  // Built-in mini apps run in a sandbox with an opaque origin, and browsers fetch fonts with CORS.
+  if (miniAppPage && /\.woff2(\?|$)/.test(req.url)) res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Content-Security-Policy', miniAppPage
     ? "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
     : "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
