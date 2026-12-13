@@ -73,6 +73,10 @@ jobs:
           Start-Process $setup.FullName -ArgumentList '/S' -Wait
           $exe = "$env:LOCALAPPDATA\Programs\Cipherion\Cipherion.exe"
           if (-not (Test-Path $exe)) { throw "Cipherion.exe не установлен" }
+          # FFmpeg (видео, кружки, голосовые) и WebRTC (звонки) должны загружаться на настоящем Windows.
+          $st = Start-Process $exe -ArgumentList "--selftest=$PWD\selftest.txt" -Wait -PassThru
+          if (Test-Path selftest.txt) { Get-Content selftest.txt | Write-Host }
+          if ($st.ExitCode -ne 0) { throw "самопроверка не прошла (код $($st.ExitCode))" }
           Start-Process $exe
           $deadline = (Get-Date).AddSeconds(90)
           do { Start-Sleep 3; $p = Get-Process Cipherion -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'Cipherion' } } until ($p -or (Get-Date) -gt $deadline)

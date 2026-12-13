@@ -95,6 +95,7 @@ import java.io.File
 private var openRequest by mutableStateOf<String?>(null)
 
 fun main(args: Array<String>) {
+    args.firstOrNull { it.startsWith("--selftest=") }?.let { kotlin.system.exitProcess(if (SelfTest.run(java.io.File(it.substringAfter('=')))) 0 else 1) }
     val dataDir = dataDirectory()
     // Второй запуск только показывает уже открытое окно.
     if (!SingleInstance.acquire(dataDir) { openRequest = openRequest ?: "" ; WindowControl.show() }) return
