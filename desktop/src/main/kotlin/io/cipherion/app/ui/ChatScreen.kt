@@ -349,7 +349,10 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                 }
                 Column(Modifier.align(Alignment.Center).padding(start = 64.dp, end = if (chat.kind == "group" || chat.kind == "direct" && chat.peer(me)?.bot != true) 116.dp else 64.dp).widthIn(min = 150.dp, max = 250.dp).height(56.dp).glass(RoundedCornerShape(28.dp), c).clickable { info = true }.padding(horizontal = 28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Text(chat.title, color = c.text, fontWeight = FontWeight(650), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(chat.title, color = c.text, fontWeight = FontWeight(650), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp, modifier = Modifier.weight(1f, fill = false))
+                        NameBadges(chat, 16.dp)
+                    }
                     if (sub.isNotEmpty()) Text(sub, color = if (typing != null || sub == "в сети") c.accent else c.muted, fontSize = 13.sp, maxLines = 1, lineHeight = 16.sp)
                 }
                 Box(Modifier.align(Alignment.CenterEnd).size(56.dp).glass(CircleShape, c).clickable { info = true }, contentAlignment = Alignment.Center) {

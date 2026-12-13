@@ -249,6 +249,7 @@ fun ProfilePanel(
                             if (chat.isChannel) Box(Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = .9f)), contentAlignment = Alignment.Center) {
                                 Icon(Icons.Outlined.Campaign, "Канал", tint = Color(0xFF1C2126), modifier = Modifier.size(22.dp))
                             }
+                            if (peerData?.optBoolean("verified") == true || chat.verified) VerifiedSeal(26.dp)
                             if (vip) {
                                 val badge = profile?.optString("badge").orEmpty().ifBlank { peerData?.optString("vipBadge").orEmpty() }.ifBlank { "✦" }
                                 if (badge == "✦") Text("VIP", color = Color(0xFF1D1400), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = .8.sp,

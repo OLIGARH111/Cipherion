@@ -265,7 +265,8 @@ fun ProfileHero(d: JSONObject, title: String, avatar: String?, sub: String, onli
                 Text(title, fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 32.sp, textAlign = TextAlign.Center,
                     style = if (p.optString("nameStyle") == "gradient") TextStyle(brush = Brush.horizontalGradient(listOf(nameColor, accent)), shadow = shadow) else TextStyle(color = nameColor, shadow = shadow),
                     modifier = Modifier.weight(1f, fill = false))
-                if (badge.isNotBlank()) ProfileToken(badge, 24f, accent, color = accent)
+                if (d.optBoolean("verified")) VerifiedSeal(24.dp)
+                if (vip) VipMark(badge, 24.dp)
             }
             Text(sub, color = if (online) lerp(accent, Color.White, .3f) else Color.White.copy(alpha = .78f), fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
             if (status.isNotBlank()) Text(status, color = Color.White, fontSize = 14.sp,

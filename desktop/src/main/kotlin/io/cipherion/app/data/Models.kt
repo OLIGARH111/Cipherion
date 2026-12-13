@@ -15,6 +15,8 @@ data class User(
     val bio: String? = null,
     val vip: Boolean = false,
     val isAdmin: Boolean = false,
+    /** Значок VIP: «✦», эмодзи или стикер (:ce[id] / :ae[id]), как vipBadgeValue() на сайте. */
+    val vipBadge: String? = null,
 ) {
     companion object {
         fun parse(o: JSONObject?): User? = o?.let {
@@ -29,6 +31,7 @@ data class User(
                 bot = it.optBoolean("bot"),
                 vip = it.optBoolean("vip"),
                 isAdmin = it.optBoolean("isAdmin"),
+                vipBadge = it.optString("vipBadge").ifBlank { it.optJSONObject("profile")?.optString("badge").orEmpty() }.ifBlank { null }?.takeUnless { b -> b == "null" },
                 bio = it.optString("bio").ifBlank { null }?.takeUnless { b -> b == "null" },
             )
         }
@@ -164,6 +167,8 @@ data class Chat(
     val draft: String?,
     val verified: Boolean,
     val canPin: Boolean = true,
+    val vip: Boolean = false,
+    val vipBadge: String? = null,
     val canEdit: Boolean = true,
     val canDelete: Boolean = true,
     val myRole: String = "",
@@ -208,7 +213,9 @@ data class Chat(
                 members = members,
                 memberCount = o.optInt("member_count", members.size),
                 draft = o.opt("draft").let { d -> when (d) { is JSONObject -> d.optString("body"); is String -> d; else -> null } }?.ifBlank { null },
-                verified = peer?.verified == true,
+                verified = peer?.verified == true || o.optBoolean("verified"),
+                vip = peer?.vip == true,
+                vipBadge = peer?.vipBadge,
                 canPin = o.optBoolean("canPin", true),
                 canEdit = o.optBoolean("canEdit", true),
                 canDelete = o.optBoolean("canDelete", true),
