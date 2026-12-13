@@ -26,7 +26,10 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
       - name: Инструменты
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq nsis gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 imagemagick
+        # Сторонние репозитории образа (packages.microsoft.com и др.) иногда отвечают 403 — они нам не нужны.
+        run: |
+          sudo apt-get update -qq || true
+          sudo apt-get install -y -qq nsis gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 imagemagick
       - name: Тесты
         run: ./gradlew --no-daemon test
       - name: Версия тега совпадает с desktop/gradle.properties
