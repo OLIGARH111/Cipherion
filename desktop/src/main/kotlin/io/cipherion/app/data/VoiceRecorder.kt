@@ -13,11 +13,12 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * Запись голосового с микрофона компьютера: WAV 16 кГц моно (audio/wav — его проигрывают сайт и телефоны).
+ * Запись голосового с микрофона компьютера: AAC в MP4 (audio/mp4, как на Android — его проигрывают сайт, iPhone и Android);
+ * если кодировщик недоступен — WAV 16 кГц моно.
  * Волна — 48 полос по 22 уровня (буквы a–v), как waveformOf() в public/message-tools.js.
  */
 class VoiceRecorder(private val context: Context) {
-    val mime = "audio/wav"
+    var mime = "audio/mp4"; private set
     private var line: TargetDataLine? = null
     private var thread: Thread? = null
     private val levels = ArrayList<Int>()
@@ -57,8 +58,33 @@ class VoiceRecorder(private val context: Context) {
         val f = file ?: return null
         val data = synchronized(this) { pcm.toByteArray() }
         if (cancel || System.currentTimeMillis() - started < 350 || data.size < 3200) return null
-        writeWav(f, data)
+        val m4a = File(f.parentFile, f.nameWithoutExtension + ".m4a")
+        if (runCatching { writeAac(m4a, data) }.isSuccess && m4a.length() > 0) { mime = "audio/mp4"; f.delete(); return m4a to wave() }
+        m4a.delete()
+        writeWav(f, data); mime = "audio/wav"
         return f to wave()
+    }
+
+    private fun writeAac(f: File, data: ByteArray) {
+        val r = org.bytedeco.javacv.FFmpegFrameRecorder(f, 0, 0, 1)
+        r.format = "mp4"
+        r.audioCodec = org.bytedeco.ffmpeg.global.avcodec.AV_CODEC_ID_AAC
+        r.sampleRate = 16000
+        r.audioChannels = 1
+        r.audioBitrate = 48_000
+        r.setOption("movflags", "+faststart")
+        try {
+            r.start()
+            val chunk = 1600
+            var i = 0
+            while (i < data.size / 2) {
+                val n = minOf(chunk, data.size / 2 - i)
+                val sb = java.nio.ShortBuffer.allocate(n)
+                for (k in 0 until n) { val o = (i + k) * 2; sb.put(((data[o].toInt() and 0xff) or (data[o + 1].toInt() shl 8)).toShort()) }
+                sb.flip(); r.recordSamples(16000, 1, sb); i += n
+            }
+            r.stop()
+        } finally { runCatching { r.release() } }
     }
 
     private fun writeWav(f: File, data: ByteArray) {

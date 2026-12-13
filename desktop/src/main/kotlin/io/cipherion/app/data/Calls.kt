@@ -330,6 +330,9 @@ object Calls {
     // ---------- медиа ----------
 
     /** Системные микрофон и динамики; если звуковых устройств нет — «тихий» модуль, чтобы звонок всё равно соединился (видео, экран). */
+    /** Общая фабрика WebRTC: веб-камера для фото и кружков берёт кадры через неё же. */
+    internal fun rtcFactory(): PeerConnectionFactory = factory()
+
     private var noAudioDevice = false
     private var silence: Thread? = null
     private fun factory(): PeerConnectionFactory = factory ?: (runCatching { PeerConnectionFactory() }.getOrNull()

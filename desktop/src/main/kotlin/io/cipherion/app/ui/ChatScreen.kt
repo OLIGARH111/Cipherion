@@ -459,8 +459,15 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                     scope.launch { runCatching { repo.sendSticker(chatId, st.id) }.onFailure { error = humanError(it) } }
                 }
                 miniApp?.let { l -> MiniAppScreen(l) { miniApp = null } }
+                cameraFile?.let { target -> CameraShot(target, onClose = { cameraFile = null }) { f -> cameraFile = null; picked = listOf(android.net.Uri.fromFile(f) to true) } }
+                roundFile?.let { target -> RoundRecorder(target, onClose = { roundFile = null }) { f ->
+                    roundFile = null
+                    repo.sendFile(chatId, io.cipherion.app.data.Outgoing(f, "video/mp4", f.name), "round", replyTo = replyTo?.id); replyTo = null
+                } }
                 if (attachMenu) Row(Modifier.padding(bottom = 6.dp).fillMaxWidth().glass(RoundedCornerShape(22.dp), c, shadow = false).horizontalScroll(rememberScrollState()).padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     AttachItem(Icons.Outlined.Image, "Фото и видео") { attachMenu = false; pickMedia.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
+                    AttachItem(Icons.Outlined.PhotoCamera, "Камера") { attachMenu = false; cameraFile = repo.media.fileFor("photo-${System.currentTimeMillis()}.jpg") }
+                    AttachItem(Icons.Outlined.Videocam, "Кружок") { attachMenu = false; roundFile = repo.media.fileFor("round-${System.currentTimeMillis()}.mp4") }
                     AttachItem(Icons.Outlined.AttachFile, "Файл") { attachMenu = false; pickFile.launch(arrayOf("*/*")) }
                     AttachItem(Icons.Outlined.Poll, "Опрос") { attachMenu = false; pollEditor = true }
                     if (ghostReady) AttachItem(Icons.Outlined.Celebration, "Игра 🍬") { attachMenu = false; scope.launch { runCatching { repo.sendTreat(chatId) }.onFailure { error = humanError(it) } } }
