@@ -140,7 +140,8 @@ internal fun PanelRow(icon: ImageVector, tone: String, label: String, value: Str
 @Composable
 private fun Card(content: @Composable () -> Unit) {
     val c = LocalCipher.current
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.glass).border(1.dp, c.hairline, RoundedCornerShape(24.dp))) { content() }
+    val key = remember { Any() }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().gooBlob(key, 24.dp).clip(RoundedCornerShape(24.dp)).background(c.glass).border(1.dp, c.hairline, RoundedCornerShape(24.dp))) { content() }
 }
 
 @Composable
@@ -215,8 +216,13 @@ fun ProfilePanel(
         else -> members(chat.memberCount, chat.isChannel)
     }
 
-    Box(Modifier.fillMaxSize().background(c.bg).then(background)) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+    val backdrop = rememberBackdrop()
+    val goo = remember { GooField() }
+    androidx.compose.runtime.CompositionLocalProvider(LocalGoo provides goo) {
+    Box(Modifier.fillMaxSize().background(c.bg)) {
+        GooLayer(goo, c.glass.copy(alpha = c.glass.alpha * .5f), c.hairline, Color.Transparent, Modifier.fillMaxSize())
+        // Шапка без «барьера»: всё листается под стеклянными кнопками и сливается с ними.
+        LazyColumn(Modifier.fillMaxSize().backdropSource(backdrop).then(background), contentPadding = PaddingValues(bottom = 32.dp)) {
             item {
                 Box(Modifier.fillMaxWidth()) {
                     if (cover != null) {
@@ -375,23 +381,26 @@ fun ProfilePanel(
             }
         }
         // Кнопки поверх шапки: закрыть и «Изм.»
+        androidx.compose.runtime.CompositionLocalProvider(LocalBackdrop provides backdrop) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = .16f)).border(1.dp, Color.White.copy(alpha = .22f), CircleShape).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).liquidPress().gooBlob("close", 24.dp, island = true).glass(CircleShape, c).clickable(interactionSource = null, indication = null, onClick = onClose), contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.Close, "Закрыть", tint = Color.White, modifier = Modifier.size(24.dp))
             }
             Spacer(Modifier.weight(1f))
             if (community && canEdit) Text("Изм.", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = .16f)).border(1.dp, Color.White.copy(alpha = .22f), RoundedCornerShape(50))
-                    .clickable { onManage("info") }.padding(horizontal = 18.dp, vertical = 11.dp))
+                modifier = Modifier.liquidPress(RoundedCornerShape(50)).gooBlob("edit", 24.dp, island = true).glass(RoundedCornerShape(50), c)
+                    .clickable(interactionSource = null, indication = null) { onManage("info") }.padding(horizontal = 18.dp, vertical = 11.dp))
         }
+        }
+    }
     }
 }
 
 /** Круглая кнопка шапки (.tgp-action): стеклянный круг и подпись. */
 @Composable
 private fun RoundButton(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
-    Column(modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(62.dp).clip(CircleShape).background(Color.White.copy(alpha = .16f)).border(1.dp, Color.White.copy(alpha = .22f), CircleShape),
+    Column(modifier.clip(RoundedCornerShape(14.dp)).clickable(interactionSource = null, indication = null, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(62.dp).liquidPress().gooBlob(label, 31.dp).clip(CircleShape).background(Color.White.copy(alpha = .16f)).border(1.dp, Color.White.copy(alpha = .22f), CircleShape),
             contentAlignment = Alignment.Center) { Icon(icon, label, tint = Color.White, modifier = Modifier.size(25.dp)) }
         Text(label, color = Color.White, fontSize = 13.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 6.dp).wrapContentWidth(unbounded = true))
     }

@@ -1,7 +1,6 @@
 package io.cipherion.app.ui
 
 import androidx.compose.foundation.background
-import dev.chrisbanes.haze.hazeEffect
 import androidx.compose.ui.composed
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.drawBehind
@@ -67,15 +66,12 @@ fun Avatar(name: String, media: String?, size: Dp = 52.dp, saved: Boolean = fals
 }
 
 /** Стеклянный «остров» (liquid-glass.css): полупрозрачный фон, обводка-волосок, мягкая тень. */
-/** Если задано — стекло размывает то, что под ним (лента сообщений), как backdrop-filter на сайте. */
-val LocalHaze = androidx.compose.runtime.compositionLocalOf<dev.chrisbanes.haze.HazeState?> { null }
-
 fun Modifier.glass(shape: Shape, c: CipherColors, shadow: Boolean = true): Modifier = composed {
-    val haze = LocalHaze.current
-    (if (shadow) this.shadow(14.dp, shape, ambientColor = Color(0x52000000), spotColor = Color(0x52000000)) else this)
+    val clear = LocalBackdrop.current != null
+    (if (shadow) this.shadow(if (clear) 6.dp else 14.dp, shape, ambientColor = Color(0x40000000), spotColor = Color(0x40000000)) else this)
         .clip(shape)
-        .then(if (haze == null) Modifier.background(c.glass) else Modifier.hazeEffect(haze, dev.chrisbanes.haze.HazeStyle(
-            backgroundColor = c.bg, tint = dev.chrisbanes.haze.HazeTint(c.glass.copy(alpha = maxOf(c.glass.alpha, .8f))), blurRadius = 20.dp, noiseFactor = 0f)))
+        // Над лентой — прозрачное преломляющее стекло с лёгким оттенком; в остальных местах — как раньше.
+        .then(if (clear) Modifier.refraction(shape, if (c.light) .32f else .55f).background(c.glass.copy(alpha = c.glass.alpha * .38f)) else Modifier.background(c.glass))
         .border(1.dp, c.hairline, shape)
         .drawWithContent { drawContent(); drawLine(Color.White.copy(alpha = .04f), Offset(size.height / 2, 1f), Offset(size.width - size.height / 2, 1f), 1.dp.toPx()) }
 }

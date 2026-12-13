@@ -31,8 +31,6 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-compose:3.3.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.3.0")
     implementation("com.google.zxing:core:3.5.3")
-    // Настоящее размытие фона под стеклом (backdrop blur) — шапка и поле ввода над лентой.
-    implementation("dev.chrisbanes.haze:haze:1.7.0")
     // Видео и звук (проигрывание, запись кружков и голосовых) — FFmpeg; звонки — WebRTC.
     val natives = when (target) {
         "windows" -> "windows-x86_64"

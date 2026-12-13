@@ -123,7 +123,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
-import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -309,7 +308,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
     Box(Modifier.fillMaxSize().ambient(c)) {
     ChatWallpaper(remember(wallSettings, chatId) { wallpaperValue(wallSettings, chatId) })
     val goo = remember(chatId) { GooField() }
-    val haze = dev.chrisbanes.haze.rememberHazeState()
+    val backdrop = rememberBackdrop()
     var headerH by remember { mutableStateOf(0) }
     var composerH by remember { mutableStateOf(0) }
     val dens = androidx.compose.ui.platform.LocalDensity.current
@@ -318,8 +317,8 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
     androidx.compose.runtime.CompositionLocalProvider(LocalGoo provides goo) {
     // Лента идёт под шапкой и полем ввода: острова плавают над сообщениями и сливаются с ними.
     Box(Modifier.fillMaxSize().imePadding()) {
-        GooLayer(goo, c.glass, c.hairline.copy(alpha = .5f), c.bg, Modifier.fillMaxSize())
-        androidx.compose.runtime.CompositionLocalProvider(LocalHaze provides haze) {
+        GooLayer(goo, c.glass.copy(alpha = c.glass.alpha * .5f), c.hairline, Color.Transparent, Modifier.fillMaxSize())
+        androidx.compose.runtime.CompositionLocalProvider(LocalBackdrop provides backdrop) {
         Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().zIndex(2f).onSizeChanged { headerH = it.height }) {
         if (selecting) {
             val chosen = messages.filter { it.id in chosenIds }
@@ -403,7 +402,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
         }
         }
 
-        Box(Modifier.fillMaxSize().hazeSource(haze)) {
+        Box(Modifier.fillMaxSize().backdropSource(backdrop)) {
             val tracker = remember(chatId) { EnterTracker() }
             tracker.update(reversed.asReversed().map { it.clientId ?: it.id })
             LazyColumn(state = list, reverseLayout = true, verticalArrangement = Arrangement.Top, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = headerDp + 14.dp, bottom = composerDp + 22.dp)) {
@@ -437,7 +436,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
         }
 
         // Поле ввода (.composer): «+», стеклянное поле со смайликом, микрофон / отправка.
-        androidx.compose.runtime.CompositionLocalProvider(LocalHaze provides haze) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalBackdrop provides backdrop) {
         if (chat?.canPost != false) {
             Column(Modifier.align(Alignment.BottomCenter).zIndex(2f).onSizeChanged { composerH = it.height }.fillMaxWidth().navigationBarsPadding().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp)) {
                 val bar = editing?.let { "Редактирование" to it } ?: replyTo?.let { (it.author?.name ?: "Ответ") to it }
