@@ -31,6 +31,17 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-compose:3.3.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.3.0")
     implementation("com.google.zxing:core:3.5.3")
+    // Видео и звук (проигрывание, запись кружков и голосовых) — FFmpeg; звонки — WebRTC.
+    val natives = when (target) {
+        "windows" -> "windows-x86_64"
+        "linux" -> "linux-x86_64"
+        else -> System.getProperty("os.name").lowercase().let { if (it.contains("win")) "windows-x86_64" else if (it.contains("mac")) "macosx-x86_64" else "linux-x86_64" }
+    }
+    implementation("org.bytedeco:javacv:1.5.14") { isTransitive = false }
+    implementation("org.bytedeco:javacpp:1.5.14") { isTransitive = false }
+    implementation("org.bytedeco:ffmpeg:8.1.2-1.5.14") { isTransitive = false }
+    runtimeOnly("org.bytedeco:javacpp:1.5.14:$natives") { isTransitive = false }
+    runtimeOnly("org.bytedeco:ffmpeg:8.1.2-1.5.14:$natives") { isTransitive = false }
     testImplementation(kotlin("test"))
     testImplementation("junit:junit:4.13.2")
 }

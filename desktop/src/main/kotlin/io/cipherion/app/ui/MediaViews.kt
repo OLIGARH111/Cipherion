@@ -1,5 +1,13 @@
 package io.cipherion.app.ui
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusable
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -220,19 +228,32 @@ fun toastText(context: Context, text: String?) = android.widget.Toast.makeText(c
 
 // ---------- голосовые ----------
 
-/** Один проигрыватель на всё приложение: новое голосовое останавливает предыдущее. */
+/** Один проигрыватель на всё приложение: новое голосовое останавливает предыдущее. Играет само приложение (FFmpeg). */
 object VoicePlayer {
     var playing by mutableStateOf<String?>(null); private set
     var progress by mutableFloatStateOf(0f); private set
     var speed by mutableFloatStateOf(1f); private set
-    // Голосовое проигрывается программой Windows по умолчанию (встроенного проигрывателя пока нет).
-    fun toggle(id: String, file: File, type: String = "audio/ogg") {
-        java.awt.Desktop.getDesktop().open(withExtension(file, type))
+    private var player: io.cipherion.app.media.FfPlayer? = null
+    private var current: String? = null
+    fun toggle(id: String, file: File, @Suppress("UNUSED_PARAMETER") type: String = "audio/ogg") {
+        val p = player
+        if (current == id && p != null) {
+            if (p.playing) { p.pause(); playing = null } else { p.play(); playing = id }
+            return
+        }
+        p?.release()
+        RoundPlayback.stopAll()
+        player = io.cipherion.app.media.FfPlayer(file).also { it.speed = speed; it.play() }
+        current = id; playing = id; progress = 0f
     }
-    fun cycleSpeed() { speed = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f } }
-    fun seek(fraction: Float) { progress = fraction }
-    fun tick() {}
-    fun stop() { playing = null; progress = 0f }
+    fun cycleSpeed() { speed = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }; player?.speed = speed }
+    fun seek(fraction: Float) { player?.seek(fraction); progress = fraction }
+    fun tick() {
+        val p = player ?: return
+        progress = p.progress
+        if (p.ended || p.failed) { playing = null; progress = 0f; current = null; p.release(); player = null }
+    }
+    fun stop() { player?.release(); player = null; current = null; playing = null; progress = 0f }
 }
 
 /** Голосовое (.voice-note): кнопка, волна из 48 полос, длительность, скорость 1×/1.5×/2×. */
@@ -247,6 +268,7 @@ fun VoiceContent(m: Message, mine: Boolean) {
     val playing = VoicePlayer.playing == id
     val (cached, _) = rememberLocalFile(m, enabled = false)
     LaunchedEffect(playing) { while (playing) { VoicePlayer.tick(); delay(80) } }
+    LaunchedEffect(cached) { cached?.let { f -> duration = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { io.cipherion.app.media.FfPlayer.durationOf(f) } } }
     val bars = m.wave?.map { 3f + LEVELS.indexOf(it) * 1.1f } ?: List(48) { 4f }
     Row(Modifier.padding(vertical = 2.dp).width(250.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(42.dp).clip(CircleShape).background(c.accent).clickable(enabled = !busy) {
@@ -294,8 +316,7 @@ fun MediaViewer(m: Message, onClose: () -> Unit) {
     val state = rememberTransformableState { zoom, pan, _ -> scale = (scale * zoom).coerceIn(1f, 5f); offset = if (scale > 1f) offset + pan else Offset.Zero }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         when {
-            // Видео открывается в проигрывателе Windows.
-            video && file != null -> LaunchedEffect(file) { openFile(context, file, m.shownType); onClose() }
+            video && file != null -> VideoPlayerView(file, Modifier.fillMaxSize())
             !video -> {
                 val model: Any? = file ?: m.mediaId?.takeIf { !m.sealedMedia }?.let { CipherionApp.repo.api.mediaUrl(it, preview = false) }
                 AsyncImage(model, "Фото", imageLoader = CipherionApp.images, contentScale = ContentScale.Fit,
@@ -354,4 +375,64 @@ fun PhotoViewer(ids: List<String>, start: Int = 0, title: String = "", onClose: 
             }
         }
     }
+}
+
+
+// ---------- видео: встроенный проигрыватель ----------
+
+/** Кадр из [io.cipherion.app.media.FfPlayer], вписанный или обрезанный по размеру. */
+@Composable
+fun FfVideoFrame(p: io.cipherion.app.media.FfPlayer, modifier: Modifier, crop: Boolean = false) {
+    Canvas(modifier) {
+        @Suppress("UNUSED_VARIABLE") val n = p.frameNo
+        val img = p.frame ?: return@Canvas
+        val iw = img.width.toFloat(); val ih = img.height.toFloat()
+        val k = if (crop) maxOf(size.width / iw, size.height / ih) else minOf(size.width / iw, size.height / ih)
+        val w = iw * k; val h = ih * k
+        drawImage(img, srcOffset = androidx.compose.ui.unit.IntOffset.Zero, srcSize = androidx.compose.ui.unit.IntSize(img.width, img.height),
+            dstOffset = androidx.compose.ui.unit.IntOffset(((size.width - w) / 2).toInt(), ((size.height - h) / 2).toInt()),
+            dstSize = androidx.compose.ui.unit.IntSize(w.toInt(), h.toInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
+    }
+}
+
+/** Видео во весь экран: пауза по щелчку или пробелу, полоса перемотки, время, звук. */
+@Composable
+fun VideoPlayerView(file: File, modifier: Modifier) {
+    val c = LocalCipher.current
+    val player = remember(file) { io.cipherion.app.media.FfPlayer(file, maxSide = 1920) }
+    androidx.compose.runtime.DisposableEffect(player) { VoicePlayer.stop(); RoundPlayback.stopAll(); player.play(); onDispose { player.release() } }
+    var tick by remember { mutableStateOf(0) }
+    LaunchedEffect(player) { while (true) { delay(200); tick++ } }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    Box(modifier.focusRequester(focus).focusable().onPreviewKeyEvent { e ->
+        if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.Spacebar) { player.toggle(); true } else false
+    }.clickable(interactionSource = null, indication = null) { player.toggle() }) {
+        FfVideoFrame(player, Modifier.fillMaxSize())
+        if (player.failed) Text("Не удалось воспроизвести видео", color = Color.White, modifier = Modifier.align(Alignment.Center))
+        else if (!player.playing) Box(Modifier.align(Alignment.Center).size(72.dp).clip(CircleShape).background(Color(0x88000000)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.PlayArrow, "Смотреть", tint = Color.White, modifier = Modifier.size(42.dp))
+        }
+        @Suppress("UNUSED_EXPRESSION") tick
+        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA000000)))).padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).clip(CircleShape).clickable { player.toggle() }, contentAlignment = Alignment.Center) {
+                Icon(if (player.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, null, tint = Color.White)
+            }
+            Text(clock(player.positionMs), color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 8.dp))
+            LiquidSlider(player.progress, { player.seek(it) }, Modifier.weight(1f))
+            Text(clock(player.durationMs), color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 8.dp))
+            Box(Modifier.size(40.dp).clip(CircleShape).clickable { player.muted = !player.muted; player.seek(player.progress) }, contentAlignment = Alignment.Center) {
+                Icon(if (player.muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, "Звук", tint = Color.White)
+            }
+        }
+    }
+}
+
+private fun clock(ms: Long) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
+
+/** Кружки: одновременно со звуком играет только один. */
+object RoundPlayback {
+    var active by mutableStateOf<String?>(null)
+    fun stopAll() { active = null }
 }
