@@ -472,7 +472,7 @@ private fun PcView(links: List<Repository.PcLink>, target: String?, log: List<Pc
         Group {
             Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Chip("🔇 Без звука") { run("выключи звук", false) }
-                Slider(volume, { volume = it }, valueRange = 0f..100f, steps = 19, onValueChangeFinished = { run("громкость " + volume.toInt(), false) },
+                LiquidSlider(volume, { volume = it }, valueRange = 0f..100f, steps = 19, onValueChangeFinished = { run("громкость " + volume.toInt(), false) },
                     colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent, inactiveTrackColor = c.text.copy(alpha = .12f)), modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
                 Text("${volume.toInt()}%", color = c.muted, fontSize = 12.sp, modifier = Modifier.width(38.dp))
             }

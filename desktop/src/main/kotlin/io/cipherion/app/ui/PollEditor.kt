@@ -263,6 +263,6 @@ private fun Toggle(label: String, value: Boolean, enabled: Boolean = true, hint:
             Text(label, color = if (enabled) c.text else c.muted, fontSize = 15.sp)
             hint?.let { Text(it, color = c.muted, fontSize = 12.sp) }
         }
-        Switch(value, onChange, enabled = enabled, colors = SwitchDefaults.colors(checkedThumbColor = c.onAccent, checkedTrackColor = c.accent, uncheckedTrackColor = c.text.copy(alpha = .1f), uncheckedBorderColor = c.line))
+        LiquidSwitch(value, onChange, enabled = enabled)
     }
 }

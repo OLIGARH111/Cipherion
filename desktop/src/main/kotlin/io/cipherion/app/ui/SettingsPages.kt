@@ -151,7 +151,7 @@ internal fun ToggleRow(title: String, checked: Boolean, detail: String? = null, 
             Text(title, color = c.text, fontSize = 15.sp)
             detail?.let { Text(it, color = c.muted, fontSize = 12.sp, lineHeight = 16.sp) }
         }
-        Switch(checked, onChange, enabled = enabled, colors = SwitchDefaults.colors(checkedThumbColor = c.onAccent, checkedTrackColor = c.accent, uncheckedTrackColor = c.text.copy(alpha = .1f), uncheckedBorderColor = c.line))
+        LiquidSwitch(checked, onChange, enabled = enabled)
     }
 }
 
@@ -780,7 +780,7 @@ private fun AppearancePage(onClose: () -> Unit) {
         }
         Caption("Размер текста сообщений: ${font.toInt()}")
         Group {
-            Slider(font, { font = it }, valueRange = 12f..20f, steps = 7, onValueChangeFinished = { val v = font.toInt(); scope.setting(context) { it.put("fontSize", v) } },
+            LiquidSlider(font, { font = it }, valueRange = 12f..20f, steps = 7, onValueChangeFinished = { val v = font.toInt(); scope.setting(context) { it.put("fontSize", v) } },
                 colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent, inactiveTrackColor = c.text.copy(alpha = .12f)), modifier = Modifier.padding(horizontal = 16.dp))
         }
         Spacer(Modifier.height(10.dp))
@@ -880,7 +880,7 @@ private fun WallpapersPage(onClose: () -> Unit) {
         if (value != null) {
             Caption("Затемнение: ${(dim * 100).toInt()}%")
             Group {
-                Slider(dim, { dim = it }, valueRange = 0f..0.7f, onValueChangeFinished = {
+                LiquidSlider(dim, { dim = it }, valueRange = 0f..0.7f, onValueChangeFinished = {
                     val d = dim
                     scope.setting(context) { st -> val v = st.opt("wallpaper"); val o = if (v is String) JSONObject().put("kind", "photo").put("src", v) else (v as? JSONObject); if (o != null) st.put("wallpaper", o.put("dim", d.toDouble())) }
                 }, colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent, inactiveTrackColor = c.text.copy(alpha = .12f)), modifier = Modifier.padding(horizontal = 16.dp))

@@ -98,6 +98,7 @@ import io.cipherion.app.data.User
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.fillMaxHeight
 import io.cipherion.app.data.Repository
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -145,16 +146,32 @@ private fun RailNav(selected: Int, onSelect: (Int) -> Unit) {
     val auth by repo.auth.collectAsState()
     val me = (auth as? Repository.Auth.SignedIn)?.me
     val logo = remember { runCatching { org.jetbrains.skia.Image.makeFromEncoded(Thread.currentThread().contextClassLoader.getResourceAsStream("icon.png")!!.readBytes()).toComposeImageBitmap() }.getOrNull() }
+    val lens = rememberNavLens()
+    val glass = glassOn()
+    val light = isLightTheme(repo.settings.value)
+    val tracker = remember { TabTracker(Tab.entries.size) }
+    var navSize by remember { mutableStateOf(androidx.compose.ui.unit.DpSize.Zero) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    tracker.density = density.density
+    LaunchedEffect(selected) { lens.update(tracker.rects ?: return@LaunchedEffect, selected) }
+    val tab: @Composable (Int, Tab, Boolean) -> Unit = { i, t, interactive ->
+        val active = i == selected
+        Box(Modifier.padding(vertical = 6.dp).size(49.dp).clip(RoundedCornerShape(17.dp))
+            .then(if (active && !glass) Modifier.background(Brush.verticalGradient(listOf(Color(0x47FFFFFF), Color(0x1AFFFFFF), Color(0x0DFFFFFF)))).border(1.dp, Brush.verticalGradient(listOf(Color(0x73FFFFFF), Color(0x1AFFFFFF))), RoundedCornerShape(17.dp)) else Modifier)
+            .then(if (interactive) Modifier.onGloballyPositioned { tracker.tab(i, it) { r -> lens.update(r, selected) } }.clickable(interactionSource = null, indication = null) { onSelect(i) } else Modifier),
+            contentAlignment = Alignment.Center) {
+            Icon(t.icon, t.label, tint = if (active) c.accent else c.muted, modifier = Modifier.size(22.dp))
+        }
+    }
     Column(Modifier.width(80.dp).fillMaxHeight().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         logo?.let { androidx.compose.foundation.Image(it, "Cipherion", Modifier.size(40.dp).clip(RoundedCornerShape(10.dp))) }
-        Spacer(Modifier.height(30.dp))
-        Tab.entries.forEachIndexed { i, t ->
-            val active = i == selected
-            Box(Modifier.padding(vertical = 8.dp).size(44.dp).clip(CircleShape)
-                .then(if (active) Modifier.background(Brush.verticalGradient(listOf(Color(0x47FFFFFF), Color(0x1AFFFFFF), Color(0x0DFFFFFF)))).border(1.dp, Brush.verticalGradient(listOf(Color(0x73FFFFFF), Color(0x1AFFFFFF))), CircleShape) else Modifier)
-                .clickable { onSelect(i) }, contentAlignment = Alignment.Center) {
-                Icon(t.icon, t.label, tint = if (active) c.accent else c.muted, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.height(24.dp))
+        Box(Modifier.onGloballyPositioned { tracker.container(it) { r -> lens.update(r, selected) }; navSize = with(density) { androidx.compose.ui.unit.DpSize(it.size.width.toDp(), it.size.height.toDp()) } }
+            .lensPress(lens)) {
+            if (glass) LensLayer(lens, navSize.width, navSize.height, light) {
+                Column(Modifier.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) { Tab.entries.forEachIndexed { i, t -> tab(i, t, false) } }
             }
+            Column(Modifier.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) { Tab.entries.forEachIndexed { i, t -> tab(i, t, true) } }
         }
         Spacer(Modifier.weight(1f))
         if (me != null) Box(Modifier.clip(CircleShape).clickable { onSelect(Tab.Settings.ordinal) }) { Avatar(me.name, me.avatar, 38.dp) }
@@ -315,7 +332,7 @@ private fun ChatsTab(onOpen: (String) -> Unit, sharedText: String?, onShareDone:
 @Composable
 private fun HeaderButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     val c = LocalCipher.current
-    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(40.dp).liquidPress().clip(CircleShape).clickable(interactionSource = null, indication = null, onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, label, tint = c.text.copy(alpha = .82f), modifier = Modifier.size(22.dp))
     }
 }
@@ -446,18 +463,54 @@ private fun Badge(text: String, bg: Color, fg: Color) {
 private fun BottomNav(selected: Int, modifier: Modifier, onSelect: (Int) -> Unit) {
     val c = LocalCipher.current
     val pill = RoundedCornerShape(50)
-    Row(modifier.navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 14.dp).fillMaxWidth().height(68.dp)
-        .shadow(24.dp, pill, ambientColor = Color(0x66000000), spotColor = Color(0x66000000)).clip(pill).background(c.nav).border(1.dp, c.navLine, pill).padding(6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Tab.entries.forEachIndexed { i, t ->
-            val active = i == selected
-            Column(Modifier.weight(1f).height(56.dp).clip(pill)
-                .then(if (active) Modifier.background(Brush.verticalGradient(listOf(Color(0x47FFFFFF), Color(0x1AFFFFFF), Color(0x0DFFFFFF)))).border(1.dp, Brush.verticalGradient(listOf(Color(0x73FFFFFF), Color(0x1AFFFFFF))), pill) else Modifier)
-                .clickable { onSelect(i) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Icon(t.icon, null, tint = if (active) c.accent else c.text, modifier = Modifier.size(22.dp))
-                Text(t.label, color = if (active) c.accent else c.text, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
-            }
+    val lens = rememberNavLens()
+    val glass = glassOn()
+    val light = isLightTheme(CipherionApp.repo.settings.value)
+    val tracker = remember { TabTracker(Tab.entries.size) }
+    var navSize by remember { mutableStateOf(androidx.compose.ui.unit.DpSize.Zero) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    tracker.density = density.density
+    LaunchedEffect(selected) { lens.update(tracker.rects ?: return@LaunchedEffect, selected) }
+    val tab: @Composable androidx.compose.foundation.layout.RowScope.(Int, Tab, Boolean) -> Unit = { i, t, interactive ->
+        val active = i == selected
+        Column(Modifier.weight(1f).height(56.dp).clip(pill)
+            .then(if (active && !glass) Modifier.background(Brush.verticalGradient(listOf(Color(0x47FFFFFF), Color(0x1AFFFFFF), Color(0x0DFFFFFF)))).border(1.dp, Brush.verticalGradient(listOf(Color(0x73FFFFFF), Color(0x1AFFFFFF))), pill) else Modifier)
+            .then(if (interactive) Modifier.onGloballyPositioned { tracker.tab(i, it) { r -> lens.update(r, selected) } }.clickable(interactionSource = null, indication = null) { onSelect(i) } else Modifier),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Icon(t.icon, null, tint = if (active) c.accent else c.text, modifier = Modifier.size(22.dp))
+            Text(t.label, color = if (active) c.accent else c.text, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
         }
+    }
+    Box(modifier.navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 14.dp).fillMaxWidth().height(68.dp)
+        .shadow(24.dp, pill, ambientColor = Color(0x66000000), spotColor = Color(0x66000000)).clip(pill).background(c.nav).border(1.dp, c.navLine, pill)
+        .onGloballyPositioned { tracker.container(it) { r -> lens.update(r, selected) }; navSize = with(density) { androidx.compose.ui.unit.DpSize(it.size.width.toDp(), it.size.height.toDp()) } }
+        .lensPress(lens)) {
+        if (glass) LensLayer(lens, navSize.width, navSize.height, light) {
+            Row(Modifier.fillMaxSize().padding(6.dp), verticalAlignment = Alignment.CenterVertically) { Tab.entries.forEachIndexed { i, t -> tab(i, t, false) } }
+        }
+        Row(Modifier.fillMaxSize().padding(6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Tab.entries.forEachIndexed { i, t -> tab(i, t, true) }
+        }
+    }
+}
+
+/** Где лежат вкладки внутри панели (в dp) — для линзы. */
+private class TabTracker(val count: Int) {
+    var density = 1f
+    private var box: androidx.compose.ui.layout.LayoutCoordinates? = null
+    private val tabs = arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(count)
+    var rects: List<androidx.compose.ui.geometry.Rect>? = null
+    fun container(c: androidx.compose.ui.layout.LayoutCoordinates, changed: (List<androidx.compose.ui.geometry.Rect>) -> Unit) { box = c; compute(changed) }
+    fun tab(i: Int, c: androidx.compose.ui.layout.LayoutCoordinates, changed: (List<androidx.compose.ui.geometry.Rect>) -> Unit) { tabs[i] = c; compute(changed) }
+    private fun compute(changed: (List<androidx.compose.ui.geometry.Rect>) -> Unit) {
+        val b = box?.takeIf { it.isAttached } ?: return
+        val d = density
+        val list = tabs.map { t ->
+            if (t == null || !t.isAttached) return
+            val r = b.localBoundingBoxOf(t, clipBounds = false)
+            androidx.compose.ui.geometry.Rect(r.left / d, r.top / d, r.right / d, r.bottom / d)
+        }
+        if (list != rects) { rects = list; changed(list) }
     }
 }
 

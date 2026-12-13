@@ -145,10 +145,9 @@ fun SettingsTab() {
                     rows.forEachIndexed { i, r ->
                         if (i > 0) Divider()
                         if (r.key == "night") SettingRow(r.icon, r.title, r.detail, r.color, trailing = {
-                            Switch(dark, { on -> scope.launch { runCatching { repo.updateSettings { st ->
+                            LiquidSwitch(dark, { on -> scope.launch { runCatching { repo.updateSettings { st ->
                                 if (on) { val d = st.optString("darkTheme"); st.put("theme", if (d in WebThemes && d != "White") d else "Emerald") } else { if (themeName(st) != "White") st.put("darkTheme", themeName(st)); st.put("theme", "White") }
-                                st.remove("accent") } }.onFailure { toastText(context, humanError(it)) } } },
-                                colors = SwitchDefaults.colors(checkedThumbColor = c.onAccent, checkedTrackColor = c.accent, uncheckedTrackColor = c.text.copy(alpha = .1f), uncheckedBorderColor = c.line))
+                                st.remove("accent") } }.onFailure { toastText(context, humanError(it)) } } })
                         })
                         else SettingRow(r.icon, r.title, r.detail, r.color) { if (r.key == "devices") devices = true else section = r.key }
                     }

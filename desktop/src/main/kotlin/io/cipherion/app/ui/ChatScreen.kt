@@ -333,7 +333,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
         } else {
         // Шапка: три стеклянных острова (.pill-head) — «назад», имя со статусом, аватар.
         Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp).height(56.dp)) {
-            Box(Modifier.size(56.dp).glass(CircleShape, c).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(56.dp).liquidPress().glass(CircleShape, c).clickable(interactionSource = null, indication = null, onClick = onBack), contentAlignment = Alignment.Center) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBackIos, "Назад", tint = c.text, modifier = Modifier.padding(start = 6.dp).size(22.dp))
             }
             if (chat != null) {
@@ -354,7 +354,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                 }
                 // Звонок: та же кнопка с трубкой, что в шапке чата на сайте.
                 if (chat.kind == "group" || chat.kind == "direct" && chat.peer(me)?.bot != true)
-                    Box(Modifier.align(Alignment.CenterEnd).padding(end = 62.dp).size(48.dp).glass(CircleShape, c).clickable { startCall(chat, false) }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.align(Alignment.CenterEnd).padding(end = 62.dp).size(48.dp).liquidPress().glass(CircleShape, c).clickable(interactionSource = null, indication = null) { startCall(chat, false) }, contentAlignment = Alignment.Center) {
                         Icon(Icons.Outlined.Call, "Позвонить", tint = c.text, modifier = Modifier.size(22.dp))
                     }
             }
@@ -478,7 +478,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                     }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(Modifier.size(48.dp).glass(CircleShape, c).clickable { attachMenu = !attachMenu; emoji = false }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(48.dp).liquidPress().glass(CircleShape, c).clickable(interactionSource = null, indication = null) { attachMenu = !attachMenu; emoji = false }, contentAlignment = Alignment.Center) {
                         Icon(Icons.Outlined.Add, "Прикрепить", tint = c.text, modifier = Modifier.size(26.dp))
                     }
                     if (recording) Row(Modifier.weight(1f).height(48.dp).glass(RoundedCornerShape(24.dp), c).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -504,7 +504,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                             .clickable { ghostMode = !ghostMode; toast(context, if (ghostMode) "Призрачный режим: сообщение исчезнет через минуту после прочтения" else "Призрачный режим выключен") }, contentAlignment = Alignment.Center) {
                             Text("👻", fontSize = 20.sp, modifier = Modifier.alpha(if (ghostMode) 1f else .55f))
                         }
-                        Box(Modifier.size(40.dp).clip(CircleShape).clickable { emoji = !emoji }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(40.dp).liquidPress().clip(CircleShape).clickable(interactionSource = null, indication = null) { emoji = !emoji }, contentAlignment = Alignment.Center) {
                             Icon(if (emoji) Icons.Outlined.Keyboard else Icons.Outlined.EmojiEmotions, "Эмодзи", tint = c.muted, modifier = Modifier.size(24.dp))
                         }
                     }
@@ -546,7 +546,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                             else if (!recCancel) toast(context, "Слишком короткая запись")
                         }
                     }
-                    Box(Modifier.size(48.dp).then(if (canSend) Modifier.clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF9BE3C4), c.accent, Color(0xFF5FB592))))
+                    Box(Modifier.size(48.dp).liquidPress(big = !canSend, solid = canSend || recording).then(if (canSend) Modifier.clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF9BE3C4), c.accent, Color(0xFF5FB592))))
                         else if (recording) Modifier.clip(CircleShape).background(c.danger) else Modifier.glass(CircleShape, c)).then(sendMod), contentAlignment = Alignment.Center) {
                         if (canSend) Icon(if (editing != null) Icons.Default.Check else Icons.Default.ArrowUpward, "Отправить", tint = c.onAccent, modifier = Modifier.size((24 * scale).dp))
                         else Icon(Icons.Outlined.Mic, "Голосовое — удерживайте", tint = if (recording) Color.White else c.text, modifier = Modifier.size((25 * (1f + recLevel * .25f)).dp))

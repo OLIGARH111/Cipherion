@@ -83,7 +83,7 @@ private fun SliderRow(p: JSONObject, key: String, label: String, range: ClosedFl
         Text(label, color = c.muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
         Text(if (step >= 1f) v.toInt().toString() else "%.2f".format(v), color = c.text, fontSize = 13.sp)
     }
-    Slider(v, { x -> set(key, (Math.round(x / step) * step).toDouble().let { Math.round(it * 100) / 100.0 }) }, valueRange = range,
+    LiquidSlider(v, { x -> set(key, (Math.round(x / step) * step).toDouble().let { Math.round(it * 100) / 100.0 }) }, valueRange = range,
         colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent))
 }
 
