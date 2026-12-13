@@ -1,0 +1,51 @@
+name: Desktop (Windows)
+on:
+  push:
+    branches:
+      - '**'
+    paths:
+      - 'desktop/**'
+      - 'public/**'
+      - '.github/workflows/desktop.yml'
+    tags:
+      - 'desktop-v*'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  exe:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run prepare-ui
+      - run: npm test
+      - name: Версия тега совпадает с desktop/package.json
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        run: |
+          want="${GITHUB_REF_NAME#desktop-v}"
+          have="$(node -p "require('./package.json').version")"
+          if [ "$want" != "$have" ]; then echo "::error::Тег $GITHUB_REF_NAME, а в desktop/package.json версия $have"; exit 1; fi
+      - name: Установщик
+        run: npx electron-builder --win nsis --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cipherion-Windows
+          path: desktop/dist/Cipherion-Setup-*.exe
+          if-no-files-found: error
+      # Релиз с тегом desktop-v* — это и есть обновление: установленные приложения находят его сами.
+      - name: Релиз
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#desktop-v}"
+          gh release create "$GITHUB_REF_NAME" dist/Cipherion-Setup-"$version".exe \
+            --repo "$GITHUB_REPOSITORY" --title "Cipherion для Windows $version" --notes-file RELEASE_NOTES.md
