@@ -42,6 +42,8 @@ dependencies {
     implementation("org.bytedeco:ffmpeg:8.1.2-1.5.14") { isTransitive = false }
     runtimeOnly("org.bytedeco:javacpp:1.5.14:$natives") { isTransitive = false }
     runtimeOnly("org.bytedeco:ffmpeg:8.1.2-1.5.14:$natives") { isTransitive = false }
+    implementation("dev.onvoid.webrtc:webrtc-java:1.0.2")
+    runtimeOnly("dev.onvoid.webrtc:webrtc-java:1.0.2:$natives")
     testImplementation(kotlin("test"))
     testImplementation("junit:junit:4.13.2")
 }

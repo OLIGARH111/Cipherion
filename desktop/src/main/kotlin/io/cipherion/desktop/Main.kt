@@ -126,10 +126,11 @@ fun main(args: Array<String>) {
                 tray.sendNotification(Notification(title, text.take(200), Notification.Type.None))
                 WindowControl.attention()
             }
+            Calls.onEnded = { text -> io.cipherion.app.ui.toastText(CipherionApp.instance, text) }
             Calls.onIncoming = { c ->
                 val title = repo.chats.value.firstOrNull { it.id == c.optString("chat") }?.title ?: c.optString("name").ifBlank { "Cipherion" }
-                tray.sendNotification(Notification(if (c.optBoolean("video")) "Входящий видеозвонок" else "Входящий звонок", "$title — ответьте с телефона или на сайте", Notification.Type.Info))
-                WindowControl.attention()
+                tray.sendNotification(Notification(if (c.optBoolean("video")) "Входящий видеозвонок" else "Входящий звонок", "$title", Notification.Type.Info))
+                WindowControl.show()
             }
         }
         LaunchedEffect(unread) { WindowControl.badge(unread); }
@@ -193,6 +194,7 @@ private fun App() {
                             is Repository.Auth.SignedIn -> Panes(w.value, h.value, current, onOpen = { current = it }, onClose = { current = null })
                         }
                         if (auth is Repository.Auth.SignedIn) SeasonOverlay()
+                        if (auth is Repository.Auth.SignedIn) io.cipherion.app.ui.CallOverlay()
                         if (auth is Repository.Auth.SignedIn) UpdatePrompt()
                         EffectOverlay()
                         if (auth is Repository.Auth.SignedIn) io.cipherion.app.ui.pendingTransfer?.let { io.cipherion.app.ui.TransferLinkDialog(it) { io.cipherion.app.ui.pendingTransfer = null } }

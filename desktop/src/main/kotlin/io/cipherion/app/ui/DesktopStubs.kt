@@ -28,31 +28,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.cipherion.app.CipherionApp
-import io.cipherion.app.data.Calls
 import io.cipherion.app.data.Chat
 import io.cipherion.app.data.Message
 import io.cipherion.app.data.MiniAppLaunch
 import kotlinx.coroutines.launch
-
-// ---------- звонки (см. data/Calls.kt) ----------
-
-@Composable
-fun rememberCallPermissions(): (Boolean, () -> Unit) -> Unit = { _, then -> then() }
-
-@Composable
-fun rememberStartCall(): (Chat, Boolean) -> Unit {
-    val context = LocalContext.current
-    return { _, _ -> toastText(context, Calls.UNAVAILABLE) }
-}
-
-@Composable
-fun rememberJoinRoom(): (Chat) -> Unit {
-    val context = LocalContext.current
-    return { _ -> toastText(context, Calls.UNAVAILABLE) }
-}
-
-@Composable
-fun CallOverlay() {}
 
 // ---------- кружки ----------
 
