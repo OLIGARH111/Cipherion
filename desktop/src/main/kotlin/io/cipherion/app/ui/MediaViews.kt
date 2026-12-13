@@ -1,5 +1,12 @@
 package io.cipherion.app.ui
 
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
@@ -304,38 +311,135 @@ fun VoiceContent(m: Message, mine: Boolean) {
 
 // ---------- полноэкранный просмотр ----------
 
-/** Просмотр фото (щипок — масштаб, двойное касание — ×2) и видео; кнопки «поделиться» и «закрыть». */
+/**
+ * Просмотр фото и видео чата галереей: листание мышью/свайпом, стрелками на экране и клавишами ←/→,
+ * лента миниатюр внизу, щипок/колесо с Ctrl и двойной щелчок — масштаб, Esc — закрыть.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun MediaViewer(m: Message, onClose: () -> Unit) {
+fun MediaViewer(m: Message, items: List<Message> = listOf(m), onClose: () -> Unit) {
     val context = LocalContext.current
+    val c = LocalCipher.current
     BackHandler(onBack = onClose)
+    val list = remember(items, m.id) { if (items.any { it.id == m.id }) items else listOf(m) }
+    val pager = androidx.compose.foundation.pager.rememberPagerState(list.indexOfFirst { it.id == m.id }.coerceAtLeast(0)) { list.size }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val go = { d: Int -> val t = (pager.currentPage + d).coerceIn(0, list.lastIndex); if (t != pager.currentPage) scope.launch { pager.animateScrollToPage(t) } }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val current = list[pager.currentPage.coerceIn(0, list.lastIndex)]
+    var zoomed by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().background(Color.Black)
+        // Мышью: потянуть фото влево или вправо — следующее/предыдущее (пальцем листает сам пейджер).
+        .pointerInput(list) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                if (down.type != androidx.compose.ui.input.pointer.PointerType.Mouse) return@awaitEachGesture
+                var d = Offset.Zero
+                while (true) {
+                    val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                    d = ch.position - down.position
+                    if (!ch.pressed) break
+                }
+                if (!zoomed && kotlin.math.abs(d.x) > 80f && kotlin.math.abs(d.x) > kotlin.math.abs(d.y) * 1.5f) go(if (d.x < 0) 1 else -1)
+            }
+        }
+        .focusRequester(focus).focusable().onPreviewKeyEvent { e ->
+        if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) false
+        else when (e.key) {
+            androidx.compose.ui.input.key.Key.DirectionLeft -> { go(-1); true }
+            androidx.compose.ui.input.key.Key.DirectionRight -> { go(1); true }
+            androidx.compose.ui.input.key.Key.Escape -> { onClose(); true }
+            else -> false
+        }
+    }) {
+        androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { list[it].id }) { page ->
+            MediaPage(list[page], active = page == pager.currentPage) { if (page == pager.currentPage) zoomed = it }
+        }
+        // Стрелки по бокам, как в галерее на сайте.
+        if (pager.currentPage > 0) GlassArrow(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Предыдущее", Modifier.align(Alignment.CenterStart).padding(start = 16.dp)) { go(-1) }
+        if (pager.currentPage < list.lastIndex) GlassArrow(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Следующее", Modifier.align(Alignment.CenterEnd).padding(end = 16.dp)) { go(1) }
+        Row(Modifier.statusBarsPadding().padding(10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                Text(current.author?.name ?: "", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text((if (list.size > 1) "${pager.currentPage + 1} из ${list.size} · " else "") + java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale("ru")).format(java.util.Date(current.created)),
+                    color = Color.White.copy(alpha = .7f), fontSize = 13.sp)
+            }
+            val (file, _) = rememberLocalFile(current)
+            if (file != null && !contentRestricted) ViewerButton(Icons.Outlined.Share, "Поделиться") { shareFile(context, file, current.shownType) }
+            ViewerButton(Icons.Outlined.Close, "Закрыть", onClose)
+        }
+        // Лента миниатюр: видно, где ты в альбоме чата, и можно перепрыгнуть.
+        if (list.size > 1) {
+            val strip = androidx.compose.foundation.lazy.rememberLazyListState()
+            LaunchedEffect(pager.currentPage) { strip.animateScrollToItem((pager.currentPage - 3).coerceAtLeast(0)) }
+            androidx.compose.foundation.lazy.LazyRow(Modifier.align(Alignment.BottomCenter).padding(bottom = if (current.kind == "video") 74.dp else 14.dp)
+                .widthIn(max = 640.dp).clip(RoundedCornerShape(18.dp)).background(Color(0x55000000)).padding(6.dp),
+                state = strip, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                items(list.size) { i ->
+                    val it = list[i]
+                    val on = i == pager.currentPage
+                    Box(Modifier.size(if (on) 52.dp else 44.dp).clip(RoundedCornerShape(10.dp))
+                        .border(if (on) 2.dp else 0.dp, if (on) c.accent else Color.Transparent, RoundedCornerShape(10.dp))
+                        .clickable { scope.launch { pager.animateScrollToPage(i) } }.background(Color(0xFF1A1F1E))) {
+                        val thumb: Any? = if (it.kind == "photo") (it.localPath?.let(::File) ?: it.mediaId?.takeIf { !it.isEmpty() && !list[i].sealedMedia }?.let { id -> CipherionApp.repo.api.mediaUrl(id, preview = true) }) else null
+                        if (thumb != null) AsyncImage(thumb, null, imageLoader = CipherionApp.images, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().alpha(if (on) 1f else .7f))
+                        if (it.kind == "video") Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(20.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Одна страница галереи: фото с масштабом или видео (играет только открытая страница). */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun MediaPage(m: Message, active: Boolean, onZoom: (Boolean) -> Unit = {}) {
     val video = m.kind == "video" || m.kind == "round"
     val (file, failed) = rememberLocalFile(m)
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+    if (!active && scale != 1f) { scale = 1f; offset = Offset.Zero }
+    LaunchedEffect(scale > 1f) { onZoom(scale > 1f) }
     val state = rememberTransformableState { zoom, pan, _ -> scale = (scale * zoom).coerceIn(1f, 5f); offset = if (scale > 1f) offset + pan else Offset.Zero }
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize()) {
         when {
-            video && file != null -> VideoPlayerView(file, Modifier.fillMaxSize())
-            !video -> {
+            video && file != null && active -> VideoPlayerView(file, Modifier.fillMaxSize())
+            video -> Box(Modifier.align(Alignment.Center).size(72.dp).clip(CircleShape).background(Color(0x88000000)), contentAlignment = Alignment.Center) {
+                if (failed) Text("!", color = Color.White) else if (file == null) CircularProgressIndicator(color = Color.White, modifier = Modifier.size(36.dp))
+                else Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(42.dp))
+            }
+            else -> {
                 val model: Any? = file ?: m.mediaId?.takeIf { !m.sealedMedia }?.let { CipherionApp.repo.api.mediaUrl(it, preview = false) }
                 AsyncImage(model, "Фото", imageLoader = CipherionApp.images, contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize().transformable(state).pointerInput(Unit) { detectTapGestures(onDoubleTap = { scale = if (scale > 1f) 1f else 2f; offset = Offset.Zero }) }
+                    modifier = Modifier.fillMaxSize().transformable(state, canPan = { scale > 1f })
+                        .pointerInput(Unit) { detectTapGestures(onDoubleTap = { scale = if (scale > 1f) 1f else 2f; offset = Offset.Zero }) }
+                        .onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll) { e ->
+                            // Ctrl + колесо — масштаб, как в просмотрщиках на компьютере.
+                            if (e.keyboardModifiers.isCtrlPressed) { val d = e.changes.first().scrollDelta.y; scale = (scale * (if (d < 0) 1.15f else 1 / 1.15f)).coerceIn(1f, 5f); if (scale == 1f) offset = Offset.Zero }
+                        }
                         .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y })
+                if (file == null && m.sealedMedia && !failed) CircularProgressIndicator(color = Color.White, modifier = Modifier.align(Alignment.Center))
             }
         }
-        if (file == null && video) Box(Modifier.align(Alignment.Center)) {
-            if (failed) Text("Не удалось загрузить", color = Color.White) else CircularProgressIndicator(color = Color.White)
-        }
-        Row(Modifier.statusBarsPadding().padding(10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(m.author?.name ?: "", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 8.dp))
-            if (file != null && !contentRestricted) Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0x66000000)).clickable { shareFile(context, file, m.shownType) }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.Share, "Поделиться", tint = Color.White)
-            }
-            Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0x66000000)).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.Close, "Закрыть", tint = Color.White)
-            }
-        }
+    }
+}
+
+@Composable
+private fun GlassArrow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.size(52.dp).liquidPress().clip(CircleShape).background(Color.White.copy(alpha = .14f)).border(1.dp, Color.White.copy(alpha = .24f), CircleShape)
+        .clickable(interactionSource = null, indication = null, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, label, tint = Color.White, modifier = Modifier.size(30.dp))
+    }
+}
+
+@Composable
+private fun ViewerButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Box(Modifier.size(44.dp).liquidPress().clip(CircleShape).background(Color.White.copy(alpha = .14f)).border(1.dp, Color.White.copy(alpha = .22f), CircleShape)
+        .clickable(interactionSource = null, indication = null, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, label, tint = Color.White)
     }
 }
 

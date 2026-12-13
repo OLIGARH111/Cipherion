@@ -628,7 +628,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
     }
     }
 
-    viewing?.let { m -> MediaViewer(m) { viewing = null } }
+    viewing?.let { m -> MediaViewer(m, remember(messages) { messages.filter { (it.kind == "photo" || it.kind == "video") && !it.deleted && !it.locked && (it.mediaId != null || it.localPath != null) } }) { viewing = null } }
     if (picked.isNotEmpty()) AttachPreview(picked, initialCaption = text, onDismiss = { picked = emptyList() }) { items, caption ->
         picked = emptyList(); text = ""
         scope.launch {
