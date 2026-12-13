@@ -122,6 +122,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
+import dev.chrisbanes.haze.hazeSource
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -305,7 +308,19 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
     val wallSettings by repo.settings.collectAsState()
     Box(Modifier.fillMaxSize().ambient(c)) {
     ChatWallpaper(remember(wallSettings, chatId) { wallpaperValue(wallSettings, chatId) })
-    Column(Modifier.fillMaxSize().imePadding()) {
+    val goo = remember(chatId) { GooField() }
+    val haze = dev.chrisbanes.haze.rememberHazeState()
+    var headerH by remember { mutableStateOf(0) }
+    var composerH by remember { mutableStateOf(0) }
+    val dens = androidx.compose.ui.platform.LocalDensity.current
+    val headerDp = with(dens) { headerH.toDp() }
+    val composerDp = with(dens) { composerH.toDp() }
+    androidx.compose.runtime.CompositionLocalProvider(LocalGoo provides goo) {
+    // Лента идёт под шапкой и полем ввода: острова плавают над сообщениями и сливаются с ними.
+    Box(Modifier.fillMaxSize().imePadding()) {
+        GooLayer(goo, c.glass, c.hairline.copy(alpha = .5f), c.bg, Modifier.fillMaxSize())
+        androidx.compose.runtime.CompositionLocalProvider(LocalHaze provides haze) {
+        Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().zIndex(2f).onSizeChanged { headerH = it.height }) {
         if (selecting) {
             val chosen = messages.filter { it.id in chosenIds }
             val canDel = chosen.isNotEmpty() && chosen.all { m -> !m.deleted && (if (chat?.isChannel == true) chat.canDelete else (m.userId == me || chat?.canDelete == true)) }
@@ -336,7 +351,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
         } else {
         // Шапка: три стеклянных острова (.pill-head) — «назад», имя со статусом, аватар.
         Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp).height(56.dp)) {
-            Box(Modifier.size(56.dp).liquidPress().glass(CircleShape, c).clickable(interactionSource = null, indication = null, onClick = onBack), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(56.dp).liquidPress().gooBlob("back", 28.dp, island = true).glass(CircleShape, c).clickable(interactionSource = null, indication = null, onClick = onBack), contentAlignment = Alignment.Center) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBackIos, "Назад", tint = c.text, modifier = Modifier.padding(start = 6.dp).size(22.dp))
             }
             if (chat != null) {
@@ -347,7 +362,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                     chat.kind == "direct" -> chat.peer(me)?.let { if (it.bot) "бот" else lastSeen(it.online, it.lastSeen) } ?: ""
                     else -> members(chat.memberCount, chat.isChannel)
                 }
-                Column(Modifier.align(Alignment.Center).padding(start = 64.dp, end = if (chat.kind == "group" || chat.kind == "direct" && chat.peer(me)?.bot != true) 116.dp else 64.dp).widthIn(min = 150.dp, max = 250.dp).height(56.dp).glass(RoundedCornerShape(28.dp), c).clickable { info = true }.padding(horizontal = 28.dp),
+                Column(Modifier.align(Alignment.Center).padding(start = 64.dp, end = if (chat.kind == "group" || chat.kind == "direct" && chat.peer(me)?.bot != true) 116.dp else 64.dp).widthIn(min = 150.dp, max = 250.dp).height(56.dp).gooBlob("title", 28.dp, island = true).glass(RoundedCornerShape(28.dp), c).clickable { info = true }.padding(horizontal = 28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(chat.title, color = c.text, fontWeight = FontWeight(650), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp, modifier = Modifier.weight(1f, fill = false))
@@ -355,12 +370,12 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                     }
                     if (sub.isNotEmpty()) Text(sub, color = if (typing != null || sub == "в сети") c.accent else c.muted, fontSize = 13.sp, maxLines = 1, lineHeight = 16.sp)
                 }
-                Box(Modifier.align(Alignment.CenterEnd).size(56.dp).glass(CircleShape, c).clickable { info = true }, contentAlignment = Alignment.Center) {
+                Box(Modifier.align(Alignment.CenterEnd).size(56.dp).gooBlob("ava", 28.dp, island = true).glass(CircleShape, c).clickable { info = true }, contentAlignment = Alignment.Center) {
                     Avatar(chat.title, chat.avatar, 48.dp, saved = chat.kind == "saved")
                 }
                 // Звонок: та же кнопка с трубкой, что в шапке чата на сайте.
                 if (chat.kind == "group" || chat.kind == "direct" && chat.peer(me)?.bot != true)
-                    Box(Modifier.align(Alignment.CenterEnd).padding(end = 62.dp).size(48.dp).liquidPress().glass(CircleShape, c).clickable(interactionSource = null, indication = null) { startCall(chat, false) }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.align(Alignment.CenterEnd).padding(end = 62.dp).size(48.dp).liquidPress().gooBlob("call", 24.dp, island = true).glass(CircleShape, c).clickable(interactionSource = null, indication = null) { startCall(chat, false) }, contentAlignment = Alignment.Center) {
                         Icon(Icons.Outlined.Call, "Позвонить", tint = c.text, modifier = Modifier.size(22.dp))
                     }
             }
@@ -385,10 +400,13 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
             }
         }
 
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        }
+        }
+
+        Box(Modifier.fillMaxSize().hazeSource(haze)) {
             val tracker = remember(chatId) { EnterTracker() }
             tracker.update(reversed.asReversed().map { it.clientId ?: it.id })
-            LazyColumn(state = list, reverseLayout = true, verticalArrangement = Arrangement.Top, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 4.dp, bottom = 10.dp)) {
+            LazyColumn(state = list, reverseLayout = true, verticalArrangement = Arrangement.Top, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = headerDp + 14.dp, bottom = composerDp + 22.dp)) {
                 itemsIndexed(reversed, key = { _, m -> m.clientId ?: m.id }) { i, m ->
                     val older = reversed.getOrNull(i + 1)
                     val newer = reversed.getOrNull(i - 1)
@@ -410,17 +428,18 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                 }
             }
             if (messages.isEmpty()) Text("Здесь пока нет сообщений", color = c.text, fontSize = 13.sp, modifier = Modifier.align(Alignment.Center).glass(RoundedCornerShape(50), c, shadow = false).padding(14.dp, 7.dp))
-            if (showDown) Box(Modifier.align(Alignment.BottomEnd).padding(14.dp).size(40.dp).glass(RoundedCornerShape(16.dp), c).clickable { scope.launch { list.animateScrollToItem(0) } },
+            if (showDown) Box(Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = composerDp + 14.dp).size(40.dp).liquidPress().glass(RoundedCornerShape(16.dp), c).clickable { scope.launch { list.animateScrollToItem(0) } },
                 contentAlignment = Alignment.Center) { Icon(Icons.Filled.KeyboardArrowDown, "Вниз", tint = c.accent) }
             error?.let { e ->
-                Text(e, color = Color.White, modifier = Modifier.align(Alignment.TopCenter).padding(8.dp).background(c.danger, RoundedCornerShape(14.dp)).clickable { error = null }.padding(12.dp, 6.dp))
+                Text(e, color = Color.White, modifier = Modifier.align(Alignment.TopCenter).padding(top = headerDp + 8.dp).background(c.danger, RoundedCornerShape(14.dp)).clickable { error = null }.padding(12.dp, 6.dp))
             }
             roundSession?.let { RoundHoldOverlay(it, recCancel) }
         }
 
         // Поле ввода (.composer): «+», стеклянное поле со смайликом, микрофон / отправка.
+        androidx.compose.runtime.CompositionLocalProvider(LocalHaze provides haze) {
         if (chat?.canPost != false) {
-            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp)) {
+            Column(Modifier.align(Alignment.BottomCenter).zIndex(2f).onSizeChanged { composerH = it.height }.fillMaxWidth().navigationBarsPadding().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp)) {
                 val bar = editing?.let { "Редактирование" to it } ?: replyTo?.let { (it.author?.name ?: "Ответ") to it }
                 if (bar != null) Row(Modifier.padding(bottom = 6.dp).fillMaxWidth().glass(RoundedCornerShape(18.dp), c, shadow = false).padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -492,17 +511,17 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                     }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(Modifier.size(48.dp).liquidPress().glass(CircleShape, c).clickable(interactionSource = null, indication = null) { attachMenu = !attachMenu; emoji = false }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(48.dp).liquidPress().gooBlob("plus", 24.dp, island = true).glass(CircleShape, c).clickable(interactionSource = null, indication = null) { attachMenu = !attachMenu; emoji = false }, contentAlignment = Alignment.Center) {
                         Icon(Icons.Outlined.Add, "Прикрепить", tint = c.text, modifier = Modifier.size(26.dp))
                     }
-                    if (recording) Row(Modifier.weight(1f).height(48.dp).glass(RoundedCornerShape(24.dp), c).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (recording) Row(Modifier.weight(1f).height(48.dp).gooBlob("field", 24.dp, island = true).glass(RoundedCornerShape(24.dp), c).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(10.dp).clip(CircleShape).background(c.danger))
                         var secs by remember { mutableStateOf(0L) }
                         LaunchedEffect(Unit) { while (true) { secs = roundSession?.let { it.elapsedMs / 1000 } ?: ((System.currentTimeMillis() - recorder.started) / 1000); kotlinx.coroutines.delay(250) } }
                         Text("%d:%02d".format(secs / 60, secs % 60), color = c.text, fontSize = 15.sp, modifier = Modifier.padding(start = 10.dp))
                         Text(if (recCancel) "Отпустите — запись удалится" else "‹ Влево — отмена", color = if (recCancel) c.danger else c.muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f))
                     } else
-                    Row(Modifier.weight(1f).heightIn(min = 48.dp).glass(RoundedCornerShape(24.dp), c).padding(start = 15.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).heightIn(min = 48.dp).gooBlob("field", 24.dp, island = true).glass(RoundedCornerShape(24.dp), c).padding(start = 15.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
                             if (text.isEmpty()) Text(if (chat?.isChannel == true) "Публикация" else "Сообщение", color = c.muted, fontSize = 16.sp)
                             BasicTextField(androidx.compose.ui.text.input.TextFieldValue(text, sel.let { androidx.compose.ui.text.TextRange(it.start.coerceAtMost(text.length), it.end.coerceAtMost(text.length)) },
@@ -591,7 +610,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                         }
                     }
                     Box(Modifier.size(48.dp).liquidPress(big = !canSend, solid = canSend || recording).then(if (canSend) Modifier.clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF9BE3C4), c.accent, Color(0xFF5FB592))))
-                        else if (recording) Modifier.clip(CircleShape).background(c.danger) else Modifier.glass(CircleShape, c)).then(sendMod), contentAlignment = Alignment.Center) {
+                        else if (recording) Modifier.clip(CircleShape).background(c.danger) else Modifier.glass(CircleShape, c)).gooBlob("send", 24.dp, island = true).then(sendMod), contentAlignment = Alignment.Center) {
                         if (canSend) Icon(if (editing != null) Icons.Default.Check else Icons.Default.ArrowUpward, "Отправить", tint = c.onAccent, modifier = Modifier.size((24 * scale).dp))
                         else androidx.compose.animation.Crossfade(roundMode, label = "micRound") { r ->
                             if (r) Icon(Icons.Outlined.Videocam, "Кружок — удерживайте, нажмите для голосового", tint = if (recording) Color.White else c.text, modifier = Modifier.size(25.dp))
@@ -601,10 +620,12 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                 }
             }
         } else {
-            Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp).height(48.dp).glass(RoundedCornerShape(24.dp), c), contentAlignment = Alignment.Center) {
+            Box(Modifier.align(Alignment.BottomCenter).zIndex(2f).onSizeChanged { composerH = it.height }.fillMaxWidth().navigationBarsPadding().padding(8.dp).height(48.dp).gooBlob("ro", 24.dp, island = true).glass(RoundedCornerShape(24.dp), c), contentAlignment = Alignment.Center) {
                 Text(if (chat.isChannel) "Только администраторы публикуют в канале" else "Отправка сообщений недоступна", color = c.muted, fontSize = 14.sp)
             }
         }
+        }
+    }
     }
     }
 
@@ -785,6 +806,7 @@ private fun Bubble(m: Message, mine: Boolean, chat: Chat?, me: String, replied: 
         }
         Column(
             Modifier.widthIn(max = maxW)
+                .then(if (bare) Modifier else Modifier.gooBlob(m.clientId ?: m.id, 20.dp))
                 .then(if (bare) Modifier else Modifier.shadow(1.dp, shape, ambientColor = Color(0x40000000), spotColor = Color(0x40000000)))
                 .then(if (bare) Modifier else if (mine) Modifier.background(Brush.linearGradient(listOf(c.outTop, c.outBottom)), shape).border(1.dp, c.outLine, shape)
                       else Modifier.background(c.glass, shape).border(1.dp, c.hairline, shape))
