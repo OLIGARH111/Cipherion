@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 
 /**
  * Цвета Cipherion — те же значения, что вычисляет браузер для веб-версии
@@ -154,12 +155,17 @@ fun themeName(settings: org.json.JSONObject): String {
     val n = settings.optString("theme").ifBlank { "Emerald" }
     return ThemeAliases[n] ?: n.takeIf { it in WebThemes } ?: "Emerald"
 }
-fun isLightTheme(settings: org.json.JSONObject) = themeName(settings) == "White"
+fun isLightTheme(settings: org.json.JSONObject) = themeName(settings) == "White" || settings.optBoolean("lightMode")
 
 /** Цвета приложения по настройкам аккаунта — как applyTheme() на сайте (тема, свой акцент, фон, текст). */
 fun themeColors(settings: org.json.JSONObject): CipherColors {
     val name = themeName(settings)
     val custom = { key: String -> settings.optString(key).takeIf { Regex("^#[0-9a-fA-F]{6}$").matches(it) }?.let(::hex) }
+    if (name == "Emerald" && settings.optBoolean("lightMode")) return themeColors(org.json.JSONObject(settings.toString()).put("theme", "White"))
+    if (name != "White" && settings.optBoolean("lightMode")) {
+        val dark = themeColors(org.json.JSONObject(settings.toString()).apply { remove("lightMode"); remove("customBackground"); remove("textColor") })
+        return lightVariant(dark, custom("customBackground"), custom("textColor"))
+    }
     if (name == "White") {
         val accent = custom("accent") ?: LightCipher.accent
         return LightCipher.copy(accent = accent, tick = accent, metaOut = accent, bg = custom("customBackground") ?: LightCipher.bg, text = custom("textColor") ?: LightCipher.text)
@@ -180,5 +186,30 @@ fun themeColors(settings: org.json.JSONObject): CipherColors {
         metaOut = ink?.copy(alpha = .72f) ?: mix(text, accent, .5f), tick = ink ?: mix(text, accent, .7f), outText = ink ?: text,
         ambient = hex(t.glow), badgeText = bg, line = accent.copy(alpha = .08f),
         sky = t.sky.map { (at, col) -> androidx.compose.ui.geometry.Offset(at.first, at.second) to hex(col) },
+    )
+}
+
+/**
+ * Светлый вариант любой темы: тот же акцент и то же «небо», но на светлом фоне.
+ * Акцент притемняется, пока на белом не станет читаемым; пузыри — светлые оттенки акцента.
+ */
+private fun lightVariant(d: CipherColors, customBg: Color?, customText: Color?): CipherColors {
+    val raw = d.accent
+    var acc = raw
+    repeat(10) { if (acc.luminance() > .2f) acc = mix(acc, Color.Black, .14f) }
+    val ink = Color(0xFF12201C)
+    val bg = customBg ?: mix(Color(0xFFF7F9F8), raw, .11f)
+    // У ярких тем свой градиент пузыря; у классических пузырь — светлый оттенок акцента.
+    val vivid = d.outTop.luminance() > .3f
+    val bubbleA = if (vivid) d.outTop else mix(Color.White, raw, .55f); val bubbleB = if (vivid) d.outBottom else mix(Color.White, raw, .8f)
+    return LightCipher.copy(
+        bg = bg, text = customText ?: mix(ink, acc, .12f), muted = mix(Color(0xFF6B7A76), acc, .25f),
+        accent = acc, onAccent = Color.White,
+        glass = mix(Color.White, raw, .05f).copy(alpha = .86f), hairline = acc.copy(alpha = .16f),
+        outTop = mix(Color.White, bubbleA, .42f), outBottom = mix(Color.White, bubbleB, .58f), outLine = acc.copy(alpha = .28f),
+        metaIn = Color(0xFF6B7A76), metaOut = mix(ink, acc, .55f), tick = acc, outText = ink,
+        nav = Color.White.copy(alpha = .85f), navLine = Color(0x14000000),
+        ambient = raw.copy(alpha = .26f), line = acc.copy(alpha = .1f), badgeText = Color.White,
+        sky = d.sky.map { (at, col) -> at to col.copy(alpha = col.alpha * .55f) },
     )
 }

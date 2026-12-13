@@ -149,8 +149,9 @@ fun SettingsTab() {
                         if (i > 0) Divider()
                         if (r.key == "night") SettingRow(r.icon, r.title, r.detail, r.color, trailing = {
                             LiquidSwitch(dark, { on -> scope.launch { runCatching { repo.updateSettings { st ->
-                                if (on) { val d = st.optString("darkTheme"); st.put("theme", if (d in WebThemes && d != "White") d else "Emerald") } else { if (themeName(st) != "White") st.put("darkTheme", themeName(st)); st.put("theme", "White") }
-                                st.remove("accent") } }.onFailure { toastText(context, humanError(it)) } } })
+                                // Любая тема бывает светлой: меняется только режим, тема остаётся своей.
+                                if (on && themeName(st) == "White") { val d = st.optString("darkTheme"); st.put("theme", if (d in WebThemes && d != "White") d else "Emerald") }
+                                st.put("lightMode", !on) } }.onFailure { toastText(context, humanError(it)) } } })
                         })
                         else SettingRow(r.icon, r.title, r.detail, r.color) { if (r.key == "devices") devices = true else section = r.key }
                     }
@@ -300,7 +301,7 @@ private val SettingsSections = listOf(
     listOf(SectionRow(Icons.Outlined.Notifications, Color(0xFFE0444B), "Уведомления", "Звуки и ваш ритм общения", "notifications"), SectionRow(Icons.Outlined.Lock, Color(0xFF6F7B85), "Конфиденциальность", "Правила, пароль, 2FA, код-пароль", "privacy"),
         SectionRow(Icons.Outlined.ChatBubbleOutline, Color(0xFF2B9A5A), "Чаты", "Ввод текста и анимации", "chats"), SectionRow(Icons.Outlined.Folder, Color(0xFF2F7DE1), "Папки чатов", "Личные, работа, каналы — вкладки над списком", "folders"),
         SectionRow(Icons.Outlined.EmojiEmotions, Color(0xFFD6457E), "Стикеры и эмодзи", "Свои наборы и каталог", "stickers"),
-        SectionRow(Icons.Outlined.DarkMode, Color(0xFF5662D8), "Ночной режим", "Ночной «Изумруд» или дневная White", "night"),
+        SectionRow(Icons.Outlined.DarkMode, Color(0xFF5662D8), "Ночной режим", "Выключите — тема станет светлой", "night"),
         SectionRow(Icons.Outlined.Palette, Color(0xFF5662D8), "Оформление", "Темы, акцент, размер текста", "appearance"),
         SectionRow(Icons.Outlined.Celebration, Color(0xFFD9730D), "Сезонные события", "Новый год, Хэллоуин, итоги года", "seasons"),
         SectionRow(Icons.Outlined.AutoAwesome, Color(0xFF8A56D8), "Студия профиля", "Фон, узор, рамка, значок", "studio"), SectionRow(Icons.Outlined.Wallpaper, Color(0xFF1A95A3), "Обои", "Системные и своё фото", "wallpapers"),

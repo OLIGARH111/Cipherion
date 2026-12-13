@@ -249,8 +249,8 @@ private fun EmptyChat() {
             Text("Выберите чат или найдите человека по username, чтобы написать первым.", color = c.muted, fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 14.dp))
             Row(Modifier.padding(top = 26.dp).clip(RoundedCornerShape(14.dp)).background(Brush.horizontalGradient(listOf(c.accent, c.accent.copy(alpha = .8f))))
                 .clickable { io.cipherion.app.ui.requestTab = 0; io.cipherion.app.ui.requestNewChat = true }.padding(horizontal = 22.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Add, null, tint = Color(0xFF0B2A20), modifier = Modifier.size(20.dp))
-                Text("Новый разговор", color = Color(0xFF0B2A20), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+                Icon(Icons.Outlined.Add, null, tint = c.onAccent, modifier = Modifier.size(20.dp))
+                Text("Новый разговор", color = c.onAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
             }
             Row(Modifier.padding(top = 14.dp).clip(RoundedCornerShape(14.dp)).background(c.text.copy(alpha = .04f)).border(1.dp, c.text.copy(alpha = .1f), RoundedCornerShape(14.dp))
                 .clickable { io.cipherion.app.ui.pendingSection = "growth"; io.cipherion.app.ui.requestTab = 3 }.padding(horizontal = 18.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {

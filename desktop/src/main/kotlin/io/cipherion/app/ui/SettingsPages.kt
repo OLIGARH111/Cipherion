@@ -740,11 +740,11 @@ private fun AppearancePage(onClose: () -> Unit) {
     SettingsPageFrame("Оформление", onClose) {
         Spacer(Modifier.height(8.dp))
         Group {
-            ToggleRow("Ночной режим", current != "White", "Ночной «Изумруд» или дневная White") { on ->
+            ToggleRow("Ночной режим", !isLightTheme(s), "Выключите — и любая тема станет светлой, в своих оттенках") { on ->
                 scope.setting(context) { st ->
-                    if (on) { val dark = st.optString("darkTheme"); st.put("theme", if (dark in WebThemes && dark != "White") dark else "Emerald") }
-                    else { if (themeName(st) != "White") st.put("darkTheme", themeName(st)); st.put("theme", "White") }
-                    st.put("systemTheme", false); st.remove("accent")
+                    if (on && themeName(st) == "White") { val dark = st.optString("darkTheme"); st.put("theme", if (dark in WebThemes && dark != "White") dark else "Emerald") }
+                    st.put("lightMode", !on)
+                    st.put("systemTheme", false)
                 }
             }
         }
@@ -760,7 +760,7 @@ private fun AppearancePage(onClose: () -> Unit) {
                 names.forEach { name ->
                     val t = WebThemes.getValue(name)
                     val locked = name in VipThemes && !vip
-                    ThemeCard(name, t, ThemeLabels[name] ?: name, selected = current == name, locked = locked) {
+                    ThemeCard(name, t, ThemeLabels[name] ?: name, selected = current == name, locked = locked, light = s.optBoolean("lightMode")) {
                         if (locked) toastText(context, "Тема доступна с Cipherion VIP")
                         else scope.setting(context) { it.put("theme", name); it.remove("accent"); it.put("systemTheme", false) }
                     }
@@ -798,9 +798,9 @@ private fun AppearancePage(onClose: () -> Unit) {
 internal var pendingSection by mutableStateOf<String?>(null)
 
 @Composable
-private fun ThemeCard(name: String, t: WebTheme, label: String, selected: Boolean, locked: Boolean, onClick: () -> Unit) {
+private fun ThemeCard(name: String, t: WebTheme, label: String, selected: Boolean, locked: Boolean, light: Boolean, onClick: () -> Unit) {
     val c = LocalCipher.current
-    val tc = remember(name) { themeColors(JSONObject().put("theme", name)) }
+    val tc = remember(name, light) { themeColors(JSONObject().put("theme", name).put("lightMode", light)) }
     Column(Modifier.width(104.dp).clip(RoundedCornerShape(16.dp)).ambient(tc).border(2.dp, if (selected) c.accent else c.line, RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(10.dp)) {
         Box(Modifier.fillMaxWidth().height(14.dp).background(tc.glass, RoundedCornerShape(7.dp)))
         Spacer(Modifier.height(6.dp))
