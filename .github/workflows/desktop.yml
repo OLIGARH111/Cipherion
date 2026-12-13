@@ -5,7 +5,6 @@ on:
       - '**'
     paths:
       - 'desktop/**'
-      - 'public/**'
       - '.github/workflows/desktop.yml'
     tags:
       - 'desktop-v*'
@@ -14,31 +13,39 @@ permissions:
   contents: write
 jobs:
   exe:
-    runs-on: windows-latest
+    # Приложение на Kotlin + Compose; установщик для Windows собирается на Linux (jlink + mingw + NSIS).
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: desktop
-        shell: bash
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-java@v4
         with:
-          node-version: '24'
-      - run: npm ci
-      - run: npm run prepare-ui
-      - run: npm test
-      - name: Версия тега совпадает с desktop/package.json
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Инструменты
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq nsis gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 imagemagick
+      - name: Тесты
+        run: ./gradlew --no-daemon test
+      - name: Версия тега совпадает с desktop/gradle.properties
         if: startsWith(github.ref, 'refs/tags/desktop-v')
         run: |
           want="${GITHUB_REF_NAME#desktop-v}"
-          have="$(node -p "require('./package.json').version")"
-          if [ "$want" != "$have" ]; then echo "::error::Тег $GITHUB_REF_NAME, а в desktop/package.json версия $have"; exit 1; fi
+          have="$(grep '^cipherionVersion=' gradle.properties | cut -d= -f2)"
+          if [ "$want" != "$have" ]; then echo "::error::Тег $GITHUB_REF_NAME, а в desktop/gradle.properties версия $have"; exit 1; fi
+      - name: Java 21 для Windows
+        run: |
+          curl -fsSL -o /tmp/winjdk.zip "https://api.adoptium.net/v3/binary/latest/21/ga/windows/x64/jdk/hotspot/normal/eclipse"
+          mkdir -p /tmp/winjdk && unzip -q /tmp/winjdk.zip -d /tmp/winjdk
+          echo "WIN_JDK=$(dirname "$(find /tmp/winjdk -maxdepth 3 -type d -name jmods | head -1)")" >> "$GITHUB_ENV"
       - name: Установщик
-        run: npx electron-builder --win nsis --x64 --publish never
+        run: GRADLE=./gradlew packaging/windows/build-windows.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Cipherion-Windows
-          path: desktop/dist/Cipherion-Setup-*.exe
+          path: desktop/build/windows/Cipherion-Setup-*.exe
           if-no-files-found: error
       # Релиз с тегом desktop-v* — это и есть обновление: установленные приложения находят его сами.
       - name: Релиз
@@ -47,5 +54,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="${GITHUB_REF_NAME#desktop-v}"
-          gh release create "$GITHUB_REF_NAME" dist/Cipherion-Setup-"$version".exe \
+          gh release create "$GITHUB_REF_NAME" build/windows/Cipherion-Setup-"$version".exe \
             --repo "$GITHUB_REPOSITORY" --title "Cipherion для Windows $version" --notes-file RELEASE_NOTES.md

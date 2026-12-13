@@ -1,0 +1,25 @@
+#include <winver.h>
+1 ICON "cipherion.ico"
+1 VERSIONINFO
+FILEVERSION VER_MAJOR,VER_MINOR,VER_PATCH,0
+PRODUCTVERSION VER_MAJOR,VER_MINOR,VER_PATCH,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "041904B0"
+    BEGIN
+      VALUE "CompanyName", "Cipherion"
+      VALUE "FileDescription", "Cipherion"
+      VALUE "ProductName", "Cipherion"
+      VALUE "FileVersion", VER_STRING
+      VALUE "ProductVersion", VER_STRING
+      VALUE "OriginalFilename", "Cipherion.exe"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x419, 1200
+  END
+END

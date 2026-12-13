@@ -1,0 +1,27 @@
+{
+ "password": "пароль Ｃipherion 123",
+ "message": "msg-0001",
+ "raw": "IyPWyMZ9y/RSnjHP2edQ2yyPTJAC3ysQ/c2hLo2ww+c=",
+ "keyId": "1d83313409e70874a41346502f085879",
+ "contentKey": "n+hsel6iytwmUq9pQW6JpHND2QgpcZgbI5+JJOY77+0=",
+ "grant": {
+  "iv": "zo/ExhKErefss1go",
+  "k": "job0G7AvpDJWFmrorJ/gTa9DxzakpeUMI2GLAYXps+Sq86gejANuBAkduaXohqsR"
+ },
+ "backup": {
+  "v": 1,
+  "salt": "zkhqU6Nx72V9SIQ7kGgAJg==",
+  "iv": "K/zViCOwncBLMOFU",
+  "ct": "DTlcc5wziegdodzpeaqR2KWrIk+NN9lim7vbs68lxljbaqPkff9/PRHkmOfpxmjb",
+  "iter": 100000
+ },
+ "receiverPub": "BGj3fnYnMnCHGV27KCEZP6eiwHMPtwujl0TkN8OBlUZxM4oggl+oVmzu4YPqEhYmmRH+ZLNWs2vZTl1Or2cTwRA=",
+ "receiverPkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgCicuqxOsLG7+MRm2CrMyNrfHtxMXbA1FazMx0q1EseehRANCAARo9352JzJwhxlduyghGT+nosBzD7cLo5dE5DfDgZVGcTOKIIJfqFZs7uGD6hIWJpkR/mSzVrNr2U5dTq9nE8EQ",
+ "fingerprint": "3089 7742 8519 3353",
+ "transfer": {
+  "keyId": "1d83313409e70874a41346502f085879",
+  "eph": "BFMR/XAx5p114UZAx0bHDAYUjWC4Lb6peOyxfRE90K9VVGja/GdWumpL40j7ChaHKb/4qsRTB46t/eh6ckkHjOs=",
+  "iv": "1JVsNRQW5d5g2pAp",
+  "ct": "ow8BIDf94RdlVMYZM1QiV9w2ugB412ztCLq2Ln+dLqRovSuVhd32sslLZByaf2MP"
+ }
+}
