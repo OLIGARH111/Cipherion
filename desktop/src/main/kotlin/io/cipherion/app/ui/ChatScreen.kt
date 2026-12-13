@@ -280,8 +280,13 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
     }
     // Новые сообщения внизу: держим ленту у последнего сообщения, если человек и так был внизу.
     val reversed = remember(messages) { messages.asReversed() }
+    val prevNewest = remember(chatId) { arrayOf<String?>(null) }
     LaunchedEffect(messages.lastOrNull()?.id, messages.size) {
-        if (list.firstVisibleItemIndex <= 2) list.animateScrollToItem(0)
+        // Сколько сообщений пришло с прошлого раза: если человек видел прежнее последнее — едем вниз,
+        // даже когда пришло сразу несколько (альбом из фото сдвигает индексы).
+        val was = prevNewest[0]?.let { id -> reversed.indexOfFirst { (it.clientId ?: it.id) == id } }?.takeIf { it >= 0 } ?: 0
+        if (list.firstVisibleItemIndex <= was + 2) list.animateScrollToItem(0)
+        prevNewest[0] = reversed.firstOrNull()?.let { it.clientId ?: it.id }
         messages.lastOrNull { it.userId != me && it.state == SendState.SENT }?.let { if (chat?.unread ?: 0 > 0) repo.markRead(chatId, it.id) }
     }
     val nearTop by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= reversed.size - 5 } ?: false } }
@@ -908,8 +913,8 @@ private fun Bubble(m: Message, mine: Boolean, chat: Chat?, me: String, replied: 
 @Composable
 private fun AttachItem(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     val c = LocalCipher.current
-    Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(46.dp).clip(CircleShape).background(c.accent.copy(alpha = .16f)), contentAlignment = Alignment.Center) { Icon(icon, null, tint = c.accent, modifier = Modifier.size(24.dp)) }
+    Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable(interactionSource = null, indication = null, onClick = onClick).padding(horizontal = 6.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(46.dp).liquidPress().clip(CircleShape).background(c.accent.copy(alpha = .16f)), contentAlignment = Alignment.Center) { Icon(icon, null, tint = c.accent, modifier = Modifier.size(24.dp)) }
         Text(label, color = c.text, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }

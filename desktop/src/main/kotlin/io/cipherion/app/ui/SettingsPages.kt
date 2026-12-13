@@ -105,7 +105,7 @@ internal fun SettingsPageFrame(title: String, onBack: () -> Unit, content: @Comp
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().ambient(c).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(42.dp).glass(CircleShape, c).clickable(onClick = onBack), contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад", tint = c.text) }
+            Box(Modifier.size(42.dp).liquidPress().glass(CircleShape, c).clickable(interactionSource = null, indication = null, onClick = onBack), contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад", tint = c.text) }
             Text(title, color = c.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 14.dp))
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 32.dp), content = content)
@@ -190,7 +190,7 @@ internal fun InputField(label: String?, value: String, onChange: (String) -> Uni
 @Composable
 internal fun PrimaryButton(text: String, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) {
     val c = LocalCipher.current
-    Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(16.dp))
+    Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(48.dp).then(if (enabled) Modifier.liquidPress(RoundedCornerShape(16.dp), solid = !danger) else Modifier).clip(RoundedCornerShape(16.dp))
         .background(if (danger) c.danger.copy(alpha = .14f) else if (enabled) c.accent else c.text.copy(alpha = .08f))
         .clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
         Text(text, color = if (danger) c.danger else if (enabled) c.onAccent else c.muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)

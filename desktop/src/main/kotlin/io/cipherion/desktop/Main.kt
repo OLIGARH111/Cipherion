@@ -2,6 +2,7 @@
 // на широком окне список чатов и открытый чат стоят рядом, как в Telegram Desktop и на сайте.
 package io.cipherion.desktop
 
+import io.cipherion.app.ui.liquidPress
 import androidx.activity.compose.BackDispatcher
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -247,12 +248,12 @@ private fun EmptyChat() {
             Text("БЫТЬ НА СВЯЗИ — ПРОСТО", color = c.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp, modifier = Modifier.padding(top = 30.dp))
             Text("Хорошие разговоры\nначинаются с «привет»", color = c.text, fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
             Text("Выберите чат или найдите человека по username, чтобы написать первым.", color = c.muted, fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 14.dp))
-            Row(Modifier.padding(top = 26.dp).clip(RoundedCornerShape(14.dp)).background(Brush.horizontalGradient(listOf(c.accent, c.accent.copy(alpha = .8f))))
+            Row(Modifier.padding(top = 26.dp).liquidPress(RoundedCornerShape(14.dp), solid = true).clip(RoundedCornerShape(14.dp)).background(Brush.horizontalGradient(listOf(c.accent, c.accent.copy(alpha = .8f))))
                 .clickable { io.cipherion.app.ui.requestTab = 0; io.cipherion.app.ui.requestNewChat = true }.padding(horizontal = 22.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Add, null, tint = c.onAccent, modifier = Modifier.size(20.dp))
                 Text("Новый разговор", color = c.onAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
             }
-            Row(Modifier.padding(top = 14.dp).clip(RoundedCornerShape(14.dp)).background(c.text.copy(alpha = .04f)).border(1.dp, c.text.copy(alpha = .1f), RoundedCornerShape(14.dp))
+            Row(Modifier.padding(top = 14.dp).liquidPress(RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(c.text.copy(alpha = .04f)).border(1.dp, c.text.copy(alpha = .1f), RoundedCornerShape(14.dp))
                 .clickable { io.cipherion.app.ui.pendingSection = "growth"; io.cipherion.app.ui.requestTab = 3 }.padding(horizontal = 18.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Group, null, tint = c.text, modifier = Modifier.size(19.dp))
                 Text("Позвать друзей в Cipherion", color = c.text, fontSize = 15.sp, modifier = Modifier.padding(start = 8.dp))
