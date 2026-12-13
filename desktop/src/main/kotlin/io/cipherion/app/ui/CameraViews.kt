@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -64,7 +65,7 @@ import java.io.File
 
 /** Предпросмотр веб-камеры: заполняет область, по умолчанию зеркально (как селфи на сайте). */
 @Composable
-private fun WebcamView(cam: Webcam, modifier: Modifier, mirror: Boolean = true) {
+internal fun WebcamView(cam: Webcam, modifier: Modifier, mirror: Boolean = true) {
     Canvas(modifier.background(Color.Black)) {
         @Suppress("UNUSED_VARIABLE") val n = cam.frameNo
         val img = cam.frame ?: return@Canvas
@@ -100,7 +101,7 @@ fun CameraShot(target: File, onClose: () -> Unit, onShot: (File) -> Unit) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(22.dp)) {
                 Box(Modifier.fillMaxWidth(.8f).widthIn(max = 820.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(24.dp))) {
                     WebcamView(cam, Modifier.fillMaxSize())
-                    if (cam.frame == null) Text("Включаем камеру…", color = Color.White.copy(alpha = .7f), modifier = Modifier.align(Alignment.Center))
+                    if (!cam.ready) Text("Включаем камеру…", color = Color.White.copy(alpha = .7f), modifier = Modifier.align(Alignment.Center))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
                     RecorderButton(Icons.Outlined.Close, "Отмена", Color.White.copy(alpha = .16f), onClick = onClose)
@@ -138,8 +139,8 @@ fun RoundRecorder(target: File, onClose: () -> Unit, onDone: (File) -> Unit) {
         }
     }
     // Начать запись с первым кадром; смена камеры начинает её заново.
-    LaunchedEffect(cam, cam.frame != null) {
-        if (cam.frame == null || encoder != null) return@LaunchedEffect
+    LaunchedEffect(cam, cam.ready) {
+        if (!cam.ready || encoder != null) return@LaunchedEffect
         val e = withContext(Dispatchers.IO) { runCatching { RoundEncoder(target).also { it.start() } }.getOrNull() }
         if (e == null) { toastText(context, "Не удалось начать запись"); onClose(); return@LaunchedEffect }
         encoder = e
@@ -164,7 +165,7 @@ fun RoundRecorder(target: File, onClose: () -> Unit, onDone: (File) -> Unit) {
                         if (encoder != null) Icon(Icons.Outlined.FiberManualRecord, null, tint = c.danger, modifier = Modifier.size(14.dp).padding(end = 2.dp))
                         Text("%d:%02d".format(elapsed.toInt() / 60000, elapsed.toInt() / 1000 % 60), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
                     }
-                    Text(if (cam.frame == null) "Включаем камеру…" else "Видеосообщение до 1 минуты", color = Color.White.copy(alpha = .7f), fontSize = 13.sp)
+                    Text(if (!cam.ready) "Включаем камеру…" else "Видеосообщение до 1 минуты", color = Color.White.copy(alpha = .7f), fontSize = 13.sp)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
                     RecorderButton(Icons.Outlined.Close, "Отмена", Color.White.copy(alpha = .16f)) { finish(false) }
@@ -188,3 +189,33 @@ private fun RecorderButton(icon: ImageVector, label: String, bg: Color, big: Boo
         Text(label, color = Color.White.copy(alpha = .8f), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
     }
 }
+
+/** Кружок во время удержания кнопки: круг камеры над перепиской, кольцо прогресса и подсказка. */
+@Composable
+fun RoundHoldOverlay(session: io.cipherion.app.media.RoundSession, cancel: Boolean, modifier: Modifier = Modifier) {
+    val c = LocalCipher.current
+    var elapsed by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(session) { while (true) { elapsed = session.elapsedMs.toFloat(); delay(80) } }
+    val grow by androidx.compose.animation.core.animateFloatAsState(if (session.cam.ready) 1f else .6f,
+        androidx.compose.animation.core.spring(.62f, 260f), label = "roundGrow")
+    Box(modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.size(300.dp).androidxScale(grow), contentAlignment = Alignment.Center) {
+                WebcamView(session.cam, Modifier.padding(8.dp).fillMaxSize().clip(CircleShape))
+                if (!session.cam.ready) Text("Включаем камеру…", color = Color.White.copy(alpha = .75f), fontSize = 13.sp)
+                Canvas(Modifier.fillMaxSize()) {
+                    val w = 3.dp.toPx()
+                    drawCircle(Color.White.copy(alpha = .18f), size.minDimension / 2 - w, style = Stroke(w * .6f))
+                    drawArc(if (cancel) c.danger else c.accent, -90f, 360f * (elapsed / 60_000f).coerceIn(0f, 1f), false, Offset(w, w), Size(size.width - 2 * w, size.height - 2 * w), style = Stroke(w, cap = StrokeCap.Round))
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.glass(RoundedCornerShape(50), c, shadow = false).padding(horizontal = 14.dp, vertical = 7.dp)) {
+                Icon(Icons.Outlined.FiberManualRecord, null, tint = c.danger, modifier = Modifier.size(12.dp))
+                Text("%d:%02d".format(elapsed.toInt() / 60000, elapsed.toInt() / 1000 % 60), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp, end = 10.dp))
+                Text(if (cancel) "Отпустите — кружок удалится" else "Отпустите — отправить · ‹ влево — отмена", color = if (cancel) c.danger else c.muted, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+private fun Modifier.androidxScale(k: Float) = this.then(Modifier.graphicsLayer { scaleX = k; scaleY = k; alpha = (k - .5f) * 2f })

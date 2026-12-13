@@ -31,6 +31,8 @@ class Webcam(private val index: Int = 0) : VideoTrackSink {
     var frameNo by mutableIntStateOf(0); private set
     var frame: ImageBitmap? = null; private set
     var failed by mutableStateOf<String?>(null); private set
+    /** Первый кадр получен — наблюдаемое состояние для интерфейса (сам кадр обновляется без перерисовки всего экрана). */
+    var ready by mutableStateOf(false); private set
     @Volatile var onFrame: ((ByteArray, Int, Int) -> Unit)? = null
     @Volatile private var closed = false
     private var source: VideoDeviceSource? = null
@@ -39,9 +41,22 @@ class Webcam(private val index: Int = 0) : VideoTrackSink {
     private var idx = 0
     @Volatile private var last: Triple<ByteArray, Int, Int>? = null
 
-    val count: Int get() = runCatching { MediaDevices.getVideoCaptureDevices().size }.getOrDefault(0)
+    val count: Int get() = if (System.getProperty("cipherion.fakecam") != null) 1 else runCatching { MediaDevices.getVideoCaptureDevices().size }.getOrDefault(0)
 
     fun start() {
+        // Для проверок без камеры: -Dcipherion.fakecam=1 — синтетическая картинка 1280×720, 30 кадров/с.
+        if (System.getProperty("cipherion.fakecam") != null) {
+            Thread({
+                var i = 0
+                while (!closed) {
+                    val w = 1280; val h = 720
+                    val b = ByteArray(w * h * 4)
+                    for (y in 0 until h) for (x in 0 until w) { val o = (y * w + x) * 4; b[o] = ((x + i * 4) % 256).toByte(); b[o + 1] = ((y + i * 2) % 256).toByte(); b[o + 2] = 160.toByte(); b[o + 3] = -1 }
+                    deliver(b, w, h); i++; Thread.sleep(33)
+                }
+            }, "fakecam").apply { isDaemon = true; start() }
+            return
+        }
         runCatching {
             val devices = MediaDevices.getVideoCaptureDevices()
             val device = devices.getOrNull(index % devices.size.coerceAtLeast(1)) ?: error("Камера не найдена")
@@ -63,6 +78,11 @@ class Webcam(private val index: Int = 0) : VideoTrackSink {
         if (w <= 0 || h <= 0) return
         val bytes = ByteArray(w * h * 4)
         runCatching { VideoBufferConverter.convertFromI420(f.buffer, bytes, FourCC.ARGB) }.onFailure { return }
+        deliver(bytes, w, h)
+    }
+
+    private fun deliver(bytes: ByteArray, w: Int, h: Int) {
+        if (closed) return
         last = Triple(bytes, w, h)
         onFrame?.invoke(bytes, w, h)
         val info = ImageInfo(w, h, ColorType.BGRA_8888, ColorAlphaType.OPAQUE)
@@ -70,7 +90,7 @@ class Webcam(private val index: Int = 0) : VideoTrackSink {
         val bmp = bitmaps[idx]?.takeIf { it.width == w && it.height == h } ?: Bitmap().also { it.allocPixels(info); bitmaps[idx]?.close(); bitmaps[idx] = it }
         bmp.installPixels(info, bytes, w * 4)
         frame = bmp.asComposeImageBitmap()
-        java.awt.EventQueue.invokeLater { frameNo++ }
+        java.awt.EventQueue.invokeLater { frameNo++; if (!ready) ready = true }
     }
 
     /** Снимок текущего кадра в JPEG; [mirror] — как видно в предпросмотре. */

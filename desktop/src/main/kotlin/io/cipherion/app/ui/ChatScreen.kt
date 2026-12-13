@@ -217,6 +217,9 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
     var recCancel by remember { mutableStateOf(false) }
     var cameraFile by remember { mutableStateOf<java.io.File?>(null) }
     var roundFile by remember { mutableStateOf<java.io.File?>(null) }
+    // Кнопка у поля ввода: нажатие переключает «голосовое ↔ кружок», удержание — записывает (как в Telegram).
+    var roundMode by remember { RoundModeState }
+    var roundSession by remember { mutableStateOf<io.cipherion.app.media.RoundSession?>(null) }
     var miniApp by remember { mutableStateOf<io.cipherion.app.data.MiniAppLaunch?>(null) }
     val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris -> if (uris.isNotEmpty()) picked = uris.map { it to true } }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) picked = uris.map { it to false } }
@@ -409,6 +412,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
             error?.let { e ->
                 Text(e, color = Color.White, modifier = Modifier.align(Alignment.TopCenter).padding(8.dp).background(c.danger, RoundedCornerShape(14.dp)).clickable { error = null }.padding(12.dp, 6.dp))
             }
+            roundSession?.let { RoundHoldOverlay(it, recCancel) }
         }
 
         // Поле ввода (.composer): «+», стеклянное поле со смайликом, микрофон / отправка.
@@ -491,7 +495,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                     if (recording) Row(Modifier.weight(1f).height(48.dp).glass(RoundedCornerShape(24.dp), c).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(10.dp).clip(CircleShape).background(c.danger))
                         var secs by remember { mutableStateOf(0L) }
-                        LaunchedEffect(Unit) { while (true) { secs = (System.currentTimeMillis() - recorder.started) / 1000; kotlinx.coroutines.delay(250) } }
+                        LaunchedEffect(Unit) { while (true) { secs = roundSession?.let { it.elapsedMs / 1000 } ?: ((System.currentTimeMillis() - recorder.started) / 1000); kotlinx.coroutines.delay(250) } }
                         Text("%d:%02d".format(secs / 60, secs % 60), color = c.text, fontSize = 15.sp, modifier = Modifier.padding(start = 10.dp))
                         Text(if (recCancel) "Отпустите — запись удалится" else "‹ Влево — отмена", color = if (recCancel) c.danger else c.muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f))
                     } else
@@ -535,19 +539,49 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                         text = ""; replyTo = null; editing = null; emoji = false
                         scope.launch { list.animateScrollToItem(0) }
                     } else Modifier.pointerInput(Unit) {
-                        // Удерживать — запись, отпустить — отправить, увести палец влево — отменить (как на сайте).
+                        // Нажать — сменить голосовое на кружок и обратно; удерживать — запись, отпустить — отправить,
+                        // увести палец влево — отменить (как на сайте и в Telegram).
                         awaitEachGesture {
                             val down = awaitFirstDown()
-                            if (runCatching { recorder.start() }.isFailure) { toast(context, "Не удалось включить микрофон"); return@awaitEachGesture }
+                            val held = withTimeoutOrNull(260) { while (true) { val ev = awaitPointerEvent(); if (ev.changes.none { it.id == down.id && it.pressed }) break } } == null
+                            if (!held) {
+                                roundMode = !roundMode
+                                toast(context, if (roundMode) "Кружок: удерживайте, чтобы записать" else "Голосовое: удерживайте, чтобы записать")
+                                return@awaitEachGesture
+                            }
+                            val round = roundMode
+                            var session: io.cipherion.app.media.RoundSession? = null
+                            if (round) {
+                                session = io.cipherion.app.media.RoundSession(repo.media.fileFor("round-${System.currentTimeMillis()}.mp4")).also { it.start() }
+                                roundSession = session
+                            } else if (runCatching { recorder.start() }.isFailure) { toast(context, "Не удалось включить микрофон"); return@awaitEachGesture }
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             recording = true; recCancel = false
                             while (true) {
-                                val ev = awaitPointerEvent()
+                                val ev = withTimeoutOrNull(100) { awaitPointerEvent() }
+                                if (session != null && session.elapsedMs >= 60_000) break
+                                if (session?.cam?.failed != null) { recCancel = true; break }
+                                if (ev == null) continue
                                 val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                recCancel = ch.position.x - down.position.x < -size.width * 2.5f
+                                // Кнопка растягивается за пальцем (жидкое стекло), поэтому смещение в её координатах меньше реального.
+                                recCancel = ch.position.x - down.position.x < -size.width * 1.5f
                                 if (!ch.pressed) break
                             }
                             recording = false
+                            if (session != null) {
+                                val cancel = recCancel
+                                val failed = session.cam.failed
+                                roundSession = null
+                                scope.launch {
+                                    val f = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { session.finish(cancel) }
+                                    when {
+                                        f != null -> { repo.sendFile(chatId, io.cipherion.app.data.Outgoing(f, "video/mp4", f.name), "round", replyTo = replyTo?.id); replyTo = null }
+                                        failed != null -> toast(context, failed)
+                                        !cancel -> toast(context, "Слишком короткий кружок")
+                                    }
+                                }
+                                return@awaitEachGesture
+                            }
                             val result = recorder.stop(cancel = recCancel)
                             if (result != null) repo.sendFile(chatId, io.cipherion.app.data.Outgoing(result.first, recorder.mime, result.first.name), "voice", replyTo = replyTo?.id, wave = result.second).also { replyTo = null }
                             else if (!recCancel) toast(context, "Слишком короткая запись")
@@ -556,7 +590,10 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                     Box(Modifier.size(48.dp).liquidPress(big = !canSend, solid = canSend || recording).then(if (canSend) Modifier.clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF9BE3C4), c.accent, Color(0xFF5FB592))))
                         else if (recording) Modifier.clip(CircleShape).background(c.danger) else Modifier.glass(CircleShape, c)).then(sendMod), contentAlignment = Alignment.Center) {
                         if (canSend) Icon(if (editing != null) Icons.Default.Check else Icons.Default.ArrowUpward, "Отправить", tint = c.onAccent, modifier = Modifier.size((24 * scale).dp))
-                        else Icon(Icons.Outlined.Mic, "Голосовое — удерживайте", tint = if (recording) Color.White else c.text, modifier = Modifier.size((25 * (1f + recLevel * .25f)).dp))
+                        else androidx.compose.animation.Crossfade(roundMode, label = "micRound") { r ->
+                            if (r) Icon(Icons.Outlined.Videocam, "Кружок — удерживайте, нажмите для голосового", tint = if (recording) Color.White else c.text, modifier = Modifier.size(25.dp))
+                            else Icon(Icons.Outlined.Mic, "Голосовое — удерживайте, нажмите для кружка", tint = if (recording) Color.White else c.text, modifier = Modifier.size((25 * (1f + recLevel * .25f)).dp))
+                        }
                     }
                 }
             }
@@ -914,3 +951,6 @@ private fun ReadersDialog(m: Message, onClose: () -> Unit) {
             }
         })
 }
+
+/** Режим кнопки у поля ввода (голосовое или кружок) — общий для всех чатов, как в Telegram. */
+private val RoundModeState = androidx.compose.runtime.mutableStateOf(false)

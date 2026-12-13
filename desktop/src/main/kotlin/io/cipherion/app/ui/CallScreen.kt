@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -297,12 +298,19 @@ private fun VideoView(track: VideoTrack, mirror: Boolean, modifier: Modifier, @S
     Canvas(modifier.background(Color.Black)) {
         @Suppress("UNUSED_VARIABLE") val n = sink.frameNo
         val img = sink.frame ?: return@Canvas
-        val iw = img.width.toFloat(); val ih = img.height.toFloat()
-        val k = maxOf(size.width / iw, size.height / ih)
-        val w = iw * k; val h = ih * k
+        // Кадры с телефона приходят с поворотом (обычно 90° или 270°): без него собеседник лежит на боку.
+        val rot = ((sink.rotation % 360) + 360) % 360
+        val side = rot == 90 || rot == 270
+        val ew = (if (side) img.height else img.width).toFloat(); val eh = (if (side) img.width else img.height).toFloat()
+        // Вертикальное видео с телефона в широком окне показываем целиком (по бокам тёмные поля), как в Telegram;
+        // в остальных случаях — заполняем область.
+        val k = if ((ew > eh) != (size.width > size.height)) minOf(size.width / ew, size.height / eh) else maxOf(size.width / ew, size.height / eh)
+        val w = img.width * k; val h = img.height * k
         scale(if (mirror) -1f else 1f, 1f) {
-            drawImage(img, IntOffset.Zero, IntSize(img.width, img.height),
-                IntOffset(((size.width - w) / 2).toInt(), ((size.height - h) / 2).toInt()), IntSize(w.toInt(), h.toInt()), filterQuality = FilterQuality.Medium)
+            rotate(rot.toFloat()) {
+                drawImage(img, IntOffset.Zero, IntSize(img.width, img.height),
+                    IntOffset(((size.width - w) / 2).toInt(), ((size.height - h) / 2).toInt()), IntSize(w.toInt(), h.toInt()), filterQuality = FilterQuality.Medium)
+            }
         }
     }
 }
