@@ -56,3 +56,42 @@ jobs:
           version="${GITHUB_REF_NAME#desktop-v}"
           gh release create "$GITHUB_REF_NAME" build/windows/Cipherion-Setup-"$version".exe \
             --repo "$GITHUB_REPOSITORY" --title "Cipherion для Windows $version" --notes-file RELEASE_NOTES.md
+
+  # Проверка на настоящей Windows: установка, запуск и то, что окно принадлежит Cipherion.exe
+  # (иначе закреплённый на панели задач значок не связывается с окном).
+  smoke:
+    needs: exe
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Cipherion-Windows
+      - name: Установка и запуск
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem Cipherion-Setup-*.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\Cipherion\Cipherion.exe"
+          if (-not (Test-Path $exe)) { throw "Cipherion.exe не установлен" }
+          Start-Process $exe
+          $deadline = (Get-Date).AddSeconds(90)
+          do { Start-Sleep 3; $p = Get-Process Cipherion -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'Cipherion' } } until ($p -or (Get-Date) -gt $deadline)
+          Get-Process | Where-Object { $_.MainWindowTitle } | Format-Table Id, ProcessName, MainWindowTitle, WorkingSet64 -AutoSize | Out-String | Write-Host
+          if (-not $p) { throw "окно Cipherion не появилось у процесса Cipherion.exe" }
+          if (Get-Process javaw -ErrorAction SilentlyContinue) { throw "запущен отдельный javaw.exe" }
+          Start-Sleep 10
+          $p = Get-Process -Id $p.Id
+          Write-Host ("Память: {0:N0} МБ, процессор: {1:N1} с" -f ($p.WorkingSet64 / 1MB), $p.CPU)
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$PWD\screen.png")
+          $log = Get-ChildItem "$env:APPDATA\Cipherion" -Recurse -Filter *.log -ErrorAction SilentlyContinue | Select-Object -First 3
+          $log | ForEach-Object { Get-Content $_.FullName -Tail 40 | Write-Host }
+          Stop-Process -Id $p.Id
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-screen
+          path: screen.png

@@ -46,7 +46,7 @@ VIAddVersionKey /LANG=1049 "ProductVersion" "${VERSION}"
 
 Function CloseRunning
   ; Закрыть запущенный Cipherion, чтобы заменить файлы (иначе Windows не даст их перезаписать).
-  nsExec::Exec '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "Get-CimInstance Win32_Process -Filter \"Name=''javaw.exe''\" | Where-Object { $$_.ExecutablePath -like ''$INSTDIR\runtime\*'' } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force }"'
+  nsExec::Exec '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -eq ''$INSTDIR\Cipherion.exe'' -or $$_.ExecutablePath -like ''$INSTDIR\runtime\*'' } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force }"'
   Sleep 800
 FunctionEnd
 
@@ -88,7 +88,7 @@ SectionEnd
 
 Section "Uninstall"
   SetShellVarContext current
-  nsExec::Exec '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "Get-CimInstance Win32_Process -Filter \"Name=''javaw.exe''\" | Where-Object { $$_.ExecutablePath -like ''$INSTDIR\runtime\*'' } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force }"'
+  nsExec::Exec '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -eq ''$INSTDIR\Cipherion.exe'' -or $$_.ExecutablePath -like ''$INSTDIR\runtime\*'' } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force }"'
   Sleep 800
   Delete "$SMPROGRAMS\Cipherion.lnk"
   Delete "$DESKTOP\Cipherion.lnk"

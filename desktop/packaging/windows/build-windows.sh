@@ -29,7 +29,7 @@ convert "$DESKTOP/src/main/resources/icon.png" -define icon:auto-resize=256,64,4
 cp "$OUT_DIR/cipherion.ico" "$HERE/cipherion.ico"
 IFS=. read -r MA MI PA <<< "${VERSION%%-*}"
 x86_64-w64-mingw32-windres -DVER_MAJOR="$MA" -DVER_MINOR="$MI" -DVER_PATCH="${PA:-0}" -DVER_STRING="\\\"$VERSION\\\"" -I "$OUT_DIR" "$HERE/launcher.rc" -O coff -o "$OUT_DIR/launcher.res"
-x86_64-w64-mingw32-gcc -O2 -municode -Wno-builtin-macro-redefined -mwindows -s -o "$STAGE/Cipherion.exe" "$HERE/launcher.c" "$OUT_DIR/launcher.res"
+x86_64-w64-mingw32-gcc -O2 -municode -mwindows -s -I "$WIN_JDK/include" -I "$WIN_JDK/include/win32" -o "$STAGE/Cipherion.exe" "$HERE/launcher.c" "$OUT_DIR/launcher.res" -lshell32
 
 echo "== установщик"
 makensis -V2 -DVERSION="$VERSION" -DSRC="$STAGE" -DOUT="$OUT_DIR/Cipherion-Setup-$VERSION.exe" "$HERE/installer.nsi"
