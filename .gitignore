@@ -3,3 +3,6 @@ data/
 node_modules/
 coverage/
 *.log
+
+# Код приложения для компьютера (папка data — это пакет Kotlin, а не данные сервера)
+!desktop/src/**/data/
