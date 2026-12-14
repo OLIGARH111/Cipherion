@@ -1,6 +1,6 @@
 import {pushConfig} from './push-config.js';
 import {createHash} from 'node:crypto';
-export function createDelivery({db,one,all,run,fail,now,id,membership,emit,broadcast,family,projectMessage,messageExtras}) {
+export function createDelivery({db,one,all,run,fail,now,id,membership,emit,broadcast,sendReceipt,family,projectMessage,messageExtras}) {
   if(!all('PRAGMA table_info(messages)').some(c=>c.name==='client_id'))db.exec('ALTER TABLE messages ADD COLUMN client_id TEXT');
   db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS message_idempotency ON messages(user_id,client_id) WHERE client_id IS NOT NULL;
     CREATE TABLE IF NOT EXISTS message_events(seq INTEGER PRIMARY KEY AUTOINCREMENT,chat_id TEXT NOT NULL,message_id TEXT NOT NULL);
@@ -74,10 +74,13 @@ export function createDelivery({db,one,all,run,fail,now,id,membership,emit,broad
       json({events:visible.flatMap(e=>{try{const m=byId.get(e.message_id);return m?[{...e,message:projectMessage?projectMessage(m,user.id,extras):m}]:[];}catch{return [];}}),cursor:rows.at(-1)?.seq||after,hasMore:rows.length===200});return true;
     }
     if(path==='/api/receipts'&&req.method==='POST'){
-      const {chat}=membership(b.chat,user.id);family.chatAccess(b.chat,user.id);
+      const {member}=membership(b.chat,user.id);family.chatAccess(b.chat,user.id);
       const m=one('SELECT created FROM messages WHERE id=? AND chat_id=?',String(b.message),b.chat);if(!m)fail(400,'Сообщение не найдено');
       run('UPDATE members SET delivered_at=MAX(delivered_at,?) WHERE chat_id=? AND user_id=?',m.created,b.chat,user.id);
-      broadcast(b.chat,'receipt',{chat:b.chat,user:user.id,delivered:m.created});json({ok:true});return true;
+      const payload={chat:b.chat,user:user.id,delivered:m.created};
+      if(sendReceipt){if(m.created>(member.delivered_at||0)){emit(user.id,'receipt',payload);sendReceipt(b.chat,user.id,member.delivered_at||0,payload);}}
+      else broadcast(b.chat,'receipt',payload);
+      json({ok:true});return true;
     }
     return false;
   }

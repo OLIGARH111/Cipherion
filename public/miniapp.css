@@ -1,9 +1,12 @@
 /* Mini apps: a sheet above Cipherion with the bot's page in a frame (public/miniapp.js).
-   Phones get the whole screen; wider screens get a tall phone-shaped panel. */
+   Phones get the whole screen, upright or sideways; wider screens get a tall phone-shaped panel. */
 .miniapp-layer{position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;background:rgba(4,8,15,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:miniapp-in .2s ease-out}
 .miniapp-layer.closing{animation:miniapp-out .18s ease-in forwards}
 .miniapp-sheet{--mini-bg:#0b1220;display:flex;flex-direction:column;width:min(430px,100vw);height:min(860px,100dvh);background:var(--mini-bg);color:var(--text,#eef2f8);border-radius:22px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.45);border:1px solid var(--line,rgba(255,255,255,.08))}
 @media (max-width:640px){.miniapp-sheet{width:100vw;height:100dvh;border-radius:0;border:0}}
+/* A phone held sideways: the whole screen, with a slim header, so games can play in landscape. */
+@media (orientation:landscape) and (max-height:540px){.miniapp-sheet{width:100vw;height:100dvh;border-radius:0;border:0}
+  .miniapp-head{padding:2px calc(8px + env(safe-area-inset-right,0px)) 2px calc(8px + env(safe-area-inset-left,0px))}.miniapp-icon{width:34px;height:34px}.miniapp-title small{display:none}}
 .miniapp-head{position:relative;display:flex;align-items:center;gap:6px;padding:calc(6px + env(safe-area-inset-top,0px)) 8px 6px;background:var(--surface,#121b2c);border-bottom:1px solid var(--line,rgba(255,255,255,.08));flex:none}
 .miniapp-icon{display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:12px;background:transparent;color:inherit;cursor:pointer}
 .miniapp-icon:hover{background:var(--hover,rgba(255,255,255,.06))}

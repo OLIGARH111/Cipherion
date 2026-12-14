@@ -47,7 +47,7 @@ import { open, unlink, mkdir, writeFile } from 'node:fs/promises';
 import { resolve, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { database, databaseConfig } from './db.js';
-import { createStaticFiles, createAppShell, encodingFor, compress, etagMatches } from './http-cache.js';
+import { createStaticFiles, createAppShell, encodingFor, compress, etagMatches, eventStream } from './http-cache.js';
 import { createTraffic } from './traffic.js';
 import { createPacer, throttle } from './pacer.js';
 import { compressVideo } from './video-compress.js';
@@ -99,6 +99,15 @@ function broadcast(chat, event, payload) {
   for(const m of all("SELECT user_id FROM members WHERE chat_id=? AND role!='banned'",chat))emit(m.user_id,event,payload);
 }
 
+// A receipt only changes the ticks on messages created between the member's old and new mark, so
+// it goes to the authors of those messages (and nobody else). In a busy group this turns one event
+// per member for every read into a handful. The reader's own devices are told separately.
+function sendReceipt(chat, reader, from, payload) {
+  const to = Math.max(payload.read || 0, payload.delivered || 0);
+  if (!(to > from)) return;
+  for (const r of all("SELECT DISTINCT m.user_id FROM messages m JOIN members p ON p.chat_id=m.chat_id AND p.user_id=m.user_id AND p.role!='banned' WHERE m.chat_id=? AND m.created>? AND m.created<=? AND m.user_id!=?", chat, from, to, reader))
+    emit(r.user_id, 'receipt', payload);
+}
 function membership(chatId, userId) {
   const chat = one('SELECT * FROM chats WHERE id=?', chatId);
   const member = one('SELECT * FROM members WHERE chat_id=? AND user_id=?', chatId, userId);
@@ -177,9 +186,9 @@ function endCall(call, status = 'ended') {
   broadcast(call.chat, 'call', { ...call, participants: [...call.participants], state: status });
   liveCalls.delete(call.id);
 }
-const mime = { '.webp':'image/webp', '.png':'image/png', '.jpeg':'image/jpeg', '.jpg':'image/jpeg', '.gif':'image/gif', '.txt':'text/plain; charset=utf-8', '.xml':'application/xml; charset=utf-8', '.webmanifest':'application/manifest+json', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json' };
+const mime = { '.webp':'image/webp', '.png':'image/png', '.jpeg':'image/jpeg', '.jpg':'image/jpeg', '.gif':'image/gif', '.txt':'text/plain; charset=utf-8', '.xml':'application/xml; charset=utf-8', '.webmanifest':'application/manifest+json', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2' };
 const storage=createStorage({db,one,run,data});
-const adminAccess=createAdmin({db,one,run,fail,now,rate});
+const adminAccess=createAdmin({db,one,all,run,fail,now,id,rate,streams});
 const traffic=createTraffic({db,run,all,now});
 const PREVIEW_MAX=300*1024;
 // Background jobs run fast while people use the app and slow down when it is idle (see pacer.js).
@@ -205,7 +214,7 @@ const linkPreview=createLinkPreview({db,one,run,fail,now,rate});
 const antispam=createAntispam({db,one,all,run,fail,now,emit,broadcast,audit,isBot:uid=>bots.isBot(uid)});
 const messageExtras2=createMessageExtras({db,one,all,run,fail,now,privacy,isBot:uid=>bots.isBot(uid)});
 pacer.every(5000,IDLE_PERIOD,()=>{try{halloween.sweep();chatFeatures.sweep();}catch(error){logFailure('ghost_sweep_failed',error);}});
-const delivery=createDelivery({db,one,all,run,fail,now,id,membership,emit,broadcast,family,projectMessage:message,messageExtras});
+const delivery=createDelivery({db,one,all,run,fail,now,id,membership,emit,broadcast,sendReceipt,family,projectMessage:message,messageExtras});
 migrate(db);
 const official=createOfficial({db,one,all,run,fail,now,id,broadcast,isAdmin:adminAccess.isAdmin});
 const updates=createUpdates({db,one,all,run,now,id,official,storage,data});
@@ -214,7 +223,7 @@ const publishUpdates=()=>{try{updates.publish();}catch(error){logFailure('offici
 publishUpdates();
 setInterval(publishUpdates,3600_000).unref();
 const newYear=createNewYear({db,one,all,now,profile:(u,viewer)=>publicUser(u,viewer),isBot:uid=>official.isBot(uid)||bots.isBot(uid),isOfficialChat:chatId=>official.isOfficialChat(chatId)});
-const accounts=createAccounts({one,all,run,now,fail,clean,publicUser,privacy,streams});
+const accounts=createAccounts({one,all,run,now,fail,clean,publicUser,privacy,streams,isBlocked:adminAccess.isBlocked});
 const emailAuth=createEmailAuth({db,one,all,run,fail,now,id,rate,accounts,publicUser,security,emit,family,onRegister:(req,res,uid)=>growth.registered(req,res,uid)});
 const recovery=createRecovery({db,one,run,fail,now,rate,accounts,publicUser,security,streams});
 const chatTools=createChatTools({db,one,all,run,fail,now,id,clean,membership,family,emit,broadcast,projectMessage:message});
@@ -265,6 +274,8 @@ const server = http.createServer(async (req, res) => {
   // everything else may never be framed. The app may frame mini apps from https sites.
   const miniAppPage = /^\/miniapps\//.test(req.url);
   res.setHeader('X-Frame-Options', miniAppPage ? 'SAMEORIGIN' : 'DENY');
+  // Built-in mini apps run in a sandbox with an opaque origin, and browsers fetch fonts with CORS.
+  if (miniAppPage && /\.woff2(\?|$)/.test(req.url)) res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Content-Security-Policy', miniAppPage
     ? "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
     : "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
@@ -274,7 +285,12 @@ const server = http.createServer(async (req, res) => {
   if(!['GET','HEAD','OPTIONS'].includes(req.method))pacer.nudge();
   const json = (value, status = 200) => {
     let body = Buffer.from(JSON.stringify(value));const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Vary': 'Accept-Encoding' };
-    const encoding = body.length > 1024 && encodingFor(req.headers['accept-encoding'], headers['Content-Type']);
+    // The app remembers the last answer of each GET with its ETag; an unchanged answer is an empty 304.
+    if (req.method === 'GET' && status === 200 && body.length > 256) {
+      headers.ETag = '"j' + createHash('sha1').update(body).digest('base64url').slice(0, 22) + '"';
+      if (etagMatches(req.headers['if-none-match'], headers.ETag)) { res.writeHead(304, headers); return res.end(); }
+    }
+    const encoding = body.length > 512 && encodingFor(req.headers['accept-encoding'], headers['Content-Type']);
     if (encoding) { body = compress(body, encoding, true); headers['Content-Encoding'] = encoding; }
     res.writeHead(status, { ...headers, 'Content-Length': body.length }); res.end(body);
   };
@@ -313,6 +329,12 @@ const server = http.createServer(async (req, res) => {
     if (!['GET', 'HEAD'].includes(req.method) && req.headers.origin && req.headers.origin !== expectedOrigin) fail(403, 'Недопустимый источник запроса');
     rate(req.socket.remoteAddress, 600);
     const user = accounts.authenticate(req);
+    // A blocked account keeps a valid session but may do nothing except sign out: every other request
+    // is refused with a "blocked" marker the client turns into the full-screen lock notice. This runs
+    // before any feature, auth, bot or mini-app route so a blocked session has no reachable action.
+    // /api/logout lets the lock screen's only button work; /api/accounts lets the shell bootstrap the
+    // account switcher (and reach other, non-blocked accounts) without exposing any blocked feature.
+    if (user && path !== '/api/logout' && path !== '/api/accounts' && adminAccess.isBlocked(user.id)) throw Object.assign(new Error('Ваш аккаунт заблокирован администратором.'), { status: 403, need: 'blocked' });
     let b = {};
     if (!['GET', 'HEAD'].includes(req.method) && path !== '/api/media' && !/^\/api\/media\/[^/]+\/preview$/.test(path)) {
       if (!(req.headers['content-type'] || '').startsWith('application/json')) fail(415, 'Ожидается JSON');
@@ -432,29 +454,31 @@ const server = http.createServer(async (req, res) => {
       return json({ ok: true });
     }
     if (path === '/api/events' && req.method === 'GET') {
-      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no' });
+      const out = eventStream(req, res, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no' });
       if (!streams.has(user.id)) streams.set(user.id, new Set());
       // A phone that was frozen in the background reconnects while its old stream still looks open
       // here. The newest connection is the live one, so the oldest makes room instead of refusing it.
       const open = streams.get(user.id);
       while (open.size >= 6) { const oldest = open.values().next().value; open.delete(oldest); try { oldest.end(); } catch {} }
-      res.sessionId = user.session.id; open.add(res);
+      out.sessionId = user.session.id; open.add(out);
       // The cursor of the message log (/api/sync): after a reconnect the app fetches only what it missed.
       let cursor=0;try{cursor=one('SELECT MAX(seq) n FROM message_events')?.n||0;}catch{}
-      res.write(`retry: 1000\nevent: ready\ndata: ${JSON.stringify({cursor})}\n\n`);
+      out.write(`retry: 1000\nevent: ready\ndata: ${JSON.stringify({cursor})}\n\n`);
       const heartbeat = setInterval(() => {
-        try { if (!one('SELECT id FROM sessions WHERE id=? AND expires>?', user.session.id, now())) { res.end(); return; } }
+        try { if (!one('SELECT id FROM sessions WHERE id=? AND expires>?', user.session.id, now())) { out.end(); return; } }
         catch (error) { logFailure('stream_heartbeat_failed', error); }
-        res.write(': heartbeat\n\n');
+        out.write(':\n\n');
       }, 20_000);
-      req.on('close', () => { clearInterval(heartbeat); try { run('UPDATE sessions SET active=? WHERE id=?', now(), user.session.id); } catch (error) { logFailure('stream_close_failed', error); } streams.get(user.id)?.delete(res); if (!streams.get(user.id)?.size) streams.delete(user.id); });
+      req.on('close', () => { clearInterval(heartbeat); try { run('UPDATE sessions SET active=? WHERE id=?', now(), user.session.id); } catch (error) { logFailure('stream_close_failed', error); } streams.get(user.id)?.delete(out); if (!streams.get(user.id)?.size) streams.delete(user.id); });
       return;
     }
     if(contentProtection.route({path,req,b,user,json}))return;
     if(await chatTools.route({path,req,b,user,json,url}))return;
     if (path === '/api/chats' && req.method === 'GET') { official.ensure(user.id); // ?chat=<id> returns just that chat (or nothing), so a new message refreshes one row, not the whole list.
-      const only = url.searchParams.get('chat');
-      return json(all("SELECT c.*,m.hidden AS member_hidden,m.cleared_at AS member_cleared FROM chats c JOIN members m ON c.id=m.chat_id WHERE m.user_id=? AND m.role!='banned'" + (only ? ' AND c.id=?' : ''), ...(only ? [user.id, only] : [user.id])).filter(c => chatTools.visible(c.id, {hidden:c.member_hidden, cleared_at:c.member_cleared})).map(({member_hidden, member_cleared, ...c}) => chatView(c, user.id)).sort((a,b) => (b.last?.created || b.created) - (a.last?.created || a.created))); }
+      // &light=1 leaves out the member list: after a new message only the last message, unread count and
+      // order change, and the member list (with every profile) is the bulk of a group's row.
+      const only = url.searchParams.get('chat'), light = !!only && url.searchParams.get('light') === '1';
+      return json(all("SELECT c.*,m.hidden AS member_hidden,m.cleared_at AS member_cleared FROM chats c JOIN members m ON c.id=m.chat_id WHERE m.user_id=? AND m.role!='banned'" + (only ? ' AND c.id=?' : ''), ...(only ? [user.id, only] : [user.id])).filter(c => chatTools.visible(c.id, {hidden:c.member_hidden, cleared_at:c.member_cleared})).map(({member_hidden, member_cleared, ...c}) => { const view = chatView(c, user.id); if (light) delete view.members; return view; }).sort((a,b) => (b.last?.created || b.created) - (a.last?.created || a.created))); }
     if (path === '/api/chats' && req.method === 'POST') {
       if (b.kind === 'saved') return json(chatView(chatTools.ensureSaved(user.id), user.id), 201);
       const kind = ['group','channel'].includes(b.kind) ? b.kind : 'direct';
@@ -544,8 +568,8 @@ const server = http.createServer(async (req, res) => {
         // The sent text is no longer a draft: other devices clear their composer without a separate request.
         emit(user.id,'draft',{chat:chatId,body:'',updated:now()}); return json(message(one('SELECT * FROM messages WHERE id=?', messageId), user.id, freshMessage), 201);
       }
-      if (action === 'read' && req.method === 'POST') { const last = b.message ? one('SELECT created n FROM messages WHERE id=? AND chat_id=?',String(b.message),chatId)?.n : one('SELECT MAX(created) AS n FROM messages WHERE chat_id=?', chatId).n || 0;if(last===undefined)fail(400,'Сообщение не найдено'); run('UPDATE members SET read_at=MAX(read_at,?),delivered_at=MAX(delivered_at,?) WHERE chat_id=? AND user_id=?', last, last, chatId, user.id);messageExtras2.logRead(chatId,user.id,last,member.read_at||0);halloween.read(chatId,user.id,last);emit(user.id,'receipt',{chat:chatId,user:user.id,read:last,delivered:last}); if(privacy.canRead(user.id,chat.kind))broadcast(chatId, 'receipt', { chat: chatId, user: user.id, read: last, delivered: last }); return json({ ok: true }); }
-      if (action === 'typing' && req.method === 'POST') { requirePermission(chatId, user.id, 'text'); broadcast(chatId, 'typing', { chat: chatId, user: user.id, name: user.name }); return json({ ok: true }); }
+      if (action === 'read' && req.method === 'POST') { const last = b.message ? one('SELECT created n FROM messages WHERE id=? AND chat_id=?',String(b.message),chatId)?.n : one('SELECT MAX(created) AS n FROM messages WHERE chat_id=?', chatId).n || 0;if(last===undefined)fail(400,'Сообщение не найдено'); run('UPDATE members SET read_at=MAX(read_at,?),delivered_at=MAX(delivered_at,?) WHERE chat_id=? AND user_id=?', last, last, chatId, user.id);messageExtras2.logRead(chatId,user.id,last,member.read_at||0);halloween.read(chatId,user.id,last);emit(user.id,'receipt',{chat:chatId,user:user.id,read:last,delivered:last}); if(privacy.canRead(user.id,chat.kind))sendReceipt(chatId, user.id, member.read_at||0, { chat: chatId, user: user.id, read: last, delivered: last }); else sendReceipt(chatId, user.id, member.delivered_at||0, { chat: chatId, user: user.id, delivered: last }); return json({ ok: true }); }
+      if (action === 'typing' && req.method === 'POST') { requirePermission(chatId, user.id, 'text'); for (const m of all("SELECT user_id FROM members WHERE chat_id=? AND role!='banned' AND user_id!=?", chatId, user.id)) emit(m.user_id, 'typing', { chat: chatId, user: user.id, name: user.name }); return json({ ok: true }); }
       // Posts, media, files and voice of a group or channel for its profile tabs (not for encrypted chats: there the server sees no text).
       if (action === 'shared' && req.method === 'GET') {
         if (['direct','saved'].includes(chat.kind)) fail(400, 'Только для групп и каналов');

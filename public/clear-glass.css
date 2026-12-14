@@ -1,0 +1,104 @@
+/* Clear liquid glass, as in Cipherion for Windows (clear-glass.js).
+   The message list runs under the chat header and the composer, and the
+   islands are see-through: a faint tint, no blur, a light rim. In Chromium
+   clear-glass.js adds --cg-filter, which bends the list at the islands' edges. */
+
+/* The list flows under the floating islands. */
+body.glass-ui .conversation.cg-flow>#chat-find-bar,
+body.glass-ui .conversation.cg-flow>#pinned-bar{position:relative;z-index:5}
+body.glass-ui .conversation.cg-flow>.messages-wrap{margin-top:calc(-1 * var(--cg-top,0px));margin-bottom:calc(-1 * var(--cg-bottom,0px))}
+body.glass-ui .conversation.cg-flow .messages::before,
+body.glass-ui .conversation.cg-flow .messages::after{content:"";flex:none;pointer-events:none}
+body.glass-ui .conversation.cg-flow .messages::before{height:var(--cg-top,0px)}
+body.glass-ui .conversation.cg-flow .messages::after{height:var(--cg-bottom,0px)}
+body.glass-ui .conversation.cg-flow .messages{scroll-padding-top:var(--cg-top,0px);scroll-padding-bottom:var(--cg-bottom,0px)}
+body.glass-ui .conversation.cg-flow .date-divider{top:calc(var(--cg-top,0px) + 4px)}
+body.glass-ui .conversation.cg-flow .scroll-down{bottom:calc(14px + var(--cg-bottom,0px))}
+
+/* Which elements are islands (clear-glass.js reads --cg-island). */
+body.glass-ui .cg-flow .composer>.icon-button:not(.send),
+body.glass-ui .cg-flow .composer-field,
+body.glass-ui .cg-flow .find-bar,
+body.glass-ui .cg-flow .pinned-bar,
+body.glass-ui .cg-flow .scroll-down,
+body.glass-ui dialog#modal.tgp-modal>header #modal-close,
+body.glass-ui .cp-edit{--cg-island:1}
+@media (min-width:701px){
+  body.glass-ui .cg-flow>.conversation-header{--cg-island:1}
+}
+@media (max-width:700px){
+  body.glass-ui .cg-flow .pill-head>.mobile-back,
+  body.glass-ui .cg-flow .pill-head .conversation-title{--cg-island:1}
+}
+
+/* The glass: see-through, no blur, a light wash in the middle and a bright rim,
+   brighter at the top left and the bottom right, as light catches thick glass. */
+body.glass-ui{
+  --cg-wash:color-mix(in srgb,color-mix(in srgb,var(--bg) 82%,#fff) 46%,transparent);
+  --cg-edge:rgba(255,255,255,.34);
+  --cg-shadow:0 8px 24px rgba(0,0,0,.20),
+    inset 1.5px 1.5px 0 -.5px rgba(255,255,255,.62),
+    inset -1.5px -1.5px 0 -.5px rgba(255,255,255,.34),
+    inset 0 0 0 .5px rgba(255,255,255,.22),
+    inset 0 0 14px rgba(255,255,255,.07);
+  --cg-backdrop:saturate(1.7) brightness(1.06);
+}
+body.glass-ui.light{
+  --cg-wash:rgba(255,255,255,.42);
+  --cg-edge:rgba(255,255,255,.85);
+  --cg-shadow:0 8px 24px rgba(16,50,36,.12),
+    inset 1.5px 1.5px 0 -.5px #fff,
+    inset -1.5px -1.5px 0 -.5px rgba(255,255,255,.8),
+    inset 0 0 0 .5px rgba(255,255,255,.6),
+    inset 0 0 14px rgba(255,255,255,.35);
+  --cg-backdrop:saturate(1.5) brightness(1.08);
+}
+body.glass-ui .cg-flow .composer>.icon-button:not(.send),
+body.glass-ui .cg-flow .composer-field,
+body.glass-ui .cg-flow .find-bar,
+body.glass-ui .cg-flow .pinned-bar,
+body.glass-ui .cg-flow .scroll-down,
+body.glass-ui dialog#modal.tgp-modal>header #modal-close,
+body.glass-ui .cp-edit{
+  background:var(--cg-wash)!important;
+  -webkit-backdrop-filter:var(--cg-backdrop)!important;
+  backdrop-filter:var(--cg-filter,var(--cg-backdrop))!important;
+  border-color:var(--cg-edge)!important;
+  box-shadow:var(--cg-shadow)!important;
+}
+@media (min-width:701px){
+  body.glass-ui .cg-flow>.conversation-header{
+    background:var(--cg-wash)!important;
+    -webkit-backdrop-filter:var(--cg-backdrop)!important;
+    backdrop-filter:var(--cg-filter,var(--cg-backdrop))!important;
+    border-color:var(--cg-edge)!important;
+    box-shadow:var(--cg-shadow)!important;
+  }
+}
+@media (max-width:700px){
+  body.glass-ui .cg-flow .pill-head>.mobile-back,
+  body.glass-ui .cg-flow .pill-head .conversation-title{
+    background:var(--cg-wash)!important;
+    -webkit-backdrop-filter:var(--cg-backdrop)!important;
+    backdrop-filter:var(--cg-filter,var(--cg-backdrop))!important;
+    border:1px solid var(--cg-edge)!important;
+    box-shadow:var(--cg-shadow)!important;
+  }
+  body.glass-ui .cg-flow .pill-head .avatar{box-shadow:0 0 0 3px var(--cg-wash),0 0 0 4px var(--cg-edge),0 8px 24px rgba(0,0,0,.18)}
+}
+
+/* Profile buttons sit on the profile's own colours: a white wash, not the theme's. */
+body.glass-ui dialog#modal.tgp-modal>header #modal-close,
+body.glass-ui .cp-edit{background:rgba(255,255,255,.12)!important;border-color:rgba(255,255,255,.5)!important}
+
+/* Words on clear glass keep a soft halo so they read over any message. */
+body.glass-ui .cg-flow .conversation-title h3,
+body.glass-ui .cg-flow #chat-status,
+body.glass-ui .cg-flow .conversation-header h3,
+body.glass-ui .cg-flow #draft,
+body.glass-ui .cg-flow #draft::placeholder{text-shadow:0 0 3px var(--bg),0 1px 10px var(--bg)}
+body.glass-ui.light .cg-flow .conversation-title h3,
+body.glass-ui.light .cg-flow #chat-status,
+body.glass-ui.light .cg-flow .conversation-header h3,
+body.glass-ui.light .cg-flow #draft,
+body.glass-ui.light .cg-flow #draft::placeholder{text-shadow:0 0 3px #fff,0 1px 10px rgba(255,255,255,.9)}
