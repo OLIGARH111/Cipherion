@@ -19,7 +19,10 @@ body.glass-ui .conversation.cg-flow .scroll-down{bottom:calc(14px + var(--cg-bot
 body.glass-ui .cg-flow .composer>.icon-button:not(.send),
 body.glass-ui .cg-flow .composer-field,
 body.glass-ui .cg-flow .find-bar,
-body.glass-ui .cg-flow .pinned-bar{--cg-island:1}
+body.glass-ui .cg-flow .pinned-bar,
+body.glass-ui .cg-flow .scroll-down,
+body.glass-ui dialog#modal.tgp-modal>header #modal-close,
+body.glass-ui .cp-edit{--cg-island:1}
 @media (min-width:701px){
   body.glass-ui .cg-flow>.conversation-header{--cg-island:1}
 }
@@ -28,80 +31,74 @@ body.glass-ui .cg-flow .pinned-bar{--cg-island:1}
   body.glass-ui .cg-flow .pill-head .conversation-title{--cg-island:1}
 }
 
-/* The glass itself. */
+/* The glass: see-through, no blur, a light wash in the middle and a bright rim,
+   brighter at the top left and the bottom right, as light catches thick glass. */
+body.glass-ui{
+  --cg-wash:color-mix(in srgb,color-mix(in srgb,var(--bg) 82%,#fff) 46%,transparent);
+  --cg-edge:rgba(255,255,255,.34);
+  --cg-shadow:0 8px 24px rgba(0,0,0,.20),
+    inset 1.5px 1.5px 0 -.5px rgba(255,255,255,.62),
+    inset -1.5px -1.5px 0 -.5px rgba(255,255,255,.34),
+    inset 0 0 0 .5px rgba(255,255,255,.22),
+    inset 0 0 14px rgba(255,255,255,.07);
+  --cg-backdrop:saturate(1.7) brightness(1.06);
+}
+body.glass-ui.light{
+  --cg-wash:rgba(255,255,255,.42);
+  --cg-edge:rgba(255,255,255,.85);
+  --cg-shadow:0 8px 24px rgba(16,50,36,.12),
+    inset 1.5px 1.5px 0 -.5px #fff,
+    inset -1.5px -1.5px 0 -.5px rgba(255,255,255,.8),
+    inset 0 0 0 .5px rgba(255,255,255,.6),
+    inset 0 0 14px rgba(255,255,255,.35);
+  --cg-backdrop:saturate(1.5) brightness(1.08);
+}
 body.glass-ui .cg-flow .composer>.icon-button:not(.send),
 body.glass-ui .cg-flow .composer-field,
 body.glass-ui .cg-flow .find-bar,
 body.glass-ui .cg-flow .pinned-bar,
+body.glass-ui .cg-flow .scroll-down,
 body.glass-ui dialog#modal.tgp-modal>header #modal-close,
 body.glass-ui .cp-edit{
-  --cg-island:1;
-  background:color-mix(in srgb,var(--ci-island) 40%,transparent)!important;
-  -webkit-backdrop-filter:saturate(1.6) brightness(1.04)!important;
-  backdrop-filter:var(--cg-filter,saturate(1.6) brightness(1.04))!important;
-  border-color:color-mix(in srgb,#fff 16%,transparent)!important;
-  box-shadow:0 6px 18px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.28),inset 1.5px 1.5px 1px -1px rgba(255,255,255,.45),inset -1px -1px 1px -.5px rgba(255,255,255,.12)!important;
+  background:var(--cg-wash)!important;
+  -webkit-backdrop-filter:var(--cg-backdrop)!important;
+  backdrop-filter:var(--cg-filter,var(--cg-backdrop))!important;
+  border-color:var(--cg-edge)!important;
+  box-shadow:var(--cg-shadow)!important;
 }
 @media (min-width:701px){
   body.glass-ui .cg-flow>.conversation-header{
-    background:color-mix(in srgb,var(--ci-island) 40%,transparent)!important;
-    -webkit-backdrop-filter:saturate(1.6) brightness(1.04)!important;
-    backdrop-filter:var(--cg-filter,saturate(1.6) brightness(1.04))!important;
-    border-color:color-mix(in srgb,#fff 16%,transparent)!important;
-    box-shadow:0 6px 18px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.28),inset 1.5px 1.5px 1px -1px rgba(255,255,255,.45),inset -1px -1px 1px -.5px rgba(255,255,255,.12)!important;
+    background:var(--cg-wash)!important;
+    -webkit-backdrop-filter:var(--cg-backdrop)!important;
+    backdrop-filter:var(--cg-filter,var(--cg-backdrop))!important;
+    border-color:var(--cg-edge)!important;
+    box-shadow:var(--cg-shadow)!important;
   }
 }
 @media (max-width:700px){
   body.glass-ui .cg-flow .pill-head>.mobile-back,
   body.glass-ui .cg-flow .pill-head .conversation-title{
-    background:color-mix(in srgb,var(--ci-island) 40%,transparent)!important;
-    -webkit-backdrop-filter:saturate(1.6) brightness(1.04)!important;
-    backdrop-filter:var(--cg-filter,saturate(1.6) brightness(1.04))!important;
-    border-color:color-mix(in srgb,#fff 16%,transparent)!important;
-    box-shadow:0 6px 18px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.28),inset 1.5px 1.5px 1px -1px rgba(255,255,255,.45),inset -1px -1px 1px -.5px rgba(255,255,255,.12)!important;
+    background:var(--cg-wash)!important;
+    -webkit-backdrop-filter:var(--cg-backdrop)!important;
+    backdrop-filter:var(--cg-filter,var(--cg-backdrop))!important;
+    border:1px solid var(--cg-edge)!important;
+    box-shadow:var(--cg-shadow)!important;
   }
-  body.glass-ui .cg-flow .pill-head .avatar{box-shadow:0 0 0 3px color-mix(in srgb,var(--ci-island) 40%,transparent),0 0 0 4.5px color-mix(in srgb,var(--accent) 50%,transparent),0 6px 18px rgba(0,0,0,.18)}
+  body.glass-ui .cg-flow .pill-head .avatar{box-shadow:0 0 0 3px var(--cg-wash),0 0 0 4px var(--cg-edge),0 8px 24px rgba(0,0,0,.18)}
 }
 
-/* Profile buttons sit on the profile's own colours: a white tint, not the theme's. */
+/* Profile buttons sit on the profile's own colours: a white wash, not the theme's. */
 body.glass-ui dialog#modal.tgp-modal>header #modal-close,
-body.glass-ui .cp-edit{background:rgba(255,255,255,.08)!important;border-color:rgba(255,255,255,.26)!important}
+body.glass-ui .cp-edit{background:rgba(255,255,255,.12)!important;border-color:rgba(255,255,255,.5)!important}
 
 /* Words on clear glass keep a soft halo so they read over any message. */
 body.glass-ui .cg-flow .conversation-title h3,
 body.glass-ui .cg-flow #chat-status,
-body.glass-ui .cg-flow .conversation-header h3{text-shadow:0 1px 8px color-mix(in srgb,var(--bg) 75%,transparent)}
-
-body.glass-ui.light .cg-flow .composer>.icon-button:not(.send),
-body.glass-ui.light .cg-flow .composer-field,
-body.glass-ui.light .cg-flow .find-bar,
-body.glass-ui.light .cg-flow .pinned-bar,
-body.glass-ui.light .cg-flow .pill-head>.mobile-back,
-body.glass-ui.light .cg-flow .pill-head .conversation-title{
-  border-color:rgba(255,255,255,.7)!important;
-  box-shadow:0 6px 18px rgba(16,50,36,.10),inset 0 1px 0 rgba(255,255,255,.8),inset 1.5px 1.5px 1px -1px #fff!important;
-}
-@media (min-width:701px){
-  body.glass-ui.light .cg-flow>.conversation-header{border-color:rgba(255,255,255,.7)!important;box-shadow:0 6px 18px rgba(16,50,36,.10),inset 0 1px 0 rgba(255,255,255,.8),inset 1.5px 1.5px 1px -1px #fff!important}
-}
+body.glass-ui .cg-flow .conversation-header h3,
+body.glass-ui .cg-flow #draft,
+body.glass-ui .cg-flow #draft::placeholder{text-shadow:0 0 3px var(--bg),0 1px 10px var(--bg)}
 body.glass-ui.light .cg-flow .conversation-title h3,
 body.glass-ui.light .cg-flow #chat-status,
-body.glass-ui.light .cg-flow .conversation-header h3{text-shadow:0 1px 8px rgba(255,255,255,.8)}
-
-/* Islands that hold words: a dense middle band, so text reads over any message,
-   and clear top and bottom edges that keep the bend. */
-body.glass-ui .cg-flow{--cg-solid:color-mix(in srgb,var(--bg) 90%,#fff);--cg-dense:linear-gradient(180deg,color-mix(in srgb,var(--cg-solid) 30%,transparent) 0,color-mix(in srgb,var(--cg-solid) 88%,transparent) 12px,color-mix(in srgb,var(--cg-solid) 88%,transparent) calc(100% - 12px),color-mix(in srgb,var(--cg-solid) 30%,transparent) 100%)}
-body.glass-ui.light .cg-flow{--cg-solid:#fff}
-body.glass-ui .cg-flow .composer-field,
-body.glass-ui .cg-flow .find-bar,
-body.glass-ui .cg-flow .pinned-bar{background:var(--cg-dense)!important}
-@media (min-width:701px){
-  body.glass-ui .cg-flow>.conversation-header{background:var(--cg-dense)!important}
-}
-@media (max-width:700px){
-  body.glass-ui .cg-flow .pill-head .conversation-title{background:var(--cg-dense)!important}
-}
-body.glass-ui .cg-flow #draft,
-body.glass-ui .cg-flow #draft::placeholder{text-shadow:0 1px 6px color-mix(in srgb,var(--bg) 80%,transparent)}
+body.glass-ui.light .cg-flow .conversation-header h3,
 body.glass-ui.light .cg-flow #draft,
-body.glass-ui.light .cg-flow #draft::placeholder{text-shadow:0 1px 6px rgba(255,255,255,.9)}
+body.glass-ui.light .cg-flow #draft::placeholder{text-shadow:0 0 3px #fff,0 1px 10px rgba(255,255,255,.9)}

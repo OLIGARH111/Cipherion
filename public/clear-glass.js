@@ -57,7 +57,8 @@ function displacementMap(w, h, r, bezel) {
         gy = Math.sign(py);
       }
       const e = Math.min(1, Math.max(0, -d / bezel));
-      const k = (1 - e) * (1 - e) * (1 - e);
+      const t = 1 - e;
+      const k = 1 - Math.sqrt(1 - t * t); // a round lens edge: flat inside, steep at the rim
       const i = (y * w + x) * 4;
       img.data[i] = Math.round(127.5 * (1 - gx * k));
       img.data[i + 1] = Math.round(127.5 * (1 - gy * k));
@@ -85,8 +86,8 @@ function buildFilter(el) {
   const half = Math.min(w, h) / 2;
   const raw = getComputedStyle(el).borderTopLeftRadius || '0';
   const r = Math.min(half, raw.includes('%') ? half : parseFloat(raw) || 0);
-  const bezel = Math.max(4, Math.min(12, half * 0.6));
-  const strength = Math.min(5, bezel * 0.45);
+  const bezel = Math.max(6, Math.min(22, half * 0.85));
+  const strength = Math.min(14, bezel * 0.6);
   const sig = `${w}x${h}r${r}`;
   if (el._cgSig === sig) return;
   const url = displacementMap(w, h, Math.round(r), bezel);
@@ -108,7 +109,7 @@ function buildFilter(el) {
       `<feColorMatrix in="d${name}" type="matrix" values="${channel(row)}" result="${name}"/>`).join('') +
     '<feComposite in="r" in2="g" operator="arithmetic" k2="1" k3="1" result="rg"/>' +
     '<feComposite in="rg" in2="b" operator="arithmetic" k2="1" k3="1"/>';
-  el.style.setProperty('--cg-filter', `url(#${id}) saturate(1.5) brightness(1.04)`);
+  el.style.setProperty('--cg-filter', `url(#${id}) saturate(1.6) brightness(1.06)`);
 }
 
 function release(el) {
@@ -130,7 +131,7 @@ function bend(root, selector, tracked, ro) {
   }
 }
 
-const CHAT_ISLANDS = '.conversation-header,.pill-head>.mobile-back,.pill-head .conversation-title,.composer>.icon-button,.composer-field,.find-bar,.pinned-bar';
+const CHAT_ISLANDS = '.scroll-down,.conversation-header,.pill-head>.mobile-back,.pill-head .conversation-title,.composer>.icon-button,.composer-field,.find-bar,.pinned-bar';
 
 /** Lets the message list run under the header and the composer of a freshly rendered chat. */
 export function mountClearGlass(conversation) {
