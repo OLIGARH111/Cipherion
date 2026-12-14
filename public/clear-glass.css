@@ -87,3 +87,21 @@ body.glass-ui.light .cg-flow .pill-head .conversation-title{
 body.glass-ui.light .cg-flow .conversation-title h3,
 body.glass-ui.light .cg-flow #chat-status,
 body.glass-ui.light .cg-flow .conversation-header h3{text-shadow:0 1px 8px rgba(255,255,255,.8)}
+
+/* Islands that hold words: a dense middle band, so text reads over any message,
+   and clear top and bottom edges that keep the bend. */
+body.glass-ui .cg-flow{--cg-solid:color-mix(in srgb,var(--bg) 90%,#fff);--cg-dense:linear-gradient(180deg,color-mix(in srgb,var(--cg-solid) 30%,transparent) 0,color-mix(in srgb,var(--cg-solid) 88%,transparent) 12px,color-mix(in srgb,var(--cg-solid) 88%,transparent) calc(100% - 12px),color-mix(in srgb,var(--cg-solid) 30%,transparent) 100%)}
+body.glass-ui.light .cg-flow{--cg-solid:#fff}
+body.glass-ui .cg-flow .composer-field,
+body.glass-ui .cg-flow .find-bar,
+body.glass-ui .cg-flow .pinned-bar{background:var(--cg-dense)!important}
+@media (min-width:701px){
+  body.glass-ui .cg-flow>.conversation-header{background:var(--cg-dense)!important}
+}
+@media (max-width:700px){
+  body.glass-ui .cg-flow .pill-head .conversation-title{background:var(--cg-dense)!important}
+}
+body.glass-ui .cg-flow #draft,
+body.glass-ui .cg-flow #draft::placeholder{text-shadow:0 1px 6px color-mix(in srgb,var(--bg) 80%,transparent)}
+body.glass-ui.light .cg-flow #draft,
+body.glass-ui.light .cg-flow #draft::placeholder{text-shadow:0 1px 6px rgba(255,255,255,.9)}

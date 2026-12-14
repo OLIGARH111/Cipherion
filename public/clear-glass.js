@@ -85,8 +85,8 @@ function buildFilter(el) {
   const half = Math.min(w, h) / 2;
   const raw = getComputedStyle(el).borderTopLeftRadius || '0';
   const r = Math.min(half, raw.includes('%') ? half : parseFloat(raw) || 0);
-  const bezel = Math.max(4, Math.min(16, half * 0.8));
-  const strength = Math.min(9, bezel * 0.6);
+  const bezel = Math.max(4, Math.min(12, half * 0.6));
+  const strength = Math.min(5, bezel * 0.45);
   const sig = `${w}x${h}r${r}`;
   if (el._cgSig === sig) return;
   const url = displacementMap(w, h, Math.round(r), bezel);
