@@ -16,6 +16,8 @@ import {createSync,savedMessages} from './sync.js';
 import './motion.js';
 import {installLiquidGlass} from './liquid-glass.js';
 installLiquidGlass();
+import {installClearGlass,mountClearGlass} from './clear-glass.js';
+installClearGlass();
 import {createOutbox} from './outbox.js';
 import {seal,emojiKeys,open as openSealed,ensureDevice,encryptionInfo,warmKeys} from './e2e.js';
 import {mergeMessages,messageKey,reconcileMessages,reconcileChatList,optimisticMessage} from './message-state.js';
@@ -305,7 +307,7 @@ export async function openChat(chatId,fresh=false){
   $('.shell').classList.add('show-chat');$('.shell').classList.remove('show-page');renderChats();
   const people=c.members.filter(m=>m.user_id!==state.user.id),official=c.kind==='direct'&&!!people[0]?.official;
   $('.workspace').innerHTML=`<section class="conversation"><header class="conversation-header pill-head">${button('back','Назад к списку чатов','class="icon-button mobile-back" id="chat-back"')}<div class="conversation-peer">${chatAvatar(c)}<div class="conversation-title" role="button" tabindex="0" aria-label="Информация: ${esc(c.title)}"><h3>${esc(c.title)} ${chatVipBadge(c)}</h3><small id="chat-status">${chatStatus(c)}</small></div></div><div class="header-actions">${button('search','Поиск по чату (Ctrl+F)','id="chat-find"')}${!['channel','saved'].includes(c.kind)&&!official?button('phone','Аудиозвонок','id="audio-call"')+button('video','Видеозвонок','id="video-call"'):''}${button('kebab','Действия чата','id="chat-menu" aria-haspopup="menu"')}</div><div class="selection-bar" hidden></div></header><div id="chat-find-bar"></div><div id="pinned-bar"></div><div class="messages-wrap"><div class="messages" aria-label="Переписка" role="log"></div><button type="button" class="scroll-down" id="scroll-down" tabindex="-1" aria-hidden="true" aria-label="К последним сообщениям">${icon('down')}<span class="badge" hidden></span></button></div><div class="composer-wrap"><div class="composer-inner"><div id="attach-tray"></div><div id="reply-area"></div><div id="record-area"></div><form class="composer" id="composer">${button('plus','Прикрепить','type="button" id="attach" aria-haspopup="menu" aria-expanded="false"')}<div class="composer-field"><textarea id="draft" rows="1" maxlength="4000" placeholder="Сообщение" aria-label="Сообщение" enterkeyhint="send"></textarea><span class="composer-ai-slot"><button type="button" id="composer-ai" class="icon-button" title="AI-помощник" aria-label="Улучшить текст с AI">${icon('sparkles')}</button></span>${button('emoji','Эмодзи, стикеры и GIF','type="button" id="emoji" aria-expanded="false"')}</div>${button(recordIcon(),recordTitle(),'type="button" id="record"')}<button class="icon-button send" type="submit" title="Отправить" aria-label="Отправить">${icon('send')}</button></form></div></div></section>`;
-  applyChatWallpaper(state,chatId);
+  applyChatWallpaper(state,chatId);mountClearGlass($('.conversation'));
   $('#chat-back').classList.add('mobile-back');$('#emoji').classList.add('emoji-btn');
   $('#chat-back').onclick=()=>closeChat();
   const info=guard(async()=>{const phone=pillHeadMode();if(c.kind==='saved'){if(phone){await asSheet(async()=>modal(c.title,''));chatMenu($('#modal'));}return;}await asSheet(()=>c.kind==='direct'?extendedProfile(people[0]?.user_id||state.user.id):groupPanel(c,state,refresh));if(phone&&$('#modal').open)chatMenu($('#modal'));});

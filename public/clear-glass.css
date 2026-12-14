@@ -1,0 +1,107 @@
+/* Clear liquid glass, as in Cipherion for Windows (clear-glass.js).
+   The message list runs under the chat header and the composer, and the
+   islands are see-through: a faint tint, no blur, a light rim. In Chromium
+   clear-glass.js adds --cg-filter, which bends the list at the islands' edges. */
+
+/* The list flows under the floating islands. */
+body.glass-ui .conversation.cg-flow>#chat-find-bar,
+body.glass-ui .conversation.cg-flow>#pinned-bar{position:relative;z-index:5}
+body.glass-ui .conversation.cg-flow>.messages-wrap{margin-top:calc(-1 * var(--cg-top,0px));margin-bottom:calc(-1 * var(--cg-bottom,0px))}
+body.glass-ui .conversation.cg-flow .messages::before,
+body.glass-ui .conversation.cg-flow .messages::after{content:"";flex:none;pointer-events:none}
+body.glass-ui .conversation.cg-flow .messages::before{height:var(--cg-top,0px)}
+body.glass-ui .conversation.cg-flow .messages::after{height:var(--cg-bottom,0px)}
+body.glass-ui .conversation.cg-flow .messages{scroll-padding-top:var(--cg-top,0px);scroll-padding-bottom:var(--cg-bottom,0px)}
+body.glass-ui .conversation.cg-flow .date-divider{top:calc(var(--cg-top,0px) + 4px)}
+body.glass-ui .conversation.cg-flow .scroll-down{bottom:calc(14px + var(--cg-bottom,0px))}
+
+/* Which elements are islands (clear-glass.js reads --cg-island). */
+body.glass-ui .cg-flow .composer>.icon-button:not(.send),
+body.glass-ui .cg-flow .composer-field,
+body.glass-ui .cg-flow .find-bar,
+body.glass-ui .cg-flow .pinned-bar{--cg-island:1}
+@media (min-width:701px){
+  body.glass-ui .cg-flow>.conversation-header{--cg-island:1}
+}
+@media (max-width:700px){
+  body.glass-ui .cg-flow .pill-head>.mobile-back,
+  body.glass-ui .cg-flow .pill-head .conversation-title{--cg-island:1}
+}
+
+/* The glass itself. */
+body.glass-ui .cg-flow .composer>.icon-button:not(.send),
+body.glass-ui .cg-flow .composer-field,
+body.glass-ui .cg-flow .find-bar,
+body.glass-ui .cg-flow .pinned-bar,
+body.glass-ui dialog#modal.tgp-modal>header #modal-close,
+body.glass-ui .cp-edit{
+  --cg-island:1;
+  background:color-mix(in srgb,var(--ci-island) 40%,transparent)!important;
+  -webkit-backdrop-filter:saturate(1.6) brightness(1.04)!important;
+  backdrop-filter:var(--cg-filter,saturate(1.6) brightness(1.04))!important;
+  border-color:color-mix(in srgb,#fff 16%,transparent)!important;
+  box-shadow:0 6px 18px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.28),inset 1.5px 1.5px 1px -1px rgba(255,255,255,.45),inset -1px -1px 1px -.5px rgba(255,255,255,.12)!important;
+}
+@media (min-width:701px){
+  body.glass-ui .cg-flow>.conversation-header{
+    background:color-mix(in srgb,var(--ci-island) 40%,transparent)!important;
+    -webkit-backdrop-filter:saturate(1.6) brightness(1.04)!important;
+    backdrop-filter:var(--cg-filter,saturate(1.6) brightness(1.04))!important;
+    border-color:color-mix(in srgb,#fff 16%,transparent)!important;
+    box-shadow:0 6px 18px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.28),inset 1.5px 1.5px 1px -1px rgba(255,255,255,.45),inset -1px -1px 1px -.5px rgba(255,255,255,.12)!important;
+  }
+}
+@media (max-width:700px){
+  body.glass-ui .cg-flow .pill-head>.mobile-back,
+  body.glass-ui .cg-flow .pill-head .conversation-title{
+    background:color-mix(in srgb,var(--ci-island) 40%,transparent)!important;
+    -webkit-backdrop-filter:saturate(1.6) brightness(1.04)!important;
+    backdrop-filter:var(--cg-filter,saturate(1.6) brightness(1.04))!important;
+    border-color:color-mix(in srgb,#fff 16%,transparent)!important;
+    box-shadow:0 6px 18px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.28),inset 1.5px 1.5px 1px -1px rgba(255,255,255,.45),inset -1px -1px 1px -.5px rgba(255,255,255,.12)!important;
+  }
+  body.glass-ui .cg-flow .pill-head .avatar{box-shadow:0 0 0 3px color-mix(in srgb,var(--ci-island) 40%,transparent),0 0 0 4.5px color-mix(in srgb,var(--accent) 50%,transparent),0 6px 18px rgba(0,0,0,.18)}
+}
+
+/* Profile buttons sit on the profile's own colours: a white tint, not the theme's. */
+body.glass-ui dialog#modal.tgp-modal>header #modal-close,
+body.glass-ui .cp-edit{background:rgba(255,255,255,.08)!important;border-color:rgba(255,255,255,.26)!important}
+
+/* Words on clear glass keep a soft halo so they read over any message. */
+body.glass-ui .cg-flow .conversation-title h3,
+body.glass-ui .cg-flow #chat-status,
+body.glass-ui .cg-flow .conversation-header h3{text-shadow:0 1px 8px color-mix(in srgb,var(--bg) 75%,transparent)}
+
+body.glass-ui.light .cg-flow .composer>.icon-button:not(.send),
+body.glass-ui.light .cg-flow .composer-field,
+body.glass-ui.light .cg-flow .find-bar,
+body.glass-ui.light .cg-flow .pinned-bar,
+body.glass-ui.light .cg-flow .pill-head>.mobile-back,
+body.glass-ui.light .cg-flow .pill-head .conversation-title{
+  border-color:rgba(255,255,255,.7)!important;
+  box-shadow:0 6px 18px rgba(16,50,36,.10),inset 0 1px 0 rgba(255,255,255,.8),inset 1.5px 1.5px 1px -1px #fff!important;
+}
+@media (min-width:701px){
+  body.glass-ui.light .cg-flow>.conversation-header{border-color:rgba(255,255,255,.7)!important;box-shadow:0 6px 18px rgba(16,50,36,.10),inset 0 1px 0 rgba(255,255,255,.8),inset 1.5px 1.5px 1px -1px #fff!important}
+}
+body.glass-ui.light .cg-flow .conversation-title h3,
+body.glass-ui.light .cg-flow #chat-status,
+body.glass-ui.light .cg-flow .conversation-header h3{text-shadow:0 1px 8px rgba(255,255,255,.8)}
+
+/* Islands that hold words: a dense middle band, so text reads over any message,
+   and clear top and bottom edges that keep the bend. */
+body.glass-ui .cg-flow{--cg-solid:color-mix(in srgb,var(--bg) 90%,#fff);--cg-dense:linear-gradient(180deg,color-mix(in srgb,var(--cg-solid) 30%,transparent) 0,color-mix(in srgb,var(--cg-solid) 88%,transparent) 12px,color-mix(in srgb,var(--cg-solid) 88%,transparent) calc(100% - 12px),color-mix(in srgb,var(--cg-solid) 30%,transparent) 100%)}
+body.glass-ui.light .cg-flow{--cg-solid:#fff}
+body.glass-ui .cg-flow .composer-field,
+body.glass-ui .cg-flow .find-bar,
+body.glass-ui .cg-flow .pinned-bar{background:var(--cg-dense)!important}
+@media (min-width:701px){
+  body.glass-ui .cg-flow>.conversation-header{background:var(--cg-dense)!important}
+}
+@media (max-width:700px){
+  body.glass-ui .cg-flow .pill-head .conversation-title{background:var(--cg-dense)!important}
+}
+body.glass-ui .cg-flow #draft,
+body.glass-ui .cg-flow #draft::placeholder{text-shadow:0 1px 6px color-mix(in srgb,var(--bg) 80%,transparent)}
+body.glass-ui.light .cg-flow #draft,
+body.glass-ui.light .cg-flow #draft::placeholder{text-shadow:0 1px 6px rgba(255,255,255,.9)}
