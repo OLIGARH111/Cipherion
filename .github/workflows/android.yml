@@ -1,0 +1,103 @@
+name: Android (нативный)
+on:
+  push:
+    branches:
+      - '**'
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+    tags:
+      - 'android-v*'
+  workflow_dispatch:
+    inputs:
+      origin:
+        description: 'Сервер Cipherion (https://…)'
+        required: false
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    env:
+      ROBOLECTRIC_REPO: https://maven-central.storage-download.googleapis.com/maven2
+      CIPHERION_ORIGIN: ${{ inputs.origin || vars.CIPHERION_ORIGIN || 'https://cipherion-messenger.onrender.com' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Ключ подписи
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            {
+              echo "CIPHERION_KEYSTORE_FILE=$RUNNER_TEMP/release.jks"
+              echo "CIPHERION_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+              echo "CIPHERION_KEY_ALIAS=$KEY_ALIAS"
+              echo "CIPHERION_KEY_PASSWORD=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+            } >> "$GITHUB_ENV"
+          elif [[ "$GITHUB_REF" == refs/tags/android-v* ]]; then
+            echo "::error::Релиз без постоянного ключа подписи не публикуется: задайте секреты ANDROID_KEYSTORE_* (docs/ANDROID-NATIVE.md)."
+            exit 1
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 не задан: APK подписан временным ключом, обновление поверх прошлой сборки не встанет. См. docs/ANDROID-NATIVE.md."
+          fi
+      - name: Тесты (шифрование совместимо с веб-версией)
+        run: |
+          chmod +x gradlew
+          if ! E2E_NATIVE_VECTOR="$RUNNER_TEMP/native-vector.json" HISTORY_NATIVE_VECTOR="$RUNNER_TEMP/history-vector.json" ./gradlew --no-daemon testDebugUnitTest > "$RUNNER_TEMP/test.log" 2>&1; then
+            # Причина — в аннотации сборки: упавшие тесты или ошибка Gradle.
+            python3 - "$RUNNER_TEMP/test.log" <<'PY'
+          import glob, sys, xml.etree.ElementTree as E
+          found = False
+          for f in glob.glob('app/build/test-results/**/*.xml', recursive=True):
+              for case in E.parse(f).getroot().iter('testcase'):
+                  for bad in list(case.iter('failure')) + list(case.iter('error')):
+                      found = True
+                      text = (bad.get('message') or '') + ' | ' + (bad.text or '')[:1500]
+                      print('::error title=' + case.get('classname', '') + '.' + case.get('name', '') + '::' + text.replace('\n', '%0A'))
+          if not found:
+              log = open(sys.argv[1]).read()
+              print('::error title=Gradle::' + log[-3000:].replace('\n', '%0A'))
+          PY
+            exit 1
+          fi
+          node tools/e2e-vectors.mjs verify "$RUNNER_TEMP/native-vector.json"
+          node tools/history-vectors.mjs verify "$RUNNER_TEMP/history-vector.json"
+      - name: Сборка
+        run: |
+          # Версия — из gradle.properties: приложение сравнивает её с релизами, чтобы предложить обновление.
+          VERSION=$(grep '^cipherionVersionName=' gradle.properties | cut -d= -f2)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          if [[ "$GITHUB_REF" == refs/tags/android-v* && "$GITHUB_REF_NAME" != "android-v$VERSION" ]]; then
+            echo "::error::Тег $GITHUB_REF_NAME не совпадает с версией $VERSION в android/gradle.properties"
+            exit 1
+          fi
+          ./gradlew --no-daemon assembleRelease -PcipherionOrigin="$CIPHERION_ORIGIN"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/Cipherion-Android-$VERSION.apk"
+          ls -la "$RUNNER_TEMP/Cipherion-Android-$VERSION.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cipherion-android
+          path: ${{ runner.temp }}/Cipherion-Android-*.apk
+          if-no-files-found: error
+      - name: Релиз
+        if: startsWith(github.ref, 'refs/tags/android-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Описание релиза показывается в окне обновления в приложении.
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/Cipherion-Android-$VERSION.apk" --title "Cipherion для Android $VERSION" --notes-file release-notes.md

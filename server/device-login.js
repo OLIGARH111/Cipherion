@@ -1,3 +1,4 @@
+import {androidOrigins} from './android.js';
 // Passwordless sign-in:
 //  • QR login: a new device shows a QR code, a phone that is already signed in scans it
 //    and approves. The QR carries only a short approval code; the new device polls with
@@ -93,7 +94,7 @@ export function createDeviceLogin({db,one,all,run,fail,now,id,rate,accounts,publ
   function clientData(raw,type,purpose,origin,userId){
     let data;try{data=JSON.parse(fromB64url(raw).toString('utf8'));}catch{fail(400,'Некорректный ответ ключа');}
     if(data.type!==type)fail(400,'Некорректный тип операции');
-    if(data.origin!==origin)fail(400,'Ключ создан для другого сайта');
+    if(data.origin!==origin&&!androidOrigins().includes(data.origin))fail(400,'Ключ создан для другого сайта');
     takeChallenge(data.challenge,purpose,userId);
     return data;
   }

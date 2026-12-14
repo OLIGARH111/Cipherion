@@ -1,4 +1,5 @@
 import {createAccounts} from './accounts.js';
+import { androidPages } from './android.js';
 import {createEmailAuth} from './email-auth.js';
 import {createStorage,validateUpload} from './storage.js';
 import {createCommunities} from './communities.js';
@@ -302,6 +303,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (!path.startsWith('/api/')) {
       if (!['GET', 'HEAD'].includes(req.method)) fail(405, 'Метод не поддерживается');
+      if (androidPages({res,path})) return;
       if (growth.pages({req,res,path,url,origin:process.env.PUBLIC_ORIGIN||`${process.env.TRUST_PROXY==='1'?(req.headers['x-forwarded-proto']||'http'):'http'}://${req.headers.host}`})) return;
       if (path === '/' || path === '/index.html') return staticFiles.send(req, res, await appShell.get(), { type: mime['.html'], cacheControl: 'no-cache' });
       // /v/<version>/file is the same file as /file. Only the current version may be cached forever:
@@ -458,7 +460,10 @@ const server = http.createServer(async (req, res) => {
       // here. The newest connection is the live one, so the oldest makes room instead of refusing it.
       const open = streams.get(user.id);
       while (open.size >= 6) { const oldest = open.values().next().value; open.delete(oldest); try { oldest.end(); } catch {} }
-      out.sessionId = user.session.id; open.add(out); out.write('retry: 1000\nevent: ready\ndata: {}\n\n');
+      out.sessionId = user.session.id; open.add(out);
+      // The cursor of the message log (/api/sync): after a reconnect the app fetches only what it missed.
+      let cursor=0;try{cursor=one('SELECT MAX(seq) n FROM message_events')?.n||0;}catch{}
+      out.write(`retry: 1000\nevent: ready\ndata: ${JSON.stringify({cursor})}\n\n`);
       const heartbeat = setInterval(() => {
         try { if (!one('SELECT id FROM sessions WHERE id=? AND expires>?', user.session.id, now())) { out.end(); return; } }
         catch (error) { logFailure('stream_heartbeat_failed', error); }
