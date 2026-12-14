@@ -182,5 +182,37 @@ fun StickerContent(m: Message) {
     val s = m.sticker ?: return
     val api = CipherionApp.repo.api
     val url = if (s.path.startsWith("http")) s.path else api.origin + (if (s.path.startsWith("/")) s.path else "/" + s.path)
-    AsyncImage(url, s.label ?: "Стикер", imageLoader = CipherionApp.images, contentScale = ContentScale.Fit, modifier = Modifier.size(150.dp))
+    val live = s.animatedSvg?.takeIf { motionOn() }
+    if (live != null) AnimatedSvg(api.origin + live, Modifier.size(150.dp), poster = url)
+    else AsyncImage(url, s.label ?: "Стикер", imageLoader = CipherionApp.images, contentScale = ContentScale.Fit, modifier = Modifier.size(150.dp))
+}
+
+/**
+ * Анимированный SVG-стикер, как <img src=…svg> на сайте: CSS-анимация внутри SVG играет только
+ * в браузерном движке. Пока WebView грузится — неподвижный кадр. Файл маленький и кэшируется WebView.
+ */
+@android.annotation.SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun AnimatedSvg(src: String, modifier: Modifier, poster: String? = null) {
+    var ready by androidx.compose.runtime.remember(src) { androidx.compose.runtime.mutableStateOf(false) }
+    Box(modifier) {
+        if (!ready && poster != null) AsyncImage(poster, null, imageLoader = CipherionApp.images, contentScale = ContentScale.Fit, modifier = Modifier.matchParentSize())
+        androidx.compose.ui.viewinterop.AndroidView(factory = { ctx ->
+            object : android.webkit.WebView(ctx) {
+                // Касания не берём: долгое нажатие и свайп-ответ остаются у пузыря.
+                override fun dispatchTouchEvent(event: android.view.MotionEvent?) = false
+            }.apply {
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                isVerticalScrollBarEnabled = false; isHorizontalScrollBarEnabled = false
+                settings.javaScriptEnabled = false
+                settings.cacheMode = android.webkit.WebSettings.LOAD_CACHE_ELSE_NETWORK
+                isClickable = false; isLongClickable = false; isFocusable = false
+                webViewClient = object : android.webkit.WebViewClient() {
+                    override fun onPageFinished(view: android.webkit.WebView?, url: String?) { ready = true }
+                }
+                val safe = src.replace("\"", "%22")
+                loadDataWithBaseURL(CipherionApp.repo.api.origin + "/", "<html><body style=\"margin:0;background:transparent\"><img src=\"$safe\" style=\"width:100vw;height:100vh;object-fit:contain\"></body></html>", "text/html", "utf-8", null)
+            }
+        }, onRelease = { it.destroy() }, modifier = Modifier.matchParentSize().then(if (ready) Modifier else Modifier.size(1.dp)))
+    }
 }

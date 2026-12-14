@@ -14,6 +14,8 @@ data class User(
     val bot: Boolean = false,
     val bio: String? = null,
     val vip: Boolean = false,
+    /** Значок VIP рядом с именем (✦ показывается словом VIP), null — нет VIP. */
+    val vipBadge: String? = null,
     val isAdmin: Boolean = false,
 ) {
     companion object {
@@ -28,6 +30,7 @@ data class User(
                 verified = it.optBoolean("verified"),
                 bot = it.optBoolean("bot"),
                 vip = it.optBoolean("vip"),
+                vipBadge = if (it.optBoolean("vip")) it.optString("vipBadge").ifBlank { null }?.takeUnless { b -> b == "null" } ?: "✦" else null,
                 isAdmin = it.optBoolean("isAdmin"),
                 bio = it.optString("bio").ifBlank { null }?.takeUnless { b -> b == "null" },
             )
@@ -163,6 +166,7 @@ data class Chat(
     val memberCount: Int,
     val draft: String?,
     val verified: Boolean,
+    val vipBadge: String? = null,
     val canPin: Boolean = true,
     val canEdit: Boolean = true,
     val canDelete: Boolean = true,
@@ -208,7 +212,8 @@ data class Chat(
                 members = members,
                 memberCount = o.optInt("member_count", members.size),
                 draft = o.opt("draft").let { d -> when (d) { is JSONObject -> d.optString("body"); is String -> d; else -> null } }?.ifBlank { null },
-                verified = peer?.verified == true,
+                verified = peer?.verified == true || o.optBoolean("verified"),
+                vipBadge = peer?.vipBadge,
                 canPin = o.optBoolean("canPin", true),
                 canEdit = o.optBoolean("canEdit", true),
                 canDelete = o.optBoolean("canDelete", true),
@@ -265,14 +270,16 @@ data class GeoPoint(val lat: Double, val lng: Double, val acc: Int) {
 }
 
 /** Стикер: id в теле сообщения, картинка — poster или /api/stickers/<id>/file. */
-data class Sticker(val id: String, val poster: String?, val label: String?) {
+data class Sticker(val id: String, val poster: String?, val label: String?, val url: String? = null, val animated: Boolean = false) {
     val path: String get() = poster ?: ("/api/stickers/" + java.net.URLEncoder.encode(id, "UTF-8") + "/file")
+    /** Анимированный векторный стикер Cipherion (SVG с CSS-анимацией): играет в WebView. */
+    val animatedSvg: String? get() = url?.takeIf { animated && it.endsWith(".svg") }
     companion object {
         fun parse(o: JSONObject?, kind: String, body: String): Sticker? {
             if (kind != "sticker") return null
             val id = o?.optString("id")?.ifBlank { null } ?: body.takeIf { Regex("^[a-zA-Z0-9_-]{1,100}$").matches(it) } ?: return null
             fun str(k: String) = o?.optString(k)?.ifBlank { null }?.takeUnless { it == "null" }
-            return Sticker(id, str("poster"), str("label"))
+            return Sticker(id, str("poster"), str("label"), str("url"), o?.optBoolean("animated") == true)
         }
     }
 }

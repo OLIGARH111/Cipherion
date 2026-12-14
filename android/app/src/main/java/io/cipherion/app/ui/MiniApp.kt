@@ -147,6 +147,7 @@ fun MiniAppScreen(launch: MiniAppLaunch, onClose: () -> Unit) {
     val address = Uri.parse(launch.url).buildUpon().encodedFragment(
         "cipherionWebAppData=" + Uri.encode(launch.initData) + "&cipherionWebAppVersion=1.0&cipherionWebAppPlatform=android" +
             "&cipherionWebAppThemeParams=" + Uri.encode(theme.toString())).build().toString()
+    val hostUrl = "$origin/miniapps/.android-host"
     val sandbox = "allow-scripts allow-forms allow-popups" + if (launch.builtin) "" else " allow-same-origin allow-popups-to-escape-sandbox"
     fun attr(v: String) = v.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;")
     val host = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;height:100%;overflow:hidden;background:${hex(c.bg)}}iframe{border:0;width:100%;height:100%;display:block}</style></head>
@@ -166,7 +167,7 @@ fun MiniAppScreen(launch: MiniAppLaunch, onClose: () -> Unit) {
                 Box {
                     Box(Modifier.size(42.dp).clip(CircleShape).clickable { menu = true }, contentAlignment = Alignment.Center) { Icon(Icons.Outlined.MoreVert, "Меню", tint = c.text) }
                     DropdownMenu(menu, { menu = false }, containerColor = MenuBg) {
-                        DropdownMenuItem({ Text("Перезагрузить", color = c.text) }, { menu = false; loading = true; web?.loadDataWithBaseURL("$origin/", host, "text/html", "utf-8", null) })
+                        DropdownMenuItem({ Text("Перезагрузить", color = c.text) }, { menu = false; loading = true; web?.loadUrl(hostUrl) })
                         if (!launch.builtin) DropdownMenuItem({ Text("Открыть в браузере", color = c.text) }, { menu = false; runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(launch.url))) } })
                         DropdownMenuItem({ Text("Закрыть", color = c.text) }, { menu = false; onClose() })
                     }
@@ -179,11 +180,19 @@ fun MiniAppScreen(launch: MiniAppLaunch, onClose: () -> Unit) {
                         settings.javaScriptEnabled = true; settings.domStorageEnabled = true
                         settings.mediaPlaybackRequiresUserGesture = false
                         webChromeClient = WebChromeClient()
+                        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                         webViewClient = object : WebViewClient() {
                             override fun onPageFinished(view: WebView?, url: String?) { view?.postDelayed({ loading = false }, 1500) }
+                            // Страницу-хозяина отдаём сами по настоящему адресу Cipherion: страница из
+                            // loadDataWithBaseURL для проверки frame-ancestors 'self' «чужая», и фрейм
+                            // встроенного приложения оставался белым.
+                            override fun shouldInterceptRequest(view: WebView?, request: android.webkit.WebResourceRequest?): android.webkit.WebResourceResponse? =
+                                if (request?.isForMainFrame == true && request.url.toString() == hostUrl)
+                                    android.webkit.WebResourceResponse("text/html", "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), host.byteInputStream())
+                                else null
                         }
                         addJavascriptInterface(bridge, "CipherionHost")
-                        loadDataWithBaseURL("$origin/", host, "text/html", "utf-8", null)
+                        loadUrl(hostUrl)
                         addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom -> if (bottom - top != oldBottom - oldTop) viewport() }
                         web = this
                     }

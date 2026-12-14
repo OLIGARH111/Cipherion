@@ -1,5 +1,8 @@
 package io.cipherion.app.ui
 
+import androidx.compose.material.icons.filled.Verified
+import dev.chrisbanes.haze.hazeChild
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.drawBehind
@@ -19,6 +22,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,6 +73,26 @@ fun Modifier.glass(shape: Shape, c: CipherColors, shadow: Boolean = true): Modif
     (if (shadow) this.shadow(14.dp, shape, ambientColor = Color(0x52000000), spotColor = Color(0x52000000)) else this)
         .clip(shape).background(c.glass).border(1.dp, c.hairline, shape)
         .drawWithContent { drawContent(); drawLine(Color.White.copy(alpha = .04f), Offset(size.height / 2, 1f), Offset(size.width - size.height / 2, 1f), 1.dp.toPx()) }
+
+/** Источник размытия для прозрачного стекла: экран чата кладёт сюда ленту и обои. */
+val LocalHaze = androidx.compose.runtime.staticCompositionLocalOf<dev.chrisbanes.haze.HazeState?> { null }
+
+/**
+ * Прозрачное стекло (как .composer-field и .pill-head на сайте: backdrop-filter: blur(20px) saturate(150%)):
+ * то, что прокручивается под шапкой и полем ввода, видно размытым. Без источника размытия — обычный [glass].
+ * До Android 12 размытия нет — тогда заливка плотнее, чтобы текст читался.
+ */
+@Composable
+fun Modifier.clearGlass(shape: Shape, c: CipherColors, shadow: Boolean = true): Modifier {
+    val haze = LocalHaze.current ?: return glass(shape, c, shadow)
+    val blur = android.os.Build.VERSION.SDK_INT >= 31
+    val tint = c.glass.copy(alpha = if (blur) (if (c.light) .62f else .58f) else .9f)
+    return (if (shadow) this.shadow(10.dp, shape, ambientColor = Color(0x40000000), spotColor = Color(0x40000000)) else this)
+        .clip(shape)
+        .hazeChild(haze, style = dev.chrisbanes.haze.HazeStyle(backgroundColor = c.bg, tints = listOf(dev.chrisbanes.haze.HazeTint(tint)), blurRadius = 20.dp, noiseFactor = 0f, fallbackTint = dev.chrisbanes.haze.HazeTint(c.glass.copy(alpha = .9f))))
+        .border(1.dp, c.hairline, shape)
+        .drawWithContent { drawContent(); drawLine(Color.White.copy(alpha = if (c.light) .5f else .18f), Offset(size.height / 2, 1f), Offset(size.width - size.height / 2, 1f), 1.dp.toPx()) }
+}
 
 /** Фон приложения: #0b1716 и два радиальных свечения, как .ambient на сайте. */
 fun Modifier.ambient(c: CipherColors): Modifier = this.background(c.bg).drawBehind {
@@ -159,4 +183,23 @@ fun humanError(t: Throwable): String = when (t) {
     is io.cipherion.app.data.ApiException -> t.message ?: "Ошибка сервера"
     is java.io.IOException -> "Нет соединения с сервером"
     else -> t.message ?: "Что-то пошло не так"
+}
+
+/**
+ * Галочка и VIP рядом с именем, как .verified-badge и .vip-badge на сайте:
+ * синяя печать для подтверждённых, золотое «VIP» (или выбранный эмодзи) для VIP.
+ */
+@Composable
+fun NameBadges(verified: Boolean, vipBadge: String?, size: androidx.compose.ui.unit.TextUnit = 14.sp) {
+    val c = LocalCipher.current
+    val d = with(androidx.compose.ui.platform.LocalDensity.current) { size.toDp() }
+    if (verified) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Verified, "Подтверждён", tint = Color(0xFF3B9CF6),
+        modifier = Modifier.padding(start = 4.dp).size(d + 1.dp))
+    if (vipBadge != null) {
+        // Свои стикеры-значки (:ce[…]) в приложении показываем словом VIP.
+        val text = if (vipBadge == "✦" || vipBadge.startsWith(":")) "VIP" else vipBadge
+        androidx.compose.material3.Text(text, color = if (c.light) Color(0xFFA87A10) else Color(0xFFE8C46A),
+            fontSize = if (text == "VIP") size * .82f else size, fontWeight = FontWeight(750), maxLines = 1,
+            modifier = Modifier.padding(start = 4.dp))
+    }
 }

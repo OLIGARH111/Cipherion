@@ -356,7 +356,7 @@ private fun ChatRow(chat: Chat, me: String, typing: String?, pinned: Boolean, on
                         chat.isGroup -> Icon(Icons.Outlined.Group, null, tint = c.accent, modifier = Modifier.padding(end = 5.dp).size(15.dp))
                     }
                     Text(chat.title, color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (chat.verified) Icon(Icons.Filled.Verified, "Подтверждён", tint = Color(0xFF4DA3FF), modifier = Modifier.padding(start = 6.dp).size(15.dp))
+                    NameBadges(chat.verified, chat.vipBadge, 13.sp)
                     if (chat.muted) Icon(Icons.AutoMirrored.Outlined.VolumeOff, "Без звука", tint = c.muted, modifier = Modifier.padding(start = 4.dp).size(13.dp))
                 }
                 if (last != null && last.userId == me && !last.deleted) {

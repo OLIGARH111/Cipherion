@@ -15,7 +15,7 @@ import org.json.JSONObject
  * Поток событий сервера (SSE /api/events). Переподключается сам с нарастающей паузой;
  * после переподключения репозиторий догружает пропущенное.
  */
-class Events(private val api: Api, private val scope: CoroutineScope, private val onEvent: suspend (String, JSONObject) -> Unit, private val onReady: suspend () -> Unit) {
+class Events(private val api: Api, private val scope: CoroutineScope, private val onEvent: suspend (String, JSONObject) -> Unit, private val onReady: suspend (JSONObject) -> Unit) {
     enum class State { OFFLINE, CONNECTING, ONLINE }
     val state = MutableStateFlow(State.OFFLINE)
     private var job: Job? = null
@@ -42,7 +42,7 @@ class Events(private val api: Api, private val scope: CoroutineScope, private va
                                 line.isEmpty() -> {
                                     if (data.isNotEmpty()) {
                                         val payload = runCatching { JSONObject(data.toString()) }.getOrDefault(JSONObject())
-                                        if (event == "ready") { state.value = State.ONLINE; backoff = 1000L; onReady() } else runCatching { onEvent(event, payload) }
+                                        if (event == "ready") { state.value = State.ONLINE; backoff = 1000L; onReady(payload) } else runCatching { onEvent(event, payload) }
                                     }
                                     event = "message"; data.setLength(0)
                                 }

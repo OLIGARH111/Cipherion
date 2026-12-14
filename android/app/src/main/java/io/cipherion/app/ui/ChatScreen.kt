@@ -68,6 +68,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import dev.chrisbanes.haze.haze
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -210,6 +215,14 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
     var recCancel by remember { mutableStateOf(false) }
     var cameraFile by remember { mutableStateOf<java.io.File?>(null) }
     var roundFile by remember { mutableStateOf<java.io.File?>(null) }
+    // Кнопка записи как в мессенджерах: касание переключает микрофон ↔ камеру,
+    // удержание пишет голосовое или кружок; отпустить — отправить, влево — отменить.
+    var roundMode by rememberSaveable { mutableStateOf(false) }
+    var roundHeld by remember { mutableStateOf(false) }
+    var roundCommand by remember { mutableStateOf<String?>(null) }
+    val camPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        if (r.values.all { it }) toast(context, "Удерживайте кнопку, чтобы записать кружок") else toast(context, "Нужен доступ к камере и микрофону")
+    }
     var miniApp by remember { mutableStateOf<io.cipherion.app.data.MiniAppLaunch?>(null) }
     val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris -> if (uris.isNotEmpty()) picked = uris.map { it to true } }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) picked = uris.map { it to false } }
@@ -248,7 +261,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
     LaunchedEffect(chatId) {
         repo.visibleChat = chatId
         repo.loadCachedMessages(chatId)
-        runCatching { repo.loadMessages(chatId) }.onFailure { if (repo.messages.value[chatId].isNullOrEmpty()) error = humanError(it) }
+        runCatching { repo.ensureMessages(chatId) }.onFailure { if (repo.messages.value[chatId].isNullOrEmpty()) error = humanError(it) }
         repo.markRead(chatId)
     }
     androidx.compose.runtime.DisposableEffect(chatId) { onDispose { if (repo.visibleChat == chatId) repo.visibleChat = null } }
@@ -295,89 +308,18 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
     BackHandler(enabled = selecting || searching) { if (selecting) chosenIds.clear() else { searching = false; query = "" } }
 
     val wallSettings by repo.settings.collectAsState()
-    Box(Modifier.fillMaxSize().ambient(c)) {
+    Box(Modifier.fillMaxSize()) {
+    // Прозрачное стекло как на сайте: лента и обои — источник размытия, шапка и поле ввода лежат поверх.
+    val hazeState = remember { dev.chrisbanes.haze.HazeState() }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var topH by remember { mutableIntStateOf(0) }
+    var bottomH by remember { mutableIntStateOf(0) }
+    Box(Modifier.fillMaxSize().haze(hazeState).ambient(c)) {
     ChatWallpaper(remember(wallSettings, chatId) { wallpaperValue(wallSettings, chatId) })
-    Column(Modifier.fillMaxSize().imePadding()) {
-        if (selecting) {
-            val chosen = messages.filter { it.id in chosenIds }
-            val canDel = chosen.isNotEmpty() && chosen.all { m -> !m.deleted && (if (chat?.isChannel == true) chat.canDelete else (m.userId == me || chat?.canDelete == true)) }
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp).height(56.dp).glass(RoundedCornerShape(28.dp), c).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(44.dp).clip(CircleShape).clickable { chosenIds.clear() }, contentAlignment = Alignment.Center) { Icon(Icons.Default.Close, "Отменить выбор", tint = c.text) }
-                Text("Выбрано: ${chosenIds.size}", color = c.text, fontSize = 17.sp, fontWeight = FontWeight(650), modifier = Modifier.weight(1f).padding(start = 6.dp))
-                if (!restricted) Box(Modifier.size(44.dp).clip(CircleShape).clickable {
-                    clipboard.setText(AnnotatedString(chosen.filter { it.body.isNotBlank() && !it.locked && it.kind == "text" }.joinToString("\n\n") { it.body })); chosenIds.clear(); toast(context, "Скопировано")
-                }, contentAlignment = Alignment.Center) { Icon(Icons.Default.ContentCopy, "Копировать", tint = c.text) }
-                if (!restricted) Box(Modifier.size(44.dp).clip(CircleShape).clickable { forwarding = chosen.filter { it.state == SendState.SENT && !it.deleted && !it.locked }; chosenIds.clear() }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.AutoMirrored.Outlined.Forward, "Переслать", tint = c.text)
-                }
-                if (canDel) Box(Modifier.size(44.dp).clip(CircleShape).clickable { confirmDeleteMany = true }, contentAlignment = Alignment.Center) { Icon(Icons.Default.Delete, "Удалить", tint = c.danger) }
-            }
-        } else if (searching) {
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(56.dp).glass(CircleShape, c).clickable { searching = false; query = "" }, contentAlignment = Alignment.Center) { Icon(Icons.Default.Close, "Закрыть поиск", tint = c.text) }
-                Row(Modifier.padding(start = 8.dp).weight(1f).height(56.dp).glass(RoundedCornerShape(28.dp), c).padding(start = 18.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) {
-                        if (query.isEmpty()) Text("Поиск в переписке", color = c.muted, fontSize = 16.sp)
-                        BasicTextField(query, { query = it.take(80); hit = 0 }, singleLine = true, textStyle = TextStyle(color = c.text, fontSize = 16.sp), cursorBrush = SolidColor(c.accent), modifier = Modifier.fillMaxWidth())
-                    }
-                    if (query.trim().length >= 2) Text(if (matches.isEmpty()) "0" else "${hit.coerceAtMost(matches.size - 1) + 1}/${matches.size}", color = c.muted, fontSize = 13.sp)
-                    Box(Modifier.size(40.dp).clip(CircleShape).clickable(enabled = matches.isNotEmpty()) { hit = (hit + 1).coerceAtMost(matches.size - 1) }, contentAlignment = Alignment.Center) { Icon(Icons.Filled.KeyboardArrowUp, "Раньше", tint = c.text) }
-                    Box(Modifier.size(40.dp).clip(CircleShape).clickable(enabled = matches.isNotEmpty()) { hit = (hit - 1).coerceAtLeast(0) }, contentAlignment = Alignment.Center) { Icon(Icons.Filled.KeyboardArrowDown, "Позже", tint = c.text) }
-                }
-            }
-        } else {
-        // Шапка: три стеклянных острова (.pill-head) — «назад», имя со статусом, аватар.
-        Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp).height(56.dp)) {
-            Box(Modifier.size(56.dp).glass(CircleShape, c).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBackIos, "Назад", tint = c.text, modifier = Modifier.padding(start = 6.dp).size(22.dp))
-            }
-            if (chat != null) {
-                val typing = typingMap[chatId]?.takeIf { System.currentTimeMillis() - it.second < 6000 }
-                val sub = when {
-                    typing != null -> if (chat.kind == "direct") "печатает…" else "${typing.first} печатает…"
-                    chat.kind == "saved" -> "заметки для себя"
-                    chat.kind == "direct" -> chat.peer(me)?.let { if (it.bot) "бот" else lastSeen(it.online, it.lastSeen) } ?: ""
-                    else -> members(chat.memberCount, chat.isChannel)
-                }
-                Column(Modifier.align(Alignment.Center).padding(start = 64.dp, end = if (chat.kind == "group" || chat.kind == "direct" && chat.peer(me)?.bot != true) 116.dp else 64.dp).widthIn(min = 150.dp, max = 250.dp).height(56.dp).glass(RoundedCornerShape(28.dp), c).clickable { info = true }.padding(horizontal = 28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Text(chat.title, color = c.text, fontWeight = FontWeight(650), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
-                    if (sub.isNotEmpty()) Text(sub, color = if (typing != null || sub == "в сети") c.accent else c.muted, fontSize = 13.sp, maxLines = 1, lineHeight = 16.sp)
-                }
-                Box(Modifier.align(Alignment.CenterEnd).size(56.dp).glass(CircleShape, c).clickable { info = true }, contentAlignment = Alignment.Center) {
-                    Avatar(chat.title, chat.avatar, 48.dp, saved = chat.kind == "saved")
-                }
-                // Звонок: та же кнопка с трубкой, что в шапке чата на сайте.
-                if (chat.kind == "group" || chat.kind == "direct" && chat.peer(me)?.bot != true)
-                    Box(Modifier.align(Alignment.CenterEnd).padding(end = 62.dp).size(48.dp).glass(CircleShape, c).clickable { startCall(chat, false) }, contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Call, "Позвонить", tint = c.text, modifier = Modifier.size(22.dp))
-                    }
-            }
-        }
-
-        }
-        // Закреплённые сообщения (.pinned-bar): касание — к сообщению и к следующему закреплённому.
-        if (pinnedList.isNotEmpty()) {
-            val idx = pinnedIndex.coerceIn(0, pinnedList.lastIndex)
-            val pm = pinnedList[idx]
-            Row(Modifier.padding(horizontal = 8.dp).padding(bottom = 4.dp).fillMaxWidth().glass(RoundedCornerShape(18.dp), c, shadow = false).clickable {
-                val pos = reversed.indexOfFirst { it.id == pm.id }
-                if (pos >= 0) scope.launch { list.animateScrollToItem(pos) }
-                pinnedIndex = (idx + 1) % pinnedList.size
-            }.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(3.dp).height(32.dp).clip(RoundedCornerShape(2.dp)).background(c.accent))
-                Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                    Text("Закреплённое сообщение" + if (pinnedList.size > 1) " #${pinnedList.size - idx}" else "", color = c.accent, fontSize = 13.sp, fontWeight = FontWeight(650))
-                    Text(pm.preview.replace('\n', ' '), color = c.text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Icon(Icons.Outlined.PushPin, null, tint = c.muted, modifier = Modifier.size(18.dp))
-            }
-        }
-
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.fillMaxSize().imePadding()) {
             val tracker = remember(chatId) { EnterTracker() }
             tracker.update(reversed.asReversed().map { it.clientId ?: it.id })
-            LazyColumn(state = list, reverseLayout = true, verticalArrangement = Arrangement.Top, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 4.dp, bottom = 10.dp)) {
+            LazyColumn(state = list, reverseLayout = true, verticalArrangement = Arrangement.Top, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = with(density) { topH.toDp() } + 4.dp, bottom = with(density) { bottomH.toDp() } + 10.dp)) {
                 itemsIndexed(reversed, key = { _, m -> m.clientId ?: m.id }) { i, m ->
                     val older = reversed.getOrNull(i + 1)
                     val newer = reversed.getOrNull(i - 1)
@@ -399,18 +341,102 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                 }
             }
             if (messages.isEmpty()) Text("Здесь пока нет сообщений", color = c.text, fontSize = 13.sp, modifier = Modifier.align(Alignment.Center).glass(RoundedCornerShape(50), c, shadow = false).padding(14.dp, 7.dp))
-            if (showDown) Box(Modifier.align(Alignment.BottomEnd).padding(14.dp).size(40.dp).glass(RoundedCornerShape(16.dp), c).clickable { scope.launch { list.animateScrollToItem(0) } },
+            if (showDown) Box(Modifier.align(Alignment.BottomEnd).padding(bottom = with(density) { bottomH.toDp() }).padding(14.dp).size(40.dp).glass(RoundedCornerShape(16.dp), c).clickable { scope.launch { list.animateScrollToItem(0) } },
                 contentAlignment = Alignment.Center) { Icon(Icons.Filled.KeyboardArrowDown, "Вниз", tint = c.accent) }
             error?.let { e ->
-                Text(e, color = Color.White, modifier = Modifier.align(Alignment.TopCenter).padding(8.dp).background(c.danger, RoundedCornerShape(14.dp)).clickable { error = null }.padding(12.dp, 6.dp))
+                Text(e, color = Color.White, modifier = Modifier.align(Alignment.TopCenter).padding(top = with(density) { topH.toDp() }).padding(8.dp).background(c.danger, RoundedCornerShape(14.dp)).clickable { error = null }.padding(12.dp, 6.dp))
+            }
+        }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(LocalHaze provides hazeState) {
+    Column(Modifier.fillMaxSize().imePadding()) {
+        Column(Modifier.fillMaxWidth().onSizeChanged { topH = it.height }) {
+        if (selecting) {
+            val chosen = messages.filter { it.id in chosenIds }
+            val canDel = chosen.isNotEmpty() && chosen.all { m -> !m.deleted && (if (chat?.isChannel == true) chat.canDelete else (m.userId == me || chat?.canDelete == true)) }
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp).height(56.dp).clearGlass(RoundedCornerShape(28.dp), c).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp).clip(CircleShape).clickable { chosenIds.clear() }, contentAlignment = Alignment.Center) { Icon(Icons.Default.Close, "Отменить выбор", tint = c.text) }
+                Text("Выбрано: ${chosenIds.size}", color = c.text, fontSize = 17.sp, fontWeight = FontWeight(650), modifier = Modifier.weight(1f).padding(start = 6.dp))
+                if (!restricted) Box(Modifier.size(44.dp).clip(CircleShape).clickable {
+                    clipboard.setText(AnnotatedString(chosen.filter { it.body.isNotBlank() && !it.locked && it.kind == "text" }.joinToString("\n\n") { it.body })); chosenIds.clear(); toast(context, "Скопировано")
+                }, contentAlignment = Alignment.Center) { Icon(Icons.Default.ContentCopy, "Копировать", tint = c.text) }
+                if (!restricted) Box(Modifier.size(44.dp).clip(CircleShape).clickable { forwarding = chosen.filter { it.state == SendState.SENT && !it.deleted && !it.locked }; chosenIds.clear() }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.AutoMirrored.Outlined.Forward, "Переслать", tint = c.text)
+                }
+                if (canDel) Box(Modifier.size(44.dp).clip(CircleShape).clickable { confirmDeleteMany = true }, contentAlignment = Alignment.Center) { Icon(Icons.Default.Delete, "Удалить", tint = c.danger) }
+            }
+        } else if (searching) {
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(56.dp).clearGlass(CircleShape, c).clickable { searching = false; query = "" }, contentAlignment = Alignment.Center) { Icon(Icons.Default.Close, "Закрыть поиск", tint = c.text) }
+                Row(Modifier.padding(start = 8.dp).weight(1f).height(56.dp).clearGlass(RoundedCornerShape(28.dp), c).padding(start = 18.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        if (query.isEmpty()) Text("Поиск в переписке", color = c.muted, fontSize = 16.sp)
+                        BasicTextField(query, { query = it.take(80); hit = 0 }, singleLine = true, textStyle = TextStyle(color = c.text, fontSize = 16.sp), cursorBrush = SolidColor(c.accent), modifier = Modifier.fillMaxWidth())
+                    }
+                    if (query.trim().length >= 2) Text(if (matches.isEmpty()) "0" else "${hit.coerceAtMost(matches.size - 1) + 1}/${matches.size}", color = c.muted, fontSize = 13.sp)
+                    Box(Modifier.size(40.dp).clip(CircleShape).clickable(enabled = matches.isNotEmpty()) { hit = (hit + 1).coerceAtMost(matches.size - 1) }, contentAlignment = Alignment.Center) { Icon(Icons.Filled.KeyboardArrowUp, "Раньше", tint = c.text) }
+                    Box(Modifier.size(40.dp).clip(CircleShape).clickable(enabled = matches.isNotEmpty()) { hit = (hit - 1).coerceAtLeast(0) }, contentAlignment = Alignment.Center) { Icon(Icons.Filled.KeyboardArrowDown, "Позже", tint = c.text) }
+                }
+            }
+        } else {
+        // Шапка: три стеклянных острова (.pill-head) — «назад», имя со статусом, аватар.
+        Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp).height(56.dp)) {
+            Box(Modifier.size(56.dp).clearGlass(CircleShape, c).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBackIos, "Назад", tint = c.text, modifier = Modifier.padding(start = 6.dp).size(22.dp))
+            }
+            if (chat != null) {
+                val typing = typingMap[chatId]?.takeIf { System.currentTimeMillis() - it.second < 6000 }
+                val sub = when {
+                    typing != null -> if (chat.kind == "direct") "печатает…" else "${typing.first} печатает…"
+                    chat.kind == "saved" -> "заметки для себя"
+                    chat.kind == "direct" -> chat.peer(me)?.let { if (it.bot) "бот" else lastSeen(it.online, it.lastSeen) } ?: ""
+                    else -> members(chat.memberCount, chat.isChannel)
+                }
+                Column(Modifier.align(Alignment.Center).padding(start = 64.dp, end = if (chat.kind == "group" || chat.kind == "direct" && chat.peer(me)?.bot != true) 116.dp else 64.dp).widthIn(min = 150.dp, max = 250.dp).height(56.dp).clearGlass(RoundedCornerShape(28.dp), c).clickable { info = true }.padding(horizontal = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(chat.title, color = c.text, fontWeight = FontWeight(650), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp, modifier = Modifier.weight(1f, fill = false))
+                        NameBadges(chat.verified, chat.vipBadge, 14.sp)
+                    }
+                    if (sub.isNotEmpty()) Text(sub, color = if (typing != null || sub == "в сети") c.accent else c.muted, fontSize = 13.sp, maxLines = 1, lineHeight = 16.sp)
+                }
+                Box(Modifier.align(Alignment.CenterEnd).size(56.dp).clearGlass(CircleShape, c).clickable { info = true }, contentAlignment = Alignment.Center) {
+                    Avatar(chat.title, chat.avatar, 48.dp, saved = chat.kind == "saved")
+                }
+                // Звонок: та же кнопка с трубкой, что в шапке чата на сайте.
+                if (chat.kind == "group" || chat.kind == "direct" && chat.peer(me)?.bot != true)
+                    Box(Modifier.align(Alignment.CenterEnd).padding(end = 62.dp).size(48.dp).clearGlass(CircleShape, c).clickable { startCall(chat, false) }, contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.Call, "Позвонить", tint = c.text, modifier = Modifier.size(22.dp))
+                    }
             }
         }
 
+        }
+        // Закреплённые сообщения (.pinned-bar): касание — к сообщению и к следующему закреплённому.
+        if (pinnedList.isNotEmpty()) {
+            val idx = pinnedIndex.coerceIn(0, pinnedList.lastIndex)
+            val pm = pinnedList[idx]
+            Row(Modifier.padding(horizontal = 8.dp).padding(bottom = 4.dp).fillMaxWidth().clearGlass(RoundedCornerShape(18.dp), c, shadow = false).clickable {
+                val pos = reversed.indexOfFirst { it.id == pm.id }
+                if (pos >= 0) scope.launch { list.animateScrollToItem(pos) }
+                pinnedIndex = (idx + 1) % pinnedList.size
+            }.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(3.dp).height(32.dp).clip(RoundedCornerShape(2.dp)).background(c.accent))
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text("Закреплённое сообщение" + if (pinnedList.size > 1) " #${pinnedList.size - idx}" else "", color = c.accent, fontSize = 13.sp, fontWeight = FontWeight(650))
+                    Text(pm.preview.replace('\n', ' '), color = c.text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Icon(Icons.Outlined.PushPin, null, tint = c.muted, modifier = Modifier.size(18.dp))
+            }
+        }
+        }
+        Spacer(Modifier.weight(1f))
+        Column(Modifier.fillMaxWidth().onSizeChanged { bottomH = it.height }) {
         // Поле ввода (.composer): «+», стеклянное поле со смайликом, микрофон / отправка.
         if (chat?.canPost != false) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp)) {
                 val bar = editing?.let { "Редактирование" to it } ?: replyTo?.let { (it.author?.name ?: "Ответ") to it }
-                if (bar != null) Row(Modifier.padding(bottom = 6.dp).fillMaxWidth().glass(RoundedCornerShape(18.dp), c, shadow = false).padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
+                if (bar != null) Row(Modifier.padding(bottom = 6.dp).fillMaxWidth().clearGlass(RoundedCornerShape(18.dp), c, shadow = false).padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Icon(if (editing != null) Icons.Outlined.Edit else Icons.AutoMirrored.Outlined.Reply, null, tint = c.accent, modifier = Modifier.size(20.dp))
                     Box(Modifier.padding(horizontal = 10.dp).width(3.dp).height(32.dp).clip(RoundedCornerShape(2.dp)).background(c.accent))
@@ -428,7 +454,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                     val q = mm.groupValues[2].lowercase()
                     members.filter { it.user.id != me && it.user.username != null && it.role != "banned" && (it.user.username!!.lowercase().startsWith(q) || it.user.name.lowercase().contains(q)) }.take(8)
                 }.orEmpty()
-                if (mentionOptions.isNotEmpty()) Column(Modifier.padding(bottom = 6.dp).fillMaxWidth().heightIn(max = 240.dp).glass(RoundedCornerShape(18.dp), c, shadow = false).verticalScroll(rememberScrollState()).padding(4.dp)) {
+                if (mentionOptions.isNotEmpty()) Column(Modifier.padding(bottom = 6.dp).fillMaxWidth().heightIn(max = 240.dp).clearGlass(RoundedCornerShape(18.dp), c, shadow = false).verticalScroll(rememberScrollState()).padding(4.dp)) {
                     mentionOptions.forEach { mem ->
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
                             val end = sel.end; val start = end - mentionMatch!!.groupValues[2].length - 1
@@ -454,11 +480,11 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                     scope.launch { runCatching { repo.sendSticker(chatId, st.id) }.onFailure { error = humanError(it) } }
                 }
                 miniApp?.let { l -> MiniAppScreen(l) { miniApp = null } }
-                roundFile?.let { target -> RoundRecorder(target, onClose = { roundFile = null }) { f ->
-                    roundFile = null
+                roundFile?.let { target -> RoundRecorder(target, held = roundHeld, command = roundCommand, cancelling = roundHeld && recCancel, onClose = { roundFile = null; roundHeld = false; roundCommand = null }) { f ->
+                    roundFile = null; roundHeld = false; roundCommand = null
                     repo.sendFile(chatId, io.cipherion.app.data.Outgoing(f, "video/mp4", f.name), "round", replyTo = replyTo?.id); replyTo = null
                 } }
-                if (attachMenu) Row(Modifier.padding(bottom = 6.dp).fillMaxWidth().glass(RoundedCornerShape(22.dp), c, shadow = false).horizontalScroll(rememberScrollState()).padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                if (attachMenu) Row(Modifier.padding(bottom = 6.dp).fillMaxWidth().clearGlass(RoundedCornerShape(22.dp), c, shadow = false).horizontalScroll(rememberScrollState()).padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     AttachItem(Icons.Outlined.Image, "Фото и видео") { attachMenu = false; pickMedia.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
                     AttachItem(Icons.Outlined.PhotoCamera, "Камера") {
                         attachMenu = false
@@ -481,7 +507,7 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                     }
                 }
                 chat?.botMenu?.let { (bot, label) ->
-                    Row(Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(18.dp)).glass(RoundedCornerShape(18.dp), c)
+                    Row(Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(18.dp)).clearGlass(RoundedCornerShape(18.dp), c)
                         .clickable { scope.launch { runCatching { miniApp = repo.launchMiniApp(bot, chat = chatId) }.onFailure { error = humanError(it) } } }
                         .padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.SmartToy, null, tint = c.accent, modifier = Modifier.size(18.dp))
@@ -489,17 +515,17 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                     }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(Modifier.size(48.dp).glass(CircleShape, c).clickable { attachMenu = !attachMenu; emoji = false }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(48.dp).clearGlass(CircleShape, c).clickable { attachMenu = !attachMenu; emoji = false }, contentAlignment = Alignment.Center) {
                         Icon(Icons.Outlined.Add, "Прикрепить", tint = c.text, modifier = Modifier.size(26.dp))
                     }
-                    if (recording) Row(Modifier.weight(1f).height(48.dp).glass(RoundedCornerShape(24.dp), c).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (recording) Row(Modifier.weight(1f).height(48.dp).clearGlass(RoundedCornerShape(24.dp), c).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(10.dp).clip(CircleShape).background(c.danger))
                         var secs by remember { mutableStateOf(0L) }
                         LaunchedEffect(Unit) { while (true) { secs = (System.currentTimeMillis() - recorder.started) / 1000; kotlinx.coroutines.delay(250) } }
                         Text("%d:%02d".format(secs / 60, secs % 60), color = c.text, fontSize = 15.sp, modifier = Modifier.padding(start = 10.dp))
                         Text(if (recCancel) "Отпустите — запись удалится" else "‹ Влево — отмена", color = if (recCancel) c.danger else c.muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f))
                     } else
-                    Row(Modifier.weight(1f).heightIn(min = 48.dp).glass(RoundedCornerShape(24.dp), c).padding(start = 15.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).heightIn(min = 48.dp).clearGlass(RoundedCornerShape(24.dp), c).padding(start = 15.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
                             if (text.isEmpty()) Text(if (chat?.isChannel == true) "Публикация" else "Сообщение", color = c.muted, fontSize = 16.sp)
                             BasicTextField(androidx.compose.ui.text.input.TextFieldValue(text, sel.let { androidx.compose.ui.text.TextRange(it.start.coerceAtMost(text.length), it.end.coerceAtMost(text.length)) },
@@ -528,7 +554,28 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                         // Удерживать — запись, отпустить — отправить, увести палец влево — отменить (как на сайте).
                         awaitEachGesture {
                             val down = awaitFirstDown()
-                            if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            // Короткое касание — переключить голосовое ↔ кружок.
+                            if (withTimeoutOrNull(220) { waitForUpOrCancellation() } != null) {
+                                roundMode = !roundMode; haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); return@awaitEachGesture
+                            }
+                            fun has(p: String) = androidx.core.content.ContextCompat.checkSelfPermission(context, p) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                            if (roundMode) {
+                                if (!has(android.Manifest.permission.CAMERA) || !has(android.Manifest.permission.RECORD_AUDIO)) {
+                                    camPermission.launch(arrayOf(android.Manifest.permission.CAMERA, android.Manifest.permission.RECORD_AUDIO)); return@awaitEachGesture
+                                }
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                roundCommand = null; roundHeld = true; recCancel = false
+                                roundFile = repo.media.fileFor("round-${System.currentTimeMillis()}.mp4")
+                                while (true) {
+                                    val ev = awaitPointerEvent()
+                                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                    recCancel = ch.position.x - down.position.x < -size.width * 2.5f
+                                    if (!ch.pressed) break
+                                }
+                                roundCommand = if (recCancel) "cancel" else "send"
+                                return@awaitEachGesture
+                            }
+                            if (!has(android.Manifest.permission.RECORD_AUDIO)) {
                                 micPermission.launch(android.Manifest.permission.RECORD_AUDIO); return@awaitEachGesture
                             }
                             if (runCatching { recorder.start() }.isFailure) { toast(context, "Не удалось включить микрофон"); return@awaitEachGesture }
@@ -547,17 +594,20 @@ fun ChatScreen(chatId: String, initialText: String?, initialFiles: List<android.
                         }
                     }
                     Box(Modifier.size(48.dp).then(if (canSend) Modifier.clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF9BE3C4), c.accent, Color(0xFF5FB592))))
-                        else if (recording) Modifier.clip(CircleShape).background(c.danger) else Modifier.glass(CircleShape, c)).then(sendMod), contentAlignment = Alignment.Center) {
+                        else if (recording) Modifier.clip(CircleShape).background(c.danger) else Modifier.clearGlass(CircleShape, c)).then(sendMod), contentAlignment = Alignment.Center) {
                         if (canSend) Icon(if (editing != null) Icons.Default.Check else Icons.Default.ArrowUpward, "Отправить", tint = c.onAccent, modifier = Modifier.size((24 * scale).dp))
-                        else Icon(Icons.Outlined.Mic, "Голосовое — удерживайте", tint = if (recording) Color.White else c.text, modifier = Modifier.size((25 * (1f + recLevel * .25f)).dp))
+                        else if (roundMode && !recording) Icon(Icons.Outlined.Videocam, "Кружок — удерживайте, касание — голосовое", tint = c.text, modifier = Modifier.size(25.dp))
+                        else Icon(Icons.Outlined.Mic, "Голосовое — удерживайте, касание — кружок", tint = if (recording) Color.White else c.text, modifier = Modifier.size((25 * (1f + recLevel * .25f)).dp))
                     }
                 }
             }
         } else {
-            Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp).height(48.dp).glass(RoundedCornerShape(24.dp), c), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp).height(48.dp).clearGlass(RoundedCornerShape(24.dp), c), contentAlignment = Alignment.Center) {
                 Text(if (chat.isChannel) "Только администраторы публикуют в канале" else "Отправка сообщений недоступна", color = c.muted, fontSize = 14.sp)
             }
         }
+        }
+    }
     }
     }
 

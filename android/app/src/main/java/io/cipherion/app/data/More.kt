@@ -162,17 +162,38 @@ suspend fun Repository.miniAppStorage(query: String, payload: JSONObject): Any? 
 data class LinkPreview(val url: String, val site: String, val title: String, val description: String, val image: String?, val large: Boolean)
 
 private val previewCache = java.util.concurrent.ConcurrentHashMap<String, LinkPreview?>()
-fun cachedPreview(url: String): LinkPreview? = previewCache[url]
-fun hasCachedPreview(url: String) = previewCache.containsKey(url)
+fun cachedPreview(url: String): LinkPreview? { loadPreviews(); return previewCache[url] }
+fun hasCachedPreview(url: String): Boolean { loadPreviews(); return previewCache.containsKey(url) }
+
+// Превью ссылок хранятся на телефоне между запусками: одна и та же ссылка не запрашивается заново.
+private val previewFile by lazy { java.io.File(io.cipherion.app.CipherionApp.instance.cacheDir, "link-previews.json") }
+@Volatile private var previewsLoaded = false
+private fun loadPreviews() {
+    if (previewsLoaded) return
+    previewsLoaded = true
+    runCatching {
+        val o = JSONObject(previewFile.readText())
+        for (k in o.keys()) { val v = o.optJSONObject(k); previewCache[k] = v?.let { LinkPreview(it.optString("url"), it.optString("site"), it.optString("title"), it.optString("description"), it.optString("image").ifBlank { null }, it.optBoolean("large")) } }
+    }
+}
+private fun savePreviews() = runCatching {
+    val o = JSONObject()
+    previewCache.entries.toList().takeLast(400).forEach { (k, v) ->
+        o.put(k, v?.let { JSONObject().put("url", it.url).put("site", it.site).put("title", it.title).put("description", it.description).put("image", it.image ?: "").put("large", it.large) } ?: JSONObject.NULL)
+    }
+    previewFile.writeText(o.toString())
+}
 
 suspend fun Repository.linkPreview(url: String): LinkPreview? {
+    loadPreviews()
     if (previewCache.containsKey(url)) return previewCache[url]
-    val p = runCatching { api.obj("/link-preview?url=${enc(url)}").optJSONObject("preview") }.getOrNull()
-    val result = p?.let { o ->
+    val p = try { api.obj("/link-preview?url=${enc(url)}") } catch (e: Exception) { return null } // сбой сети — не запоминаем
+    val result = p.optJSONObject("preview")?.let { o ->
         LinkPreview(o.optString("url", url), o.optString("site"), o.optString("title"), o.optString("description"),
             o.optString("image").ifBlank { null }?.let { if (it.startsWith("/")) api.origin + it else it }, o.optBoolean("large"))
     }
     previewCache[url] = result
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { savePreviews() }
     return result
 }
 
@@ -231,7 +252,13 @@ suspend fun Repository.toggleFavoriteSticker(id: String, on: Boolean) { api.call
 
 // ---------- профиль (profiles.js) ----------
 
-suspend fun Repository.profile(user: String): JSONObject = api.obj("/profile?user=${enc(user)}")
+private val profiles = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, JSONObject>>()
+/** Профиль открывают сразу два блока экрана: короткий кэш (2 мин) убирает повторный запрос. */
+suspend fun Repository.profile(user: String): JSONObject {
+    profiles[user]?.takeIf { System.currentTimeMillis() - it.first < 120_000 }?.let { return it.second }
+    return api.obj("/profile?user=${enc(user)}").also { profiles[user] = System.currentTimeMillis() to it }
+}
+fun forgetProfile(user: String) { profiles.remove(user) }
 suspend fun Repository.updateProfileDetails(change: JSONObject) { api.call("/profile/details", "PATCH", change) }
 
 // ---------- геопозиция в реальном времени (location.js) ----------
@@ -240,9 +267,7 @@ private fun point(lat: Double, lng: Double, acc: Int) = JSONObject().put("lat", 
 
 /** Трансляция геопозиции: точка шифруется так же, как обычная геопозиция в зашифрованном чате. */
 suspend fun Repository.sendLiveLocation(chat: String, lat: Double, lng: Double, acc: Int, seconds: Int): Message {
-    val m = postText(chat, point(lat, lng, acc), JSONObject().put("live", seconds), kind = "location")
-    runCatching { loadMessages(chat) }
-    return m
+    return postText(chat, point(lat, lng, acc), JSONObject().put("live", seconds), kind = "location")
 }
 suspend fun Repository.updateLiveLocation(m: Message, lat: Double, lng: Double, acc: Int) {
     val text = point(lat, lng, acc)
@@ -303,15 +328,14 @@ suspend fun Repository.pollComments(id: String): List<PollComment> = (api.call("
 // ---------- сезоны: Хэллоуин и Новый год (server/halloween.js, server/newyear.js) ----------
 
 suspend fun Repository.sendTreat(chat: String) {
-    api.call("/chats/${enc(chat)}/messages", "POST", JSONObject().put("kind", "treat").put("body", "").put("clientMessageId", java.util.UUID.randomUUID().toString()))
-    runCatching { loadMessages(chat) }
+    acceptSent(chat, api.call("/chats/${enc(chat)}/messages", "POST", JSONObject().put("kind", "treat").put("body", "").put("clientMessageId", java.util.UUID.randomUUID().toString())))
 }
 
 /** choice: treat или trick. Возвращает итог игры (result: emoji, text, kind). */
 suspend fun Repository.playTreat(m: Message, choice: String): JSONObject? {
     api.call("/messages/${enc(m.id)}/treat", "POST", JSONObject().put("choice", choice))
     val played = api.obj("/messages/${enc(m.id)}")
-    runCatching { loadMessages(m.chatId) }
+    runCatching { reloadMessage(m.chatId, m.id) }
     return played.optJSONObject("game")?.optJSONObject("result")
 }
 

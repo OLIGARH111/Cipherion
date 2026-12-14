@@ -26,6 +26,10 @@ class CipherionApp : Application() {
             .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.2).build() }
             .diskCache { DiskCache.Builder().directory(cacheDir.resolve("images")).maxSizeBytes(150L * 1024 * 1024).build() }
             .respectCacheHeaders(false)
+            .components {
+                add(coil.decode.SvgDecoder.Factory())
+                add(if (android.os.Build.VERSION.SDK_INT >= 28) coil.decode.ImageDecoderDecoder.Factory() else coil.decode.GifDecoder.Factory())
+            }
             .crossfade(true)
             .build()
         Notifications.setup(this)

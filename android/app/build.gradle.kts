@@ -82,6 +82,11 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
+    // Стикеры Cipherion — SVG, загруженные анимации — GIF/WebP.
+    implementation("io.coil-kt:coil-svg:2.7.0")
+    implementation("io.coil-kt:coil-gif:2.7.0")
+    // Размытие того, что под стеклом (backdrop-filter: blur на сайте); до Android 12 — полупрозрачная заливка.
+    implementation("dev.chrisbanes.haze:haze:1.1.1")
     implementation("androidx.glance:glance-appwidget:1.1.1")
     val camerax = "1.4.1"
     implementation("androidx.camera:camera-camera2:$camerax")

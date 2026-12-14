@@ -57,9 +57,13 @@ fun StoryViewer(stories: List<Story>, onClose: () -> Unit) {
     var paused by remember { mutableStateOf(false) }
     BackHandler(onBack = onClose)
     LaunchedEffect(story.id) { CipherionApp.repo.viewStory(story); progress.snapTo(0f) }
-    LaunchedEffect(story.id, paused) {
-        if (paused) return@LaunchedEffect
-        progress.animateTo(1f, tween(((1f - progress.value) * 6000).toInt().coerceAtLeast(1), easing = LinearEasing))
+    // Видео-история идёт столько, сколько длится ролик (до минуты), и ждёт, пока файл загрузится.
+    val isVideo = story.media != null && story.kind == "video"
+    var videoMs by remember(story.id) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(story.id, paused, videoMs) {
+        if (paused || isVideo && videoMs == null) return@LaunchedEffect
+        val total = if (isVideo) (videoMs ?: 6000).coerceIn(1000, 60_000) else 6000
+        progress.animateTo(1f, tween(((1f - progress.value) * total).toInt().coerceAtLeast(1), easing = LinearEasing))
         if (index < stories.lastIndex) index++ else onClose()
     }
     Box(Modifier.fillMaxSize().background(Color.Black).pointerInput(stories) {
@@ -67,7 +71,8 @@ fun StoryViewer(stories: List<Story>, onClose: () -> Unit) {
     }) {
         val bg = parseColor(story.background, Color(0xFF153D32))
         Box(Modifier.fillMaxSize().background(bg), contentAlignment = Alignment.Center) {
-            if (story.media != null) AsyncImage(CipherionApp.repo.api.mediaUrl(story.media, preview = story.kind != "photo"), null, imageLoader = CipherionApp.images,
+            if (isVideo) StoryVideo(story.media!!, paused, onReady = { videoMs = it })
+            else if (story.media != null) AsyncImage(CipherionApp.repo.api.mediaUrl(story.media), null, imageLoader = CipherionApp.images,
                 contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
             if (story.caption.isNotBlank()) Text(story.caption, color = parseColor(story.color, Color.White), fontSize = if (story.media == null) 26.sp else 16.sp,
                 textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold,
@@ -93,5 +98,77 @@ fun StoryViewer(stories: List<Story>, onClose: () -> Unit) {
             }
         }
         StoryFooter(story, Modifier.align(Alignment.BottomCenter), onPause = { paused = it }, onDeleted = { if (stories.size <= 1) onClose() else if (index < stories.lastIndex) index++ else index-- })
+    }
+}
+
+
+/** Скачанные видео историй: один файл на историю, живут не дольше двух суток. */
+private fun storyFile(media: String): java.io.File {
+    val dir = CipherionApp.instance.cacheDir.resolve("stories").apply { mkdirs() }
+    val old = System.currentTimeMillis() - 2 * 86_400_000L
+    dir.listFiles()?.forEach { if (it.lastModified() < old) it.delete() }
+    return dir.resolve(media.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".mp4")
+}
+
+/**
+ * Видео истории. Файл скачивается один раз и играет из кэша: повторный просмотр и прокрутка
+ * не тянут его с сервера заново (MediaPlayer по сети при каждом круге запрашивал бы его снова).
+ * Картинка — через TextureView: VideoView (SurfaceView) внутри Compose часто остаётся чёрным.
+ */
+@Composable
+private fun StoryVideo(media: String, paused: Boolean, onReady: (Int) -> Unit) {
+    var file by remember(media) { mutableStateOf<java.io.File?>(null) }
+    var failed by remember(media) { mutableStateOf(false) }
+    var player by remember(media) { mutableStateOf<android.media.MediaPlayer?>(null) }
+    var shown by remember(media) { mutableStateOf(false) }
+    LaunchedEffect(media) {
+        val target = storyFile(media)
+        if (target.length() > 0) { file = target; return@LaunchedEffect }
+        runCatching {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val url = CipherionApp.repo.api.mediaUrl(media, preview = false)
+                CipherionApp.repo.api.client.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { res ->
+                    if (!res.isSuccessful) error("HTTP " + res.code)
+                    val part = java.io.File(target.path + ".part")
+                    part.outputStream().use { out -> res.body!!.byteStream().copyTo(out) }
+                    part.renameTo(target)
+                }
+            }
+        }.onSuccess { file = target }.onFailure { failed = true }
+    }
+    // Если видео не загрузилось, история всё равно идёт дальше.
+    LaunchedEffect(failed) { if (failed) onReady(4000) }
+    LaunchedEffect(paused, player) { player?.let { p -> runCatching { if (paused) p.pause() else if (!p.isPlaying) p.start() } } }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val f = file
+        if (f != null) androidx.compose.ui.viewinterop.AndroidView({ ctx ->
+            android.view.TextureView(ctx).apply {
+                surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
+                    override fun onSurfaceTextureAvailable(st: android.graphics.SurfaceTexture, w: Int, h: Int) {
+                        val mp = android.media.MediaPlayer()
+                        runCatching {
+                            mp.setDataSource(f.path); mp.setSurface(android.view.Surface(st))
+                            mp.setOnPreparedListener { p ->
+                                // Вписываем кадр в экран с сохранением пропорций.
+                                val vw = p.videoWidth.toFloat(); val vh = p.videoHeight.toFloat()
+                                if (vw > 0 && vh > 0 && width > 0 && height > 0) {
+                                    val k = minOf(width / vw, height / vh)
+                                    setTransform(android.graphics.Matrix().apply { setScale(vw * k / width, vh * k / height, width / 2f, height / 2f) })
+                                }
+                                p.isLooping = true; p.start(); player = p; onReady(p.duration)
+                            }
+                            mp.setOnInfoListener { _, what, _ -> if (what == android.media.MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) shown = true; false }
+                            mp.setOnErrorListener { _, _, _ -> failed = true; f.delete(); true }
+                            mp.prepareAsync()
+                        }.onFailure { failed = true; mp.release() }
+                    }
+                    override fun onSurfaceTextureSizeChanged(st: android.graphics.SurfaceTexture, w: Int, h: Int) {}
+                    override fun onSurfaceTextureDestroyed(st: android.graphics.SurfaceTexture): Boolean { player?.release(); player = null; return true }
+                    override fun onSurfaceTextureUpdated(st: android.graphics.SurfaceTexture) {}
+                }
+            }
+        }, Modifier.fillMaxSize())
+        if (failed) Text("Не удалось загрузить видео", color = Color.White, fontSize = 14.sp)
+        else if (!shown) androidx.compose.material3.CircularProgressIndicator(color = Color.White, modifier = Modifier.size(36.dp))
     }
 }

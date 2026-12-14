@@ -164,7 +164,8 @@ class Repository(private val context: Context) {
         _adding.value = false; addingFrom = null
         scope.launch { runCatching { refreshMe() }.onFailure { if ((it as? ApiException)?.status == 401) signedOut() } }
         scope.launch { runCatching { ensureDevice() } }
-        scope.launch { runCatching { refreshChats() } }
+        // Список чатов загрузит первое подключение к событиям (onReady); если оно не удалось — через 8 с.
+        scope.launch { kotlinx.coroutines.delay(8_000); if (lastFullRefresh == 0L) runCatching { refreshChats() } }
         events.start()
     }
 
@@ -240,12 +241,139 @@ class Repository(private val context: Context) {
 
     // ---------- события ----------
 
-    private suspend fun onReady() {
-        // После переподключения — догрузить то, что пришло, пока связи не было.
-        runCatching { refreshChats() }
-        runCatching { loadStories() }
-        visibleChat?.let { runCatching { loadMessages(it) } }
+    private suspend fun onReady(info: JSONObject) {
+        // После переподключения догружаем только пропущенное (/api/sync с курсора), а не весь список
+        // чатов с участниками. Полная перезагрузка — при первом подключении, если курсора нет
+        // или пропущено слишком много, и не реже раза в 30 минут.
+        val cursor = if (info.has("cursor")) info.optLong("cursor", -1) else -1
+        val now = System.currentTimeMillis()
+        val synced = cursor >= 0 && syncCursor >= 0 && now - lastFullRefresh < 30 * 60_000L && runCatching { syncSince(syncCursor) }.getOrDefault(false)
+        if (!synced) {
+            freshChats.clear()
+            runCatching { refreshChats() }
+            visibleChat?.let { runCatching { loadMessages(it) } }
+        }
+        if (cursor >= 0) syncCursor = cursor
+        // Истории сами приходят событием «stories»; при переподключении — не чаще раза в 10 минут.
+        if (now - lastStories > 10 * 60_000L) runCatching { loadStories() }
         Calls.reconnect()
+    }
+
+    // ---------- экономия трафика ----------
+
+    /** Чаты, чьи сообщения в памяти актуальны: загружены в этом запуске и дальше обновляются событиями. */
+    private val freshChats: MutableSet<String> = java.util.Collections.newSetFromMap(ConcurrentHashMap())
+    @Volatile private var syncCursor = -1L
+    @Volatile private var lastFullRefresh = 0L
+    @Volatile private var lastStories = 0L
+    private val refreshedAt = ConcurrentHashMap<String, Long>()
+    private val refreshJobs = ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+
+    /** Пропущенные сообщения с курсора. false — если пропущено слишком много и нужна полная загрузка. */
+    private suspend fun syncSince(after: Long): Boolean {
+        var cur = after
+        val touched = LinkedHashSet<String>()
+        for (page in 0 until 3) {
+            val r = api.obj("/sync?after=$cur")
+            val events = r.optJSONArray("events") ?: JSONArray()
+            for (i in 0 until events.length()) {
+                val e = events.optJSONObject(i) ?: continue
+                val chat = e.optString("chat_id").ifBlank { null } ?: continue
+                val raw = e.optJSONObject("message") ?: continue
+                touched += chat
+                if (_messages.value.containsKey(chat)) runCatching { upsert(chat, listOf(reveal(JSONObject(raw.toString())))) }
+            }
+            cur = r.optLong("cursor", cur)
+            if (!r.optBoolean("hasMore")) {
+                // Строки затронутых чатов (последнее сообщение, счётчики) — по одной, без всего списка.
+                if (touched.size > 12) return false
+                touched.forEach { chat -> if (chat !in _messages.value) freshChats.remove(chat); refreshChat(chat) }
+                return true
+            }
+        }
+        return false
+    }
+
+    /** Обновить строку чата позже, собрав несколько поводов в один запрос (не чаще раза в [gap] мс на чат). */
+    private fun refreshChatSoon(chatId: String, gap: Long = 15_000) {
+        if (chatId.isBlank() || refreshJobs[chatId]?.isActive == true) return
+        val since = System.currentTimeMillis() - (refreshedAt[chatId] ?: 0L)
+        refreshJobs[chatId] = scope.launch {
+            kotlinx.coroutines.delay(if (since >= gap) 1_500 else gap - since)
+            refreshJobs.remove(chatId)
+            refreshChat(chatId)
+        }
+    }
+
+    /** Новое сообщение меняет строку чата прямо на телефоне — без запроса чата со всеми участниками. */
+    private suspend fun touchChat(chatId: String, raw: JSONObject, fresh: Boolean) {
+        val user = me?.id ?: return
+        val row = rawChats[chatId] ?: run { refreshChat(chatId); return }
+        val plain = runCatching { revealRaw(JSONObject(raw.toString())) }.getOrNull() ?: return
+        val last = row.optJSONObject("last")
+        if (last == null || last.optString("id") == plain.optString("id") || plain.optLong("created") >= last.optLong("created")) row.put("last", plain)
+        if (fresh && plain.optString("user_id") != user && !plain.optBoolean("deleted") && !(visibleChat == chatId && foreground)) {
+            row.put("unread", row.optInt("unread") + 1)
+            if (plain.optBoolean("mentioned")) row.put("mentions", row.optInt("mentions") + 1)
+        }
+        replaceRow(chatId, row)
+    }
+
+    private fun replaceRow(chatId: String, row: JSONObject) {
+        val user = me?.id ?: return
+        val c = runCatching { Chat.parse(row, user) }.getOrNull() ?: return
+        _chats.update { l -> (l.filterNot { it.id == chatId } + c).sortedByDescending { it.sortTime } }
+        saveChats()
+    }
+
+    /** Отметка о прочтении меняет строку чата на месте, без запроса (раньше каждая перезагружала чат со всеми участниками). */
+    private fun applyReceipt(d: JSONObject) {
+        val chatId = d.optString("chat")
+        val read = d.optLong("read")
+        if (read <= 0) return // «доставлено» на экране не показывается — запрос не нужен
+        if (d.optString("user") == me?.id) {
+            val row = rawChats[chatId] ?: return
+            if (read >= (row.optJSONObject("last")?.optLong("created") ?: 0L)) { row.put("unread", 0); row.put("mentions", 0); replaceRow(chatId, row) }
+            return
+        }
+        // Как сайт (app.js, событие receipt): время прочтения участника меняется на месте.
+        val row = rawChats[chatId] ?: return
+        val members = row.optJSONArray("members") ?: return
+        var changed = false
+        for (i in 0 until members.length()) {
+            val m = members.optJSONObject(i) ?: continue
+            if (m.optString("user_id") == d.optString("user") && m.optLong("read_at") < read) { m.put("read_at", read); changed = true }
+        }
+        if (changed) replaceRow(chatId, row)
+    }
+
+    /** Черновик с другого устройства: меняем строку на месте. */
+    private fun applyDraft(d: JSONObject) {
+        val chatId = d.optString("chat")
+        val row = rawChats[chatId] ?: return
+        val body = d.optString("body")
+        if (body.isBlank()) row.remove("draft") else row.put("draft", JSONObject().put("body", body).put("updated", d.optLong("updated")))
+        replaceRow(chatId, row)
+    }
+
+    /** Ответ сервера на отправку: сообщение сразу в ленту и в строку чата, без перезагрузки чата. */
+    internal suspend fun acceptSent(chat: String, response: Any?) {
+        val o = (response as? JSONObject)?.takeIf { it.has("id") && it.has("chat_id") }
+        if (o == null) { runCatching { loadMessages(chat) }; refreshChat(chat); return }
+        runCatching { upsert(chat, listOf(reveal(JSONObject(o.toString())))) }
+        runCatching { touchChat(chat, o, fresh = false) }
+    }
+
+    /** Одно сообщение после действия с ним (голос, чек-лист, игра) — вместо перезагрузки 60 последних. */
+    suspend fun reloadMessage(chat: String, id: String) {
+        val o = runCatching { api.obj("/messages/${enc(id)}") }.getOrNull()
+        if (o != null && o.has("id")) upsert(chat, listOf(reveal(o))) else loadMessages(chat)
+    }
+
+    /** Сообщения открытого чата: из памяти, если они актуальны, иначе с сервера. */
+    suspend fun ensureMessages(chat: String) {
+        if (chat in freshChats && _messages.value.containsKey(chat) && events.state.value == Events.State.ONLINE) return
+        loadMessages(chat)
     }
 
     private suspend fun onEvent(name: String, data: JSONObject) {
@@ -260,26 +388,27 @@ class Repository(private val context: Context) {
                     val m = reveal(raw)
                     val existed = _messages.value[chatId]?.any { it.id == m.id || (m.clientId != null && it.clientId == m.clientId) } == true
                     upsert(chatId, listOf(m))
-                    refreshChat(chatId)
+                    touchChat(chatId, raw, fresh = !existed)
                     if (!existed && !m.deleted && m.userId != me?.id) {
                         if (visibleChat == chatId && foreground) markRead(chatId, m.id)
                         else onIncoming?.invoke(_chats.value.firstOrNull { it.id == chatId }, m)
                     }
                 } else if (data.has("id")) {
-                    runCatching { loadMessages(chatId) }
-                    refreshChat(chatId)
+                    if (_messages.value.containsKey(chatId)) runCatching { reloadMessage(chatId, data.optString("id")) }
+                    refreshChatSoon(chatId, 3_000)
                 }
                 _typing.update { it - chatId }
             }
-            "receipt" -> refreshChat(data.optString("chat"))
+            "receipt" -> applyReceipt(data)
             "typing" -> {
                 val chat = data.optString("chat")
                 if (data.optString("user") != me?.id) _typing.update { it + (chat to (data.optString("name") to System.currentTimeMillis())) }
             }
-            "refresh", "chat-cleared", "draft" -> data.optString("chat").ifBlank { null }?.let { refreshChat(it) } ?: refreshChats()
+            "draft" -> applyDraft(data)
+            "refresh", "chat-cleared" -> data.optString("chat").ifBlank { null }?.let { if (name == "chat-cleared") { freshChats.remove(it); refreshChat(it) } else refreshChatSoon(it, 3_000) } ?: refreshChats()
             "chat-deleted" -> { val id = data.optString("chat"); _chats.update { list -> list.filterNot { it.id == id } }; saveChats() }
             "profile-updated", "settings" -> runCatching { refreshMe() }
-            "stories" -> runCatching { loadStories() }
+            "stories" -> refreshStoriesSoon()
         }
     }
 
@@ -498,7 +627,7 @@ class Repository(private val context: Context) {
         val p = m.poll ?: return
         val choices = if (p.multiple) (if (choice in p.mine) p.mine - choice else p.mine + choice) else listOf(choice)
         api.call("/messages/${enc(m.id)}/vote", "POST", JSONObject().put("choices", JSONArray(choices)))
-        runCatching { loadMessages(m.chatId) }
+        runCatching { reloadMessage(m.chatId, m.id) }
     }
 
     /**
@@ -516,9 +645,7 @@ class Repository(private val context: Context) {
             val numbered = JSONArray((1..options.length()).map { it.toString() })
             body.put("e2e", envelope.toJson()).put("poll", JSONObject(poll.toString()).put("options", numbered).put("description", "").put("explanation", ""))
         } else body.put("body", question).put("poll", poll)
-        api.call("/chats/${enc(chat)}/messages", "POST", body)
-        runCatching { loadMessages(chat) }
-        refreshChat(chat)
+        acceptSent(chat, api.call("/chats/${enc(chat)}/messages", "POST", body))
     }
 
     // ---------- стикеры (public/sticker-panel.js) ----------
@@ -551,9 +678,7 @@ class Repository(private val context: Context) {
             val content = JSONObject().put("b", "").put("t", System.currentTimeMillis()).put("s", id)
             body.put("e2e", withContext(Dispatchers.Default) { E2E.seal(chat, plan.first.id!!, plan.first.ecdsa, plan.second, content) }.toJson())
         } else body.put("sticker", id)
-        api.call("/stickers/send", "POST", body)
-        runCatching { loadMessages(chat) }
-        refreshChat(chat)
+        acceptSent(chat, api.call("/stickers/send", "POST", body))
     }
 
     data class Reader(val name: String, val avatar: String?, val at: Long)
@@ -570,7 +695,7 @@ class Repository(private val context: Context) {
     /** Отметить пункт чек-листа (public/checklists.js). */
     suspend fun toggleChecklist(m: Message, item: Int) {
         api.call("/polls/${enc(m.id)}/check", "POST", JSONObject().put("item", item).put("done", m.poll?.done?.containsKey(item) != true))
-        runCatching { loadMessages(m.chatId) }
+        runCatching { reloadMessage(m.chatId, m.id) }
     }
 
     /** Одна точка геопозиции: тело {"lat","lng","acc"}; в зашифрованном чате запечатывается как текст. */
@@ -607,7 +732,15 @@ class Repository(private val context: Context) {
 
     // ---------- истории ----------
 
+    private var storiesJob: kotlinx.coroutines.Job? = null
+    /** Несколько событий «stories» подряд — одна загрузка. */
+    private fun refreshStoriesSoon() {
+        if (storiesJob?.isActive == true) return
+        storiesJob = scope.launch { kotlinx.coroutines.delay(2_000); runCatching { loadStories() } }
+    }
+
     suspend fun loadStories() {
+        lastStories = System.currentTimeMillis()
         val a = api.arr("/api/stories")
         _stories.value = (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(Story::parse) }
         _storyEvent.value = runCatching { (api.call("/api/stories/event") as? JSONObject)?.let { StoryEvent(it.optString("title"), it.optString("emoji", "✨"), it.optString("text")) } }.getOrNull()
@@ -637,11 +770,13 @@ class Repository(private val context: Context) {
         rawChats.clear()
         for (o in list) { o.optJSONObject("last")?.let { o.put("last", revealRaw(it)) }; rawChats[o.optString("id")] = o }
         _chats.value = list.map { Chat.parse(it, user) }.sortedByDescending { it.sortTime }
+        lastFullRefresh = System.currentTimeMillis()
         saveChats()
     }
 
     private fun refreshChat(chatId: String) {
         if (chatId.isBlank()) return
+        refreshedAt[chatId] = System.currentTimeMillis()
         scope.launch {
             runCatching {
                 val user = me?.id ?: return@launch
@@ -710,6 +845,7 @@ class Repository(private val context: Context) {
             all + (chat to (list + pending))
         }
         _hasOlder.update { it + (chat to (list.size >= 60)) }
+        freshChats += chat
         saveMessages(chat)
     }
 
@@ -798,7 +934,7 @@ class Repository(private val context: Context) {
             if (envelope != null) { r.put("body", m.body); r.put("_enc", true); r.remove("e2e"); meta?.let { r.put("_file", it.toJson()) }; m.wave?.let { r.put("wave", it) } }
             val sent = Message.parse(r).let { if (m.localPath != null) it.copy(localPath = m.localPath, localType = m.localType) else it }
             upsert(chat, listOf(sent))
-            refreshChat(chat)
+            runCatching { touchChat(chat, r, fresh = false) }
         } catch (e: Exception) {
             _messages.update { all -> all + (chat to all[chat].orEmpty().map { if (it.clientId == m.clientId) it.copy(state = SendState.FAILED) else it }) }
         }

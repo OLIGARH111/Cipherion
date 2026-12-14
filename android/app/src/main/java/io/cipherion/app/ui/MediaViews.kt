@@ -3,6 +3,7 @@ package io.cipherion.app.ui
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.widget.VideoView
@@ -114,24 +115,37 @@ fun PhotoContent(m: Message, maxW: Dp, onOpen: () -> Unit) {
 
 private val frames = ConcurrentHashMap<String, Bitmap>()
 
-/** Первый кадр видео (обложка), у зашифрованного — из расшифрованного файла. */
+/** Кадры-обложки хранятся на диске: каждое видео дёргается с сервера ради кадра один раз. */
+private fun frameFile(key: String) = File(File(CipherionApp.instance.cacheDir, "frames").apply { mkdirs() },
+    java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }.take(32) + ".jpg")
+
+/**
+ * Первый кадр видео (обложка). Трафик: зашифрованное видео ради обложки не скачивается — кадр берётся,
+ * только когда файл уже есть на телефоне; открытое читается с сервера частично (Range), один раз.
+ */
 @Composable
 fun rememberVideoFrame(m: Message): Bitmap? {
     val key = m.mediaId ?: m.localPath ?: m.id
     var frame by remember(key) { mutableStateOf(frames[key]) }
-    val (file, _) = rememberLocalFile(m, enabled = m.sealedMedia || m.localPath != null)
+    val (file, _) = rememberLocalFile(m, enabled = m.localPath != null)
     LaunchedEffect(key, file) {
         if (frame != null) return@LaunchedEffect
         frame = withContext(Dispatchers.IO) {
+            val disk = frameFile(key)
+            if (disk.exists()) BitmapFactory.decodeFile(disk.path)?.let { return@withContext it }
             runCatching {
                 val r = MediaMetadataRetriever()
                 try {
                     if (file != null) r.setDataSource(file.path)
-                    else if (m.mediaId != null) { val url = CipherionApp.repo.api.mediaUrl(m.mediaId, preview = false); r.setDataSource(url, CipherionApp.repo.api.authHeaders(url)) }
+                    else if (m.mediaId != null && !m.sealedMedia) { val url = CipherionApp.repo.api.mediaUrl(m.mediaId, preview = false); r.setDataSource(url, CipherionApp.repo.api.authHeaders(url)) }
                     else return@runCatching null
-                    r.getFrameAtTime(100_000)
+                    r.getFrameAtTime(100_000)?.let { b ->
+                        // Обложке хватит 480 px — меньше памяти и места на диске.
+                        val k = minOf(1f, 480f / maxOf(b.width, b.height))
+                        if (k < 1f) Bitmap.createScaledBitmap(b, (b.width * k).toInt(), (b.height * k).toInt(), true) else b
+                    }
                 } finally { r.release() }
-            }.getOrNull()
+            }.getOrNull()?.also { b -> runCatching { disk.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 80, it) } } }
         }?.also { frames[key] = it }
     }
     return frame
@@ -172,6 +186,8 @@ fun VideoContent(m: Message, maxW: Dp, round: Boolean, onOpen: () -> Unit) {
         Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0x99000000)), contentAlignment = Alignment.Center) {
             Icon(Icons.Filled.PlayArrow, "Воспроизвести", tint = Color.White, modifier = Modifier.size(32.dp))
         }
+        if (!round && m.shownSize > 0) Text(mb(m.shownSize), color = Color.White, fontSize = 12.sp,
+            modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x99000000)).padding(horizontal = 6.dp, vertical = 2.dp))
     }
 }
 

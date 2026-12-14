@@ -101,7 +101,8 @@ fun RoundNote(m: Message, onLong: () -> Unit) {
     val c = LocalCipher.current
     val key = m.clientId ?: m.id
     val active = ActiveRound.key == key
-    val (file, failed) = rememberLocalFile(m)
+    // Трафик: кружок скачивается по касанию; уже скачанные крутятся в ленте сами.
+    val (file, failed) = rememberLocalFile(m, enabled = active)
     val frame = rememberVideoFrame(m)
     val screen = LocalConfiguration.current.screenWidthDp
     val size by animateDpAsState(if (active) minOf(340, screen - 72).dp else 200.dp, tween(260), label = "round")
@@ -164,6 +165,12 @@ fun RoundNote(m: Message, onLong: () -> Unit) {
                     }
                 }
             }, Modifier.fillMaxSize())
+            if (file == null && !failed) {
+                if (active) androidx.compose.material3.CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(34.dp))
+                else Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0x99000000)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.PlayArrow, "Воспроизвести", tint = Color.White, modifier = Modifier.size(32.dp))
+                }
+            }
             if (failed && file == null) Text("Видео недоступно", color = Color.White.copy(alpha = .72f), fontSize = 13.sp)
             if (active && paused) Box(Modifier.size(56.dp).clip(CircleShape).background(Color(0x99000000)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.PlayArrow, "Продолжить", tint = Color.White, modifier = Modifier.size(34.dp))
@@ -186,7 +193,7 @@ fun RoundNote(m: Message, onLong: () -> Unit) {
  */
 @SuppressLint("MissingPermission")
 @Composable
-fun RoundRecorder(target: File, onClose: () -> Unit, onDone: (File) -> Unit) {
+fun RoundRecorder(target: File, held: Boolean = false, command: String? = null, cancelling: Boolean = false, onClose: () -> Unit, onDone: (File) -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
     val c = LocalCipher.current
@@ -208,6 +215,13 @@ fun RoundRecorder(target: File, onClose: () -> Unit, onDone: (File) -> Unit) {
 
     fun stop(send: Boolean) { finishing = send; recording?.stop(); recording = null; if (!send) onClose() }
     BackHandler { stop(false) }
+    // Запись удержанием кнопки в чате: отпустили — отправить, увели влево — отменить.
+    LaunchedEffect(command) {
+        when (command) {
+            "send" -> if (recording != null && elapsed > 700) stop(true) else { if (allowed) toastText(context, "Слишком короткий кружок"); stop(false) }
+            "cancel" -> stop(false)
+        }
+    }
 
     DisposableEffect(allowed, front) {
         if (!allowed) return@DisposableEffect onDispose {}
@@ -258,7 +272,9 @@ fun RoundRecorder(target: File, onClose: () -> Unit, onDone: (File) -> Unit) {
                     Text(clock(elapsed.toInt()), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     Text("Видеосообщение до 1 минуты", color = Color.White.copy(alpha = .7f), fontSize = 13.sp)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (held) Text(if (cancelling) "Отпустите — кружок удалится" else "Отпустите, чтобы отправить · ‹ влево — отмена",
+                    color = if (cancelling) Color(0xFFFF6B6B) else Color.White.copy(alpha = .85f), fontSize = 14.sp)
+                else Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
                     RecorderButton(Icons.Outlined.Close, "Отмена", Color.White.copy(alpha = .16f)) { stop(false) }
                     RecorderButton(Icons.AutoMirrored.Filled.Send, "Отправить", c.accent, big = true) { if (elapsed > 700) stop(true) }
                     RecorderButton(Icons.Outlined.Cameraswitch, "Камера", Color.White.copy(alpha = .16f)) { recording?.stop(); recording = null; finishing = false; started = 0L; elapsed = 0f; capture = null; front = !front }

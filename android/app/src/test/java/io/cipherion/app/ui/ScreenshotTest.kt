@@ -28,8 +28,8 @@ class ScreenshotTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val now = System.currentTimeMillis()
-    private val me = User("me", "alex", "Алекс", null)
-    private val anna = User("anna", "anna", "Анна Смирнова", null, online = true)
+    private val me = User("me", "alex", "Алекс", null, vip = true, vipBadge = "💎")
+    private val anna = User("anna", "anna", "Анна Смирнова", null, online = true, vip = true, vipBadge = "✦")
     private val max = User("max", "max", "Максим", null, lastSeen = now - 20 * 60_000)
 
     private fun msg(id: String, chat: String, from: User, text: String, ago: Long, enc: Boolean = true, reply: String? = null, reactions: List<Pair<String, Int>> = emptyList(), state: SendState = SendState.SENT) =
@@ -44,7 +44,7 @@ class ScreenshotTest {
         Chat("c2", "group", "Команда Cipherion", null, msg("g1", "c2", anna, "Сборка для Android готова", 90_000), 2, 0, false, true, 0,
             listOf(Member(me, "owner", now), Member(anna, "member", 0), Member(max, "member", 0)), 3, null, false),
         Chat("c1", "direct", "Анна Смирнова", null, msg("m9", "c1", anna, "До встречи в 7! 🎉", 120_000), 3, 0, false, true, 0,
-            listOf(Member(me, "member", now - 600_000), Member(anna, "member", now)), 2, null, false),
+            listOf(Member(me, "member", now - 600_000), Member(anna, "member", now)), 2, null, false, vipBadge = "✦"),
         Chat("c3", "direct", "Cipherion", null, msg("n1", "c3", cip, "Добро пожаловать в Cipherion! 👋 Это официальный канал новостей", 150_000, enc = false), 1, 0, false, true, 0,
             listOf(Member(me, "member", 0), Member(cip, "member", now)), 2, null, true),
     )

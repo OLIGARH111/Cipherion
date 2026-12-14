@@ -134,7 +134,10 @@ fun SettingsTab() {
                         else Icon(Icons.Outlined.PhotoCamera, "Изменить фото", tint = c.onAccent, modifier = Modifier.size(16.dp))
                     }
                 }
-                Text(me?.name ?: "", color = c.text, fontSize = 20.sp, fontWeight = FontWeight(650), modifier = Modifier.padding(top = 12.dp))
+                Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(me?.name ?: "", color = c.text, fontSize = 20.sp, fontWeight = FontWeight(650), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    NameBadges(me?.verified == true, me?.vipBadge, 17.sp)
+                }
                 Text("@" + (me?.username ?: ""), color = c.muted, fontSize = 13.sp)
                 me?.bio?.let { Text(it, color = c.text.copy(alpha = .85f), fontSize = 14.sp, textAlign = TextAlign.Center, lineHeight = 19.sp, modifier = Modifier.padding(top = 10.dp)) }
                 GlassAction(Icons.Outlined.Edit, "Изменить профиль") { editing = true }
