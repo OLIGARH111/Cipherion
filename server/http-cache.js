@@ -13,10 +13,11 @@ export function encodingFor(acceptEncoding, type) {
   return accepted.includes('br') ? 'br' : accepted.includes('gzip') ? 'gzip' : null;
 }
 
-// Static files are compressed once at maximum quality; dynamic JSON uses fast settings.
+// Static files are compressed once at maximum quality. Dynamic JSON uses brotli 5: a few percent smaller
+// than 4 for chat lists and message pages at a still small CPU cost (each answer is at most a few hundred KB).
 export function compress(body, encoding, fast = false) {
   if (encoding === 'br') return brotliCompressSync(body, {params: {
-    [constants.BROTLI_PARAM_QUALITY]: fast ? 4 : 11,
+    [constants.BROTLI_PARAM_QUALITY]: fast ? 5 : 11,
     [constants.BROTLI_PARAM_SIZE_HINT]: body.length,
   }});
   return gzipSync(body, {level: fast ? 6 : 9});

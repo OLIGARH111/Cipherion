@@ -36,3 +36,25 @@ async function transcode(file,run,timeout){
     return {type:'video/mp4',size};
   }catch{await unlink(output).catch(()=>{});return null;}
 }
+
+// One small frame of a video (about 20-40 KB), shown in chat bubbles in place of the video itself:
+// without it every bubble downloads the start of the file just to draw its first frame. Shares the
+// ffmpeg queue; any failure simply leaves the video without a poster.
+const POSTER_SIDE=480;
+export function makePoster(file,output,{run=exec,timeout=15_000}={}){
+  const job=queue.then(()=>poster(file,output,run,timeout));
+  queue=job.catch(()=>{});
+  return job;
+}
+
+async function poster(file,output,run,timeout){
+  try{
+    await run('ffmpeg',['-v','error','-y','-protocol_whitelist','file','-ss','0.1','-i',file,'-frames:v','1',
+      '-vf',`scale=w='min(${POSTER_SIDE},iw)':h='min(${POSTER_SIDE},ih)':force_original_aspect_ratio=decrease`,
+      '-q:v','6','-f','image2','-c:v','mjpeg',output],{timeout,maxBuffer:1_000_000});
+    const size=(await stat(output)).size;
+    if(size>0&&size<=200*1024)return {type:'image/jpeg',size};
+  }catch{}
+  await unlink(output).catch(()=>{});
+  return null;
+}

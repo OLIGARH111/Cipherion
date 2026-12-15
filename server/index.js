@@ -50,7 +50,9 @@ import { database, databaseConfig } from './db.js';
 import { createStaticFiles, createAppShell, encodingFor, compress, etagMatches, eventStream } from './http-cache.js';
 import { createTraffic } from './traffic.js';
 import { createPacer, throttle } from './pacer.js';
-import { compressVideo } from './video-compress.js';
+import { compressVideo, makePoster } from './video-compress.js';
+import { createPosterBackfill } from './poster-backfill.js';
+import { wantsCompact, packMessages } from './compact-messages.js';
 import { allowed, defaults, adminPermissions, memberPermissions } from './permissions.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -138,11 +140,17 @@ function messageExtras(rows, viewer) {
 }
 // A message created a moment ago has no reactions and no story link yet.
 const freshMessage = { reactions: () => [], mine: () => null, story: () => false, comments: () => 0, grant: () => null };
+// Videos say whether a poster frame exists, so the app can show it instead of loading the video.
+function mediaView(mediaId){
+  const media=one('SELECT id,name,type,size FROM media WHERE id=?',mediaId);
+  if(media&&/^video\//.test(media.type)&&one("SELECT 1 n FROM media_objects WHERE namespace='previews' AND media_id=? AND status='ready'",mediaId))media.poster=true;
+  return media;
+}
 function message(row, viewer, extras) {
   row={...row,clientMessageId:row.client_id,serverMessageId:row.id,status:'sent'};
   const author = publicUser(one('SELECT * FROM users WHERE id=?', row.user_id), viewer);
   if (row.deleted) return { id: row.id, chat_id: row.chat_id, user_id: row.user_id, created: row.created, client_id:row.client_id,clientMessageId:row.client_id,serverMessageId:row.id,status:'sent', deleted: true, author };
-  const result = { ...row, author, reactions:extras?extras.reactions(row.id):social.reactions(row.id), myReaction:extras?extras.mine(row.id):one('SELECT emoji FROM reactions WHERE message_id=? AND user_id=?',row.id,viewer)?.emoji||null, media: row.media_id ? one('SELECT id,name,type,size FROM media WHERE id=?', row.media_id) : null };
+  const result = { ...row, author, reactions:extras?extras.reactions(row.id):social.reactions(row.id), myReaction:extras?extras.mine(row.id):one('SELECT emoji FROM reactions WHERE message_id=? AND user_id=?',row.id,viewer)?.emoji||null, media: row.media_id ? mediaView(row.media_id) : null };
   if(row.markup){try{result.markup=JSON.parse(row.markup);}catch{result.markup=null;}}
   if(row.poll)result.poll=polls.project(row,viewer);
   if(row.kind==='treat')result.game=halloween.project(row)||{};
@@ -191,6 +199,13 @@ const storage=createStorage({db,one,run,data});
 const adminAccess=createAdmin({db,one,all,run,fail,now,id,rate,streams});
 const traffic=createTraffic({db,run,all,now});
 const PREVIEW_MAX=300*1024;
+// A video gets a poster frame in the same 'previews' store as photo previews, so chat bubbles show a
+// small picture and download the video only when it is played. A failure only means no poster.
+async function videoPoster(mediaId,owner,source){
+  const destination=resolve(data,'previews',mediaId);
+  try{if(!await makePoster(source,destination))return;await storage.persist('previews',mediaId,owner,destination,'image/jpeg');await storage.releaseLocal('previews',mediaId);}
+  catch(error){logFailure('video_poster_failed',error);await unlink(destination).catch(()=>{});}
+}
 // Background jobs run fast while people use the app and slow down when it is idle (see pacer.js).
 const pacer=createPacer();
 // While nobody changes anything, jobs check the database every 5 minutes: scheduled messages and push
@@ -262,6 +277,9 @@ const sfu=createSFU({options:sfuOptions(),iceServers:async()=>(await rtcConfigur
 const communities=createCommunities({db,one,all,run,fail,now,id,membership,family,chatView,emit,liveCalls,endCall});
 let databaseHealth=health(db);
 pacer.every(3000,IDLE_PERIOD,()=>delivery.tick().catch(e=>logFailure('push_worker_failed',e)));
+// Old videos get poster frames in the background: one every 20 s while people use the app, one per idle period otherwise.
+const posterBackfill=createPosterBackfill({db,one,run,storage,data,log:logFailure});
+pacer.every(20_000,IDLE_PERIOD,()=>posterBackfill.step());
 const staticFiles = createStaticFiles();
 const appShell = createAppShell(resolve(root, 'public'), staticFiles);
 // The bundle is built at start-up, not on the first visitor's request.
@@ -321,7 +339,7 @@ const server = http.createServer(async (req, res) => {
       if (!file.startsWith(resolve(root, 'public') + '/'.replace('/', process.platform === 'win32' ? '\\' : '/'))) fail(404, 'Не найдено');
       // Hashed icons never change; bundled sticker art changes only with a new versioned folder;
       // everything else is revalidated by ETag, which costs a tiny 304 instead of the whole file.
-      const cacheControl = versioned ? (versioned[1] === (await appShell.get()).version && /\.(js|css)$/.test(filePath) ? 'public, max-age=31536000, immutable' : 'no-cache') : /^\/brand\/icon-\d+-[a-f0-9]+\.(png|webp)$/.test(filePath) ? 'public, max-age=31536000, immutable' : /^\/stickers(-v\d+)?\//.test(filePath) ? 'public, max-age=604800' : 'no-cache';
+      const cacheControl = versioned ? (versioned[1] === (await appShell.get()).version && /\.(js|css)$/.test(filePath) ? 'public, max-age=31536000, immutable' : 'no-cache') : /^\/brand\/icon-\d+-[a-f0-9]+\.(png|webp)$/.test(filePath) ? 'public, max-age=31536000, immutable' : /^\/(stickers(-v\d+)?\/|landing\/[\w-]+\.(jpg|webp)$)/.test(filePath) ? 'public, max-age=604800' : 'no-cache';
       return await staticFiles.serve(req, res, file, { type: mime[extname(file)] || 'application/octet-stream', cacheControl }).catch(error => error.code === 'ENOENT' || error.code === 'EISDIR' || error.code === 'ENOTDIR' ? fail(404, 'Не найдено') : Promise.reject(error));
     }
     const protocol = process.env.TRUST_PROXY === '1' ? (req.headers['x-forwarded-proto'] || 'http') : 'http';
@@ -524,7 +542,9 @@ const server = http.createServer(async (req, res) => {
           ? all('SELECT * FROM messages WHERE chat_id=? AND created>? AND created<?'+topicSql+' ORDER BY created DESC,id DESC LIMIT 60',chatId,member.cleared_at||0,before,...topicParams)
           : all('SELECT * FROM messages WHERE chat_id=? AND created>? AND (created<? OR (created=? AND id<?))'+topicSql+' ORDER BY created DESC,id DESC LIMIT 60',chatId,member.cleared_at||0,before,before,beforeId,...topicParams)).reverse();
         const extras = messageExtras(rows, user.id);
-        return json(rows.map(m => message(m, user.id, extras)));
+        const list = rows.map(m => message(m, user.id, extras));
+        if (wantsCompact(req)) { const packed = packMessages(list), m = list.map(packed.pack); return json({ __cm: packed.meta(), m }); }
+        return json(list);
       }
       if (action === 'messages' && req.method === 'POST') {
         const clientId=(b.clientMessageId??b.clientId)==null?null:String(b.clientMessageId??b.clientId);if(b.clientMessageId&&b.clientId&&b.clientMessageId!==b.clientId)fail(400,'ID сообщения не совпадают');if(clientId!==null&&!/^[a-zA-Z0-9_-]{16,100}$/.test(clientId))fail(400,'Некорректный ID сообщения');
@@ -704,7 +724,8 @@ const server = http.createServer(async (req, res) => {
       try{file=await open(destination,'wx');for await(const chunk of req){size+=chunk.length;if(size>maximum)fail(413,'Файл превышает лимит аккаунта');await file.write(chunk);}if(!size)fail(400,'Пустой файл');await file.close();file=null;validateUpload(await storage.bytes('media',mediaId,'bytes=0-31'),type,name);
         // Videos are re-encoded once here so every later download is several times smaller.
         if(type.startsWith('video/')){const packed=await compressVideo(destination);if(packed){size=packed.size;type=packed.type;name=name.replace(/\.[^.]*$/,'')+'.mp4';}}
-        await storage.persist('media',mediaId,user.id,destination,type);run('INSERT INTO media VALUES(?,?,?,?,?,?)',mediaId,user.id,name,type,size,now());}
+        await storage.persist('media',mediaId,user.id,destination,type);run('INSERT INTO media VALUES(?,?,?,?,?,?)',mediaId,user.id,name,type,size,now());
+        if(type.startsWith('video/'))await videoPoster(mediaId,user.id,destination);}
       catch(error){await file?.close();await unlink(destination).catch(()=>{});throw error;}finally{uploadsInFlight--;const left=(userUploads.get(user.id)||1)-1;if(left)userUploads.set(user.id,left);else userUploads.delete(user.id);}
       await storage.releaseLocal('media',mediaId);return json({id:mediaId,name,type,size},201);
     }
@@ -731,12 +752,17 @@ const server = http.createServer(async (req, res) => {
       if(family.child(user.id)&&media.user_id!==user.id&&!JSON.parse(family.child(user.id).rules).media)fail(403,'Медиа ограничены семейными настройками');
       const safe=/^(image\/(png|jpeg|webp|gif)|audio\/(webm|ogg|mpeg|mp4|wav)|video\/(webm|mp4|ogg))$/.test(media.type);
       const mediaPath=resolve(data,'media',mediaId);const byteLength=media.size;
-      // Media bytes never change for an id: devices keep a private copy for a day, then a 304 re-checks access.
-      const preview=url.searchParams.get('preview')==='1'&&one("SELECT mime_type,size FROM media_objects WHERE namespace='previews' AND media_id=? AND status='ready'",mediaId);
-      if(preview){const etag=`"p-${mediaId}"`;res.setHeader('ETag',etag);res.setHeader('Cache-Control','private, max-age=2592000');
+      // Media bytes never change for an id, so a device keeps its private copy for a year and never asks again.
+      // Access is checked on the first download; a copy already on the device cannot be taken back anyway.
+      // ?poster=1 asks for a video's poster frame only: when there is none the answer is a small 404, never the
+      // whole video, so the app can fall back to loading the start of the file itself.
+      const posterOnly=url.searchParams.get('poster')==='1';
+      const preview=(posterOnly||url.searchParams.get('preview')==='1')&&one("SELECT mime_type,size FROM media_objects WHERE namespace='previews' AND media_id=? AND status='ready'",mediaId);
+      if(posterOnly&&!preview){res.setHeader('Cache-Control','no-store');fail(404,'Нет обложки');}
+      if(preview){const etag=`"p-${mediaId}"`;res.setHeader('ETag',etag);res.setHeader('Cache-Control','private, max-age=31536000, immutable');
         if(etagMatches(req.headers['if-none-match'],etag)){res.writeHead(304);return res.end();}
         const stream=await storage.get('previews',mediaId);res.writeHead(200,{'Content-Type':preview.mime_type,'Content-Length':preview.size});stream.on('error',()=>res.destroy());res.on('close',()=>stream.destroy());return stream.pipe(res);}
-      const etag=`"m-${mediaId}"`;res.setHeader('ETag',etag);res.setHeader('Cache-Control','private, max-age=86400');
+      const etag=`"m-${mediaId}"`;res.setHeader('ETag',etag);res.setHeader('Cache-Control','private, max-age=31536000, immutable');
       if(etagMatches(req.headers['if-none-match'],etag)){res.writeHead(304);return res.end();}
       res.setHeader('Content-Type',safe?media.type:'application/octet-stream');res.setHeader('Content-Disposition',`${safe?'inline':'attachment'}; filename*=UTF-8''${encodeURIComponent(media.name)}`);res.setHeader('Accept-Ranges','bytes');
       const range=/^bytes=(\d+)-(\d*)$/.exec(req.headers.range||'');

@@ -40,9 +40,16 @@ export function openMediaViewer(items,options={}){
     el.innerHTML=item.kind==='video'?`<video playsinline controls preload="metadata"${locked?' controlslist="nodownload noremoteplayback" disablepictureinpicture':''}></video>`:`<img alt="${esc(item.name||'Фотография')}" draggable="false">`;
     el.insertAdjacentHTML('beforeend','<span class="mv-spinner" aria-hidden="true"></span>');
     const media=el.firstElementChild;
-    Promise.resolve(item.source).then(url=>{item.url=url;media.src=url;}).catch(()=>{el.classList.add('failed');el.querySelector('.mv-spinner').replaceWith(Object.assign(document.createElement('p'),{className:'mv-error',textContent:'Не удалось загрузить'}));});
     media.addEventListener(item.kind==='video'?'loadedmetadata':'load',()=>el.classList.add('ready'),{once:true});
     slides.set(i,el);return el;
+  }
+  // A slide's file is downloaded only when it is shown, except the next photo, which is fetched ahead so
+  // swiping forward is instant. Neighbouring videos and the previous photo load only if the person goes there.
+  const started=new Set();
+  function load(i){
+    if(i<0||i>=items.length||started.has(i))return;started.add(i);
+    const item=items[i],el=slide(i),media=el.firstElementChild;
+    Promise.resolve(item.source).then(url=>{item.url=url;media.src=url;}).catch(()=>{el.classList.add('failed');el.querySelector('.mv-spinner').replaceWith(Object.assign(document.createElement('p'),{className:'mv-error',textContent:'Не удалось загрузить'}));});
   }
   const media=()=>slide(index).firstElementChild;
   function layout(animate){
@@ -54,7 +61,7 @@ export function openMediaViewer(items,options={}){
   function show(i,animate=true){
     if(i<0||i>=items.length)return;
     slides.forEach(el=>{const v=el.querySelector('video');if(v)v.pause();});
-    resetZoom();index=i;layout(animate);
+    resetZoom();index=i;layout(animate);load(index);if(items[index+1]?.kind==='photo')load(index+1);
     const item=items[index];
     $('.mv-title strong').textContent=item.author||'';
     $('.mv-title small').textContent=item.created?dateLabel(item.created)+' · '+timeLabel(item.created):'';
@@ -121,7 +128,7 @@ export function openMediaViewer(items,options={}){
       else if(action==='delete'){
         if(!confirm(item.kind==='video'?'Удалить это видео для всех участников?':'Удалить эту фотографию для всех участников?'))return;
         await options.onDelete(item);
-        slides.forEach(el=>el.querySelector('video')?.pause());slides.clear();items.splice(index,1);
+        slides.forEach(el=>el.querySelector('video')?.pause());slides.clear();started.clear();items.splice(index,1);
         if(!items.length)return close();
         show(Math.min(index,items.length-1),false);
       }

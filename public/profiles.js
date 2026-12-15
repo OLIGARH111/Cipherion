@@ -1,5 +1,5 @@
 import {VIP_BADGES} from './vip-badges.js';
-import {icon,previewURL} from './ui.js';
+import {icon,previewURL,videoThumbAttrs} from './ui.js';
 import {accountURL,accountFetch,draftKey} from './account-context.js';
 import {saveAction} from './ui.js';
 import {profileStudio,profileVisual,profileEffect,profileBackground} from './profile-studio.js';
@@ -30,14 +30,14 @@ export function readPhoto(src){if(photoColors.has(src))return photoColors.get(sr
  resolve({gradient:`linear-gradient(180deg,${hex(row(0),0)} 0%,${hex(row(2),.28)} 50%,${hex(row(3),.58)} 100%)`,spread:`linear-gradient(180deg,rgba(0,0,0,0) 30%,rgba(0,0,0,.18) 60%,rgba(0,0,0,.42)),${blobs.join(',')},${hex(row(2),.35)}`});}catch{resolve(null);}};img.onerror=()=>resolve(null);img.src=src;});photoColors.set(src,job);return job;}
 const mediaKinds={media:['photo','video','round'],files:['file'],voice:['voice'],links:['text']};
 function mediaTab(kind,rows){
- if(kind==='media')return `<div class="tgp-grid">${rows.map(m=>{const src=accountURL('/api/media/'+encodeURIComponent(m.media_id));return `<a class="tgp-tile ${m.kind==='round'?'round':''}" href="${src}" target="_blank" rel="noopener">${m.kind==='photo'?`<img src="${previewURL(m.media_id)}" alt="" loading="lazy" decoding="async">`:`<video src="${src}#t=0.1" muted playsinline preload="metadata"></video><i>${icon('video')}</i>`}</a>`;}).join('')}</div>`;
+ if(kind==='media')return `<div class="tgp-grid">${rows.map(m=>{const src=accountURL('/api/media/'+encodeURIComponent(m.media_id));return `<a class="tgp-tile ${m.kind==='round'?'round':''}" href="${src}" target="_blank" rel="noopener">${m.kind==='photo'?`<img src="${previewURL(m.media_id)}" alt="" loading="lazy" decoding="async">`:`<video src="${src}#t=0.1" ${videoThumbAttrs(m.media_id)} muted playsinline></video><i>${icon('video')}</i>`}</a>`;}).join('')}</div>`;
  if(kind==='links')return `<div class="tgp-list">${rows.map(m=>{const link=(String(m.body).match(/https?:\/\/\S+/)||[''])[0];return `<a class="tgp-row" href="${esc(link)}" target="_blank" rel="noopener noreferrer"><i>${icon('link')}</i><span><b>${esc(link.replace(/^https?:\/\//,'').slice(0,60))}</b><small>${esc(String(m.body).slice(0,90))}</small></span></a>`;}).join('')}</div>`;
  return `<div class="tgp-list">${rows.map(m=>`<a class="tgp-row" href="${accountURL('/api/media/'+encodeURIComponent(m.media_id))}" target="_blank" rel="noopener"><i>${icon(kind==='voice'?'mic':'file')}</i><span><b>${esc(m.body||(kind==='voice'?'Голосовое сообщение':'Файл'))}</b><small>${new Date(m.created).toLocaleString('ru',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</small></span></a>`).join('')}</div>`;
 }
 // Stories in a profile: a grid of tall tiles under «Публикации», as in Telegram, with the albums
 // (highlights) as filters above it instead of a single row of buttons.
 export function storyTileHTML(s,i){const d=s.design||{},label=s.highlight||'';
- const face=s.kind==='photo'&&s.media?`<img src="${previewURL(s.media)}" alt="" loading="lazy" decoding="async">`:s.kind==='video'&&s.media?`<video src="${accountURL('/api/media/'+encodeURIComponent(s.media))}#t=0.1" muted playsinline preload="metadata"></video><i class="story-tile-kind">${icon('video')}</i>`:`<span class="story-tile-text" style="background:${esc(storyBackground(d))};color:${esc(d.color||'#fff')}">${esc(String(s.caption||'').slice(0,120))}</span>`;
+ const face=s.kind==='photo'&&s.media?`<img src="${previewURL(s.media)}" alt="" loading="lazy" decoding="async">`:s.kind==='video'&&s.media?`<video src="${accountURL('/api/media/'+encodeURIComponent(s.media))}#t=0.1" ${videoThumbAttrs(s.media)} muted playsinline></video><i class="story-tile-kind">${icon('video')}</i>`:`<span class="story-tile-text" style="background:${esc(storyBackground(d))};color:${esc(d.color||'#fff')}">${esc(String(s.caption||'').slice(0,120))}</span>`;
  const caption=s.kind!=='text'&&s.caption?`<small>${esc(s.caption.slice(0,60))}</small>`:'';
  return `<button type="button" class="story-tile" data-profile-story="${i}" aria-label="${esc(label||'История')}${s.caption?': '+esc(s.caption.slice(0,60)):''}">${face}<span class="story-tile-foot">${label?`<b>${esc(label)}</b>`:''}${caption}<time>${new Date(s.created).toLocaleDateString('ru',{day:'numeric',month:'short'})}</time></span></button>`;}
 export function bindStoryGrid(pane,stories,own){const albums=[...new Set(stories.map(s=>s.highlight).filter(Boolean))];let album='';
@@ -56,7 +56,7 @@ export async function extendedProfile(user){const p=await api('/profile?user='+e
  const round=(id,ic,label,extra='')=>`<button type="button" class="tgp-action" ${id} aria-label="${label}" title="${label}" ${extra}><i>${icon(ic)}</i><small>${label}</small></button>`;
  const actions=p.own?round('id="profile-edit-all"','edit','Изменить')+round('id="tgp-set-badge"','star','Значок')+round('id="tgp-appearance"','palette','Оформление')+round('id="profile-story-archive"','history','Архив')
   :(p.official?'':round('data-profile-action="call"','phone','Звонок')+round('data-profile-action="video"','video','Видео'))+round('data-profile-action="mute"',muted?'mute':'bell',muted?'Включить':'Звук')+round('data-profile-action="search"','search','Поиск')+round('id="tgp-more-toggle"','more','Ещё','aria-expanded="false"');
- const vid=a.videoAvatar?`<video class="avatar large" src="${accountURL('/api/media/'+encodeURIComponent(a.videoAvatar))}" muted loop playsinline autoplay></video>`:avatar(full,p.avatar,'large');
+ const vid=a.videoAvatar?`<video class="avatar large" src="${accountURL('/api/media/'+encodeURIComponent(a.videoAvatar))}" ${videoThumbAttrs(a.videoAvatar)} data-autoplay-video muted loop playsinline></video>`:avatar(full,p.avatar,'large');
  const cover=a.backgroundImage||a.cover;
  const photo=!a.videoAvatar&&p.avatar?accountURL('/api/media/'+encodeURIComponent(p.avatar)):'';
  modal(p.own?'Ваш профиль':'Профиль',`<div class="tgp painted ${a.buttonStyle==='solid'?'solid-buttons':''}" style="--profile-accent:${esc(a.accent||'#83d9b5')}">

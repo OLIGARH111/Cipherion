@@ -1,5 +1,6 @@
 import {pushConfig} from './push-config.js';
 import {createHash} from 'node:crypto';
+import {wantsCompact,packMessages} from './compact-messages.js';
 export function createDelivery({db,one,all,run,fail,now,id,membership,emit,broadcast,sendReceipt,family,projectMessage,messageExtras}) {
   if(!all('PRAGMA table_info(messages)').some(c=>c.name==='client_id'))db.exec('ALTER TABLE messages ADD COLUMN client_id TEXT');
   db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS message_idempotency ON messages(user_id,client_id) WHERE client_id IS NOT NULL;
@@ -71,7 +72,11 @@ export function createDelivery({db,one,all,run,fail,now,id,membership,emit,broad
       const ids=[...new Set(visible.map(e=>e.message_id))],byId=new Map();
       for(let i=0;i<ids.length;i+=400){const part=ids.slice(i,i+400);for(const m of all(`SELECT * FROM messages WHERE id IN (${part.map(()=>'?').join(',')})`,...part))byId.set(m.id,m);}
       const extras=projectMessage&&messageExtras?messageExtras([...byId.values()],user.id):undefined;
-      json({events:visible.flatMap(e=>{try{const m=byId.get(e.message_id);return m?[{...e,message:projectMessage?projectMessage(m,user.id,extras):m}]:[];}catch{return [];}}),cursor:rows.at(-1)?.seq||after,hasMore:rows.length===200});return true;
+      const events=visible.flatMap(e=>{try{const m=byId.get(e.message_id);return m?[{...e,message:projectMessage?projectMessage(m,user.id,extras):m}]:[];}catch{return [];}});
+      const result={events,cursor:rows.at(-1)?.seq||after,hasMore:rows.length===200};
+      // The web app asks for a packed answer: authors and common empty fields are sent once (server/compact-messages.js).
+      if(projectMessage&&wantsCompact(req)){const packed=packMessages(events.map(e=>e.message));result.events=events.map(e=>({...e,message:packed.pack(e.message)}));result.__cm=packed.meta();}
+      json(result);return true;
     }
     if(path==='/api/receipts'&&req.method==='POST'){
       const {member}=membership(b.chat,user.id);family.chatAccess(b.chat,user.id);

@@ -4,10 +4,11 @@ import {spawn,execFileSync} from 'node:child_process';
 import {mkdtemp,rm,readFile,writeFile,stat,copyFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {scryptSync,randomBytes} from 'node:crypto';
+import {scryptSync,randomBytes,randomUUID} from 'node:crypto';
 import {database} from '../server/db.js';
 import {createTraffic,category} from '../server/traffic.js';
-import {compressVideo} from '../server/video-compress.js';
+import {compressVideo,makePoster} from '../server/video-compress.js';
+import {createPosterBackfill} from '../server/poster-backfill.js';
 
 const ffmpeg=(()=>{try{execFileSync('ffmpeg',['-version'],{stdio:'ignore'});return true;}catch{return false;}})();
 let server,base,dir,video;
@@ -67,10 +68,47 @@ test('large videos are re-encoded smaller; small or broken files keep their orig
  const small=join(dir,'small.mp4');await writeFile(small,Buffer.alloc(1000));assert.equal(await compressVideo(small),null);
 });
 
+test('a video poster is one small JPEG frame; a broken file gets none',{skip:!ffmpeg&&'ffmpeg not installed'},async()=>{
+ const out=join(dir,'poster.jpg'),poster=await makePoster(video,out);
+ assert.equal(poster?.type,'image/jpeg');assert.ok(poster.size>0&&poster.size<60*1024,'poster must be small: '+poster?.size);
+ const probe=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries','stream=codec_name,width,height','-of','json',out]));
+ assert.equal(probe.streams[0].codec_name,'mjpeg');assert.ok(probe.streams[0].width<=480&&probe.streams[0].height<=480);
+ const broken=join(dir,'broken-poster.webm');await writeFile(broken,randomBytes(4096));
+ assert.equal(await makePoster(broken,join(dir,'none.jpg')),null);await assert.rejects(stat(join(dir,'none.jpg')));
+});
+
 test('uploaded videos are stored compressed and served as MP4',{skip:!ffmpeg&&'ffmpeg not installed'},async()=>{
  const cookie=await login('video_user',true);const bytes=await readFile(video);
  const media=await (await fetch(base+'/api/media',{method:'POST',headers:{Cookie:cookie,'Content-Type':'video/mp4','X-File-Name':'clip.mov.mp4'},body:bytes})).json();
  assert.equal(media.type,'video/mp4');assert.ok(media.size<bytes.length*0.8);assert.equal(media.name,'clip.mov.mp4');
  const served=await fetch(base+'/api/media/'+media.id,{headers:{Cookie:cookie}});
  assert.equal(served.headers.get('content-type'),'video/mp4');assert.equal((await served.arrayBuffer()).byteLength,media.size);
+ // The upload also stores a poster frame, served as the preview, and messages say it exists.
+ const poster=await fetch(base+'/api/media/'+media.id+'?preview=1',{headers:{Cookie:cookie}});
+ assert.equal(poster.headers.get('content-type'),'image/jpeg');assert.ok((await poster.arrayBuffer()).byteLength<60*1024);
+ const post=(path,data)=>fetch(base+'/api'+path,{method:'POST',headers:{Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(data)}).then(r=>r.json());
+ const saved=await post('/chats',{kind:'saved'});
+ const sent=await post('/chats/'+saved.id+'/messages',{kind:'video',media:media.id,clientId:randomUUID()});
+ assert.equal(sent.media?.poster,true,JSON.stringify(sent).slice(0,300));
+ // ?poster=1 gives the poster; a photo (no poster) gets a small 404, never the whole file.
+ assert.equal((await fetch(base+'/api/media/'+media.id+'?poster=1',{headers:{Cookie:cookie}})).headers.get('content-type'),'image/jpeg');
+ const photo=await (await fetch(base+'/api/media',{method:'POST',headers:{Cookie:cookie,'Content-Type':'image/png','X-File-Name':'a.png'},body:await readFile('public/apple-touch-icon.png')})).json();
+ const none=await fetch(base+'/api/media/'+photo.id+'?poster=1',{headers:{Cookie:cookie}});assert.equal(none.status,404);assert.ok((await none.arrayBuffer()).byteLength<200);
+});
+
+test('old videos get posters in the background, one per step, each tried once',async()=>{
+ const db=database(join(dir,'backfill'));const stored=new Map(),made=[];
+ db.exec('CREATE TABLE IF NOT EXISTS media_objects(namespace TEXT,media_id TEXT,owner_id TEXT,provider TEXT,storage_key TEXT,mime_type TEXT,size INTEGER,checksum TEXT,status TEXT,created INTEGER,PRIMARY KEY(namespace,media_id))');
+ const one=(q,...a)=>db.prepare(q).get(...a),run=(q,...a)=>db.prepare(q).run(...a);
+ run('INSERT INTO users(id,username,name,password,created) VALUES(?,?,?,?,?)','u','backfill_u','U','x',1);
+ for(const [id,type,created,size] of [['v1','video/mp4',1,1000],['v2','video/webm',2,1000],['p1','image/png',3,1000],['big','video/mp4',4,500*1024*1024]])run('INSERT INTO media VALUES(?,?,?,?,?,?)',id,'u',id,type,size,created);
+ run("INSERT INTO media_objects VALUES('previews','v2','u','local','k','image/jpeg',1,'',  'ready',1)");
+ const {Readable}=await import('node:stream');
+ const storage={writable(){},get:async()=>Readable.from([Buffer.from('video')]),persist:async(ns,id)=>{stored.set(id,ns);},releaseLocal:async()=>{}};
+ const job=createPosterBackfill({db,one,run,storage,data:dir,make:async(src,dest)=>{made.push(dest);await writeFile(dest,'jpg');return {type:'image/jpeg',size:3};}});
+ await (await import('node:fs/promises')).mkdir(join(dir,'previews'),{recursive:true});
+ assert.equal(await job.step(),true);assert.equal(made.length,0,'too large: skipped without download');
+ assert.equal(await job.step(),true);assert.deepEqual([...stored],[['v1','previews']]);
+ assert.equal(await job.step(),false);assert.ok(job.finished);assert.equal(await job.step(),false);
+ db.close();
 });

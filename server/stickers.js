@@ -90,8 +90,8 @@ export function createStickers({beforeSend=()=>{},sealSticker=()=>{throw Object.
  }
  const file=/^\/api\/stickers\/([^/]+)\/file$/.exec(path);
  if(file&&req.method==='GET'){const child=family.child(user.id);if(child&&!JSON.parse(child.rules).media)fail(403,'Вложения ограничены семейными настройками');if(!attachment(file[1],user.id))fail(404,'Стикер недоступен');const s=one('SELECT * FROM stickers WHERE id=?',file[1]);if(s.source){res.writeHead(302,{Location:url.searchParams.get('poster')==='1'&&stillOf(s.source)||s.source,'Cache-Control':'private, no-store'});res.end();}else{const animation=one('SELECT mime FROM sticker_animation WHERE sticker_id=?',file[1]);const poster=animation&&url.searchParams.get('poster')==='1';
-  // Sticker bytes are fixed per id and variant; access is re-checked above before any 304.
-  const etag=`"s-${file[1]}-${poster?'poster':animation?'animated':'still'}"`,cache={'Cache-Control':'private, max-age=86400','ETag':etag};
+  // Sticker bytes are fixed per id and variant, so a device keeps them for a year; access is checked before any answer.
+  const etag=`"s-${file[1]}-${poster?'poster':animation?'animated':'still'}"`,cache={'Cache-Control':'private, max-age=31536000, immutable','ETag':etag};
   if(etagMatches(req.headers['if-none-match'],etag)){res.writeHead(304,cache);res.end();return true;}
   const bytes=await storage.bytes('stickers',file[1]+(poster?'.png':''));res.writeHead(200,{...cache,'Content-Type':animation&&!poster?animation.mime:'image/png','Content-Length':bytes.length});res.end(bytes);}return true;}
  if(path==='/api/stickers/favorites'||path==='/api/stickers/recent'){

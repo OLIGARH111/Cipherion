@@ -2,7 +2,7 @@ import {vipBadge} from './ui.js';
 import {publicCommunityDialog} from './growth.js';
 import {peopleCount} from './ui.js';
 import {saveAction} from './ui.js';
-import {$,esc,avatar,icon,button,api,upload,modal,guard,toast,previewURL} from './ui.js';
+import {$,esc,avatar,icon,button,api,upload,modal,guard,toast,previewURL,videoThumbAttrs} from './ui.js';
 import {accountURL} from './account-context.js';
 import {plainText} from './rich-text.js';
 import {open as openSealed} from './e2e.js';
@@ -19,10 +19,10 @@ const kinds={media:['photo','video','round'],files:['file'],voice:['voice'],link
 function pickPhoto(done){const input=document.createElement('input');input.type='file';input.accept='image/png,image/jpeg,image/webp,image/gif';input.onchange=guard(async()=>{const file=input.files[0];if(!file)return;await done(file);});input.click();}
 export async function setCommunityPhoto(chat,file,refresh){const media=await upload(file);await api('/chats/'+chat.id,'PATCH',{avatar:media.id});await refresh?.();toast(chat.kind==='channel'?'Фото канала обновлено':'Фото группы обновлено');}
 function postTile(m){const src=m.media_id?accountURL('/api/media/'+encodeURIComponent(m.media_id)):'';const text=plainText(String(m.body||'')).replace(/\s+/g,' ').trim();
-  const face=m.kind==='photo'&&m.media_id?`<img src="${previewURL(m.media_id)}" alt="" loading="lazy" decoding="async">`:['video','round'].includes(m.kind)&&m.media_id?`<video src="${src}#t=0.1" muted playsinline preload="metadata"></video><i class="story-tile-kind">${icon('video')}</i>`:`<span class="story-tile-text post-text">${m.kind==='file'?icon('file'):m.kind==='voice'?icon('mic'):''}${esc(text.slice(0,140)||(m.kind==='file'?'Файл':m.kind==='voice'?'Голосовое':'Сообщение'))}</span>`;
+  const face=m.kind==='photo'&&m.media_id?`<img src="${previewURL(m.media_id)}" alt="" loading="lazy" decoding="async">`:['video','round'].includes(m.kind)&&m.media_id?`<video src="${src}#t=0.1" ${videoThumbAttrs(m.media_id)} muted playsinline></video><i class="story-tile-kind">${icon('video')}</i>`:`<span class="story-tile-text post-text">${m.kind==='file'?icon('file'):m.kind==='voice'?icon('mic'):''}${esc(text.slice(0,140)||(m.kind==='file'?'Файл':m.kind==='voice'?'Голосовое':'Сообщение'))}</span>`;
   return `<button type="button" class="story-tile" data-cp-post="${esc(m.id)}">${face}<span class="story-tile-foot">${m.media_id&&text?`<small>${esc(text.slice(0,60))}</small>`:''}<time>${new Date(m.created).toLocaleDateString('ru',{day:'numeric',month:'short'})}</time></span></button>`;}
 function sharedPane(kind,rows){
-  if(kind==='media')return `<div class="tgp-grid">${rows.map(m=>{const src=accountURL('/api/media/'+encodeURIComponent(m.media_id));return `<button type="button" class="tgp-tile ${m.kind==='round'?'round':''}" data-cp-post="${esc(m.id)}">${m.kind==='photo'?`<img src="${previewURL(m.media_id)}" alt="" loading="lazy" decoding="async">`:`<video src="${src}#t=0.1" muted playsinline preload="metadata"></video><i>${icon('video')}</i>`}</button>`;}).join('')}</div>`;
+  if(kind==='media')return `<div class="tgp-grid">${rows.map(m=>{const src=accountURL('/api/media/'+encodeURIComponent(m.media_id));return `<button type="button" class="tgp-tile ${m.kind==='round'?'round':''}" data-cp-post="${esc(m.id)}">${m.kind==='photo'?`<img src="${previewURL(m.media_id)}" alt="" loading="lazy" decoding="async">`:`<video src="${src}#t=0.1" ${videoThumbAttrs(m.media_id)} muted playsinline></video><i>${icon('video')}</i>`}</button>`;}).join('')}</div>`;
   if(kind==='links')return `<div class="tgp-list">${rows.map(m=>{const link=(String(m.body).match(/https?:\/\/\S+/)||[''])[0];return `<a class="tgp-row" href="${esc(link)}" target="_blank" rel="noopener noreferrer"><i>${icon('link')}</i><span><b>${esc(link.replace(/^https?:\/\//,'').slice(0,60))}</b><small>${esc(String(m.body).slice(0,90))}</small></span></a>`;}).join('')}</div>`;
   return `<div class="tgp-list">${rows.map(m=>`<button type="button" class="tgp-row" data-cp-post="${esc(m.id)}"><i>${icon(kind==='voice'?'mic':'file')}</i><span><b>${esc(m.body||(kind==='voice'?'Голосовое сообщение':'Файл'))}</b><small>${new Date(m.created).toLocaleString('ru',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</small></span></button>`).join('')}</div>`;}
 export async function groupPanel(chat,state,refresh){

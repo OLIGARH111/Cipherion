@@ -40,13 +40,13 @@ test('app files are compressed and revalidated with a body-less 304',async()=>{
  assert.match((await raw('/robots.txt')).headers['content-type'],/text\/plain/);
 });
 
-test('large API responses are compressed; media is cached privately and revalidated after access checks',async()=>{
+test('large API responses are compressed; media is cached privately for a year after access checks',async()=>{
  const auth=await fetch(base+'/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({register:true,username:'cache_user',password:'integration-password-123'})});
  const cookie=auth.headers.get('set-cookie').split(';')[0];
  const bytes=await readFile('public/apple-touch-icon.png');
  const media=await (await fetch(base+'/api/media',{method:'POST',headers:{Cookie:cookie,'Content-Type':'image/png','X-File-Name':'a.png'},body:bytes})).json();
  const first=await raw('/api/media/'+media.id,{Cookie:cookie});
- assert.equal(first.status,200);assert.equal(first.headers['cache-control'],'private, max-age=86400');assert.deepEqual(first.body,bytes);
+ assert.equal(first.status,200);assert.equal(first.headers['cache-control'],'private, max-age=31536000, immutable');assert.deepEqual(first.body,bytes);
  const again=await raw('/api/media/'+media.id,{Cookie:cookie,'If-None-Match':first.headers.etag});
  assert.equal(again.status,304);assert.equal(again.body.length,0);
  // A stranger holding the ETag still gets no access.
