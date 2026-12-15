@@ -17,36 +17,36 @@ const account=async username=>request('/auth',null,'POST',{register:true,usernam
 const wait=async(fn,ms=3000)=>{const end=Date.now()+ms;for(;;){const v=await fn();if(v)return v;if(Date.now()>end)return v;await new Promise(r=>setTimeout(r,50));}};
 
 test('web_app buttons accept only public https pages and bundled mini apps',()=>{
-  const markup=parseMarkup({inline_keyboard:[[{text:'Играть',web_app:{url:'https://example.com/app'}},{text:'Игра',web_app:{url:'/miniapps/neonbay/index.html'}}]]});
+  const markup=parseMarkup({inline_keyboard:[[{text:'Играть',web_app:{url:'https://example.com/app'}},{text:'Игра',web_app:{url:'/miniapps/chess/index.html'}}]]});
   assert.deepEqual(markup.inline_keyboard[0][0],{text:'Играть',web_app:{url:'https://example.com/app'}});
-  assert.equal(markup.inline_keyboard[0][1].web_app.url,'/miniapps/neonbay/index.html');
+  assert.equal(markup.inline_keyboard[0][1].web_app.url,'/miniapps/chess/index.html');
   for(const url of ['http://example.com/','https://127.0.0.1/','javascript:alert(1)','/miniapps/../api/me','//evil.example/','https://localhost/x'])
     assert.throws(()=>parseMarkup({inline_keyboard:[[{text:'x',web_app:{url}}]]}),/web_app/,url);
   assert.equal(webAppURL('/api/me'),null);
 });
 
 test('mini app pages may be framed by Cipherion only, and the app may frame https mini apps',async()=>{
-  const page=await fetch(base+'/miniapps/neonbay/index.html');
+  const page=await fetch(base+'/miniapps/chess/index.html');
   assert.equal(page.status,200);assert.equal(page.headers.get('x-frame-options'),'SAMEORIGIN');
   assert.match(page.headers.get('content-security-policy'),/frame-ancestors 'self'/);assert.match(page.headers.get('content-security-policy'),/connect-src 'none'/);
   const app=await fetch(base+'/');
   assert.equal(app.headers.get('x-frame-options'),'DENY');assert.match(app.headers.get('content-security-policy'),/frame-src 'self' https:/);assert.match(app.headers.get('content-security-policy'),/frame-ancestors 'none'/);
   assert.equal((await fetch(base+'/miniapps/sdk.js')).status,200);
-  const html=await readFile('public/miniapps/neonbay/index.html','utf8');
+  const html=await readFile('public/miniapps/chess/index.html','utf8');
   assert.doesNotMatch(html,/type="module"/,'sandboxed apps load classic scripts: module scripts would need CORS');
 });
 
-test('the built-in game bot opens its mini app, signs launch data and keeps a leaderboard',async()=>{
-  const a=await account('gamer_one'),cookie=a.cookie;
+test('the built-in Chess Orbit bot opens its chess mini app, signs launch data and keeps a rating',async()=>{
+  const a=await account('chess_one'),cookie=a.cookie;
   const featured=(await request('/miniapps/featured',cookie)).data;
-  assert.equal(featured.length,1);assert.equal(featured[0].name,'Неон-Бэй');assert.match(featured[0].username,/bot$/);
+  assert.equal(featured.length,1);assert.equal(featured[0].name,'Chess Orbit');assert.equal(featured[0].username,'chess_orbit');
   const botId=featured[0].id;
   const chat=(await request('/chats',cookie,'POST',{users:[botId]})).data;
-  assert.equal(chat.hasBot,true);assert.deepEqual(chat.botMenu,{bot:botId,text:'Играть'});
+  assert.equal(chat.hasBot,true);assert.deepEqual(chat.botMenu,{bot:botId,text:'Шахматы'});
   await request(`/chats/${chat.id}/messages`,cookie,'POST',{body:'/start'});
   const greeting=await wait(async()=>(await request(`/chats/${chat.id}/messages`,cookie)).data.find(m=>m.user_id===botId&&m.markup));
   assert.ok(greeting,'the bot answers /start');
-  const button=greeting.markup.inline_keyboard.flat().find(b=>b.web_app);assert.equal(button.web_app.url,'/miniapps/neonbay/index.html');
+  const button=greeting.markup.inline_keyboard.flat().find(b=>b.web_app);assert.equal(button.web_app.url,'/miniapps/chess/index.html');
   // An app version from before mini apps sends a web_app button as a callback with empty data.
   const old=await request(`/messages/${greeting.id}/callback`,cookie,'POST',{data:''});
   assert.equal(old.status,200);assert.equal(old.data.show_alert,true);assert.match(old.data.text,/старая версия/);
@@ -65,28 +65,32 @@ test('the built-in game bot opens its mini app, signs launch data and keeps a le
 
   // A stale url or someone else's chat cannot open it.
   assert.equal((await request('/miniapps/launch',cookie,'POST',{bot:botId,message:greeting.id,url:'https://example.com/'})).status,400);
-  const b=await account('gamer_two');
+  const b=await account('chess_two');
   assert.equal((await request('/miniapps/launch',b.cookie,'POST',{bot:botId,message:greeting.id,url:button.web_app.url})).status,403);
   // From the menu button, with or without a chat.
   const menu=(await request('/miniapps/launch',b.cookie,'POST',{bot:botId})).data;assert.equal(verifyInitData(menu.init_data,key).chat_type,'sender');
 
   // CloudStorage is separate for each person.
   const store=(op,extra,who=cookie,q=launch.query_id)=>request('/miniapps/storage',who,'POST',{query_id:q,op,...extra});
-  assert.equal((await store('set',{key:'neonbay',value:'{"best":10}'})).data.result,true);
-  assert.equal((await store('get',{key:'neonbay'})).data.result,'{"best":10}');
-  assert.deepEqual((await store('get',{keys:['neonbay','missing']})).data.result,{neonbay:'{"best":10}',missing:''});
-  assert.deepEqual((await store('keys',{})).data.result,['neonbay']);
+  assert.equal((await store('set',{key:'chess',value:'{"best":10}'})).data.result,true);
+  assert.equal((await store('get',{key:'chess'})).data.result,'{"best":10}');
+  assert.deepEqual((await store('get',{keys:['chess','missing']})).data.result,{chess:'{"best":10}',missing:''});
+  assert.deepEqual((await store('keys',{})).data.result,['chess']);
   assert.equal((await store('set',{key:'bad key!',value:'x'})).status,400);
-  assert.equal((await store('get',{key:'neonbay'},b.cookie)).status,404,'a query id belongs to the person who opened the app');
-  assert.equal((await store('get',{key:'neonbay'},b.cookie,menu.query_id)).data.result,'');
-  await store('remove',{key:'neonbay'});assert.deepEqual((await store('keys',{})).data.result,[]);
+  assert.equal((await store('get',{key:'chess'},b.cookie)).status,404,'a query id belongs to the person who opened the app');
+  assert.equal((await store('get',{key:'chess'},b.cookie,menu.query_id)).data.result,'');
+  await store('remove',{key:'chess'});assert.deepEqual((await store('keys',{})).data.result,[]);
 
-  // sendData goes to the bot, which answers in the chat and records the score.
-  assert.equal((await request('/miniapps/data',cookie,'POST',{query_id:launch.query_id,data:JSON.stringify({money:1500,wanted:3,missions:4})})).status,200);
-  const result=await wait(async()=>(await request(`/chats/${chat.id}/messages`,cookie)).data.find(m=>m.user_id===botId&&/Новый рекорд/.test(m.body)));
-  assert.ok(result,'the bot reports the result');assert.match(result.body,/\$1 500/);assert.match(result.body,/★★★☆☆/);
+  // sendData goes to the bot, which answers in the chat and updates the rating.
+  assert.equal((await request('/miniapps/data',cookie,'POST',{query_id:launch.query_id,data:JSON.stringify({results:[{result:'win',level:5,moves:31,reason:'Мат'},{result:'loss',level:1,moves:12}]})})).status,200);
+  const result=await wait(async()=>(await request(`/chats/${chat.id}/messages`,cookie)).data.find(m=>m.user_id===botId&&/Партии отправлены в рейтинг/.test(m.body)));
+  assert.ok(result,'the bot reports the results');assert.match(result.body,/Победа · уровень 5 — Мастер · 31 ход/);assert.match(result.body,/Поражение · уровень 1/);
+  // A win over level 5 (1800) from 1000 gives +32, then a loss to level 1 (600) from 1032 takes 30.
+  assert.match(result.body,/Рейтинг: 1002 · место 1/);
   await request(`/chats/${chat.id}/messages`,cookie,'POST',{body:'/top'});
-  assert.ok(await wait(async()=>(await request(`/chats/${chat.id}/messages`,cookie)).data.find(m=>m.user_id===botId&&/gamer_one — \$1 500/.test(m.body))));
+  assert.ok(await wait(async()=>(await request(`/chats/${chat.id}/messages`,cookie)).data.find(m=>m.user_id===botId&&/chess_one — 1002 \(1\/0\/1\)/.test(m.body))));
+  await request(`/chats/${chat.id}/messages`,cookie,'POST',{body:'/stats'});
+  assert.ok(await wait(async()=>(await request(`/chats/${chat.id}/messages`,cookie)).data.find(m=>m.user_id===botId&&/Лучшая победа: уровень 5/.test(m.body))));
   assert.equal((await request('/miniapps/data',cookie,'POST',{query_id:launch.query_id,data:'x'.repeat(5000)})).status,400);
 });
 

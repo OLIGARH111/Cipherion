@@ -31,3 +31,9 @@ body.vivid .preview-bubble.own{background:var(--theme-bubble);color:var(--theme-
 .event-card b{font-size:17px}
 .event-card small{font-size:13px;opacity:.75;line-height:1.3}
 .event-go{flex:none;padding:7px 12px;border-radius:999px;background:#ff8a2b;color:#2a1200;font-weight:700;font-size:13px}
+
+/* Light mode: every theme has a light variant (settings.js → lightVariant). Buttons on the dark accent get white text,
+   and the picker shows the light cards with dark captions. */
+body.light.vivid{--on-accent:#fff}
+.theme-card.light-card strong{color:#1b2026;text-shadow:none}
+.theme-card.light-card{border-color:#0000001a}

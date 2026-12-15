@@ -32,7 +32,7 @@ import {toggleEmojiPanel,closeEmojiPanel,emojiPanelOpen,setupStickerSuggestions,
 import {jumboSize} from './emoji-data.js';
 import { $,esc,icon,button,avatar,tone,time,toast,api,upload,modal,guard,asSheet } from './ui.js';
 import {imageType} from './media-compress.js';
-import { applyTheme, settingsPage, themes } from './settings.js';
+import { applyTheme, settingsPage, setNight } from './settings.js';
 import {navTabs,navSettingsDialog} from './nav-tabs.js';
 import {applyChatWallpaper,wallpaperPicker,pulseBackdrop} from './wallpapers.js';
 import {popover,closePopover,popoverOpen,menuItem,longPress,swipeBack,dayKey,dayLabel,listTime,ticks,tickSVG,mobile} from './chat-ui.js';
@@ -164,7 +164,7 @@ function mainMenu(anchor=$('#main-menu')){
   el.querySelectorAll('[data-menu]').forEach(b=>b.onclick=guard(async()=>{const what=b.dataset.menu;if(what==='night'){await toggleNight();b.setAttribute('aria-checked',String(!document.body.classList.contains('light')));return;}closePopover();
     if(what==='profile')await asSheet(()=>extendedProfile(u.id));else if(what==='saved')await openSaved();else if(what==='tab')await navigate(b.dataset.goto);else if(what==='accounts')await accountManager.show();else if(what==='bots')await botsPage(state.openBotChat);else await newChat(what);}));
 }
-async function toggleNight(){const s=state.settings,light=document.body.classList.contains('light'),previous={...s};if(light)s.theme=s.darkTheme&&themes[s.darkTheme]&&themes[s.darkTheme]!==themes.White?s.darkTheme:'Emerald';else{s.darkTheme=s.theme||'Emerald';s.theme='White';}s.systemTheme=false;try{await saveSettings();}catch(error){state.settings=previous;applyTheme(previous);throw error;}}
+async function toggleNight(){const s=state.settings,light=document.body.classList.contains('light'),previous={...s};setNight(s,light);try{await saveSettings();}catch(error){state.settings=previous;applyTheme(previous);throw error;}}
 function empty(){const w=$('.workspace');if(!w)return;w.innerHTML=`<div class="empty"><div class="empty-symbol">${icon('chat')}</div><span class="eyebrow">БЫТЬ НА СВЯЗИ — ПРОСТО</span><h2>Хорошие разговоры<br>начинаются с «привет»</h2><p>Выберите чат или найдите человека по username, чтобы написать первым.</p><button class="primary" id="start-chat">${icon('plus')} Новый разговор</button>${state.user?.guest?'':inviteCTA('Позвать друзей в Cipherion')}<small>${icon('shield')} Ваше пространство. Ваш круг общения.</small></div>`;$('#start-chat').onclick=()=>newChat();}
 function closeChat(){
   if(state.recording){toast('Завершите или отмените запись');return;}
