@@ -138,6 +138,15 @@ export function createMiniApps({db,one,all,run,fail,now,clean,rate,bots,membersh
     if(path==='/api/miniapps/launch'){json(launch(user,b));return true;}
     if(path==='/api/miniapps/data'){json(sendData(user,b));return true;}
     if(path==='/api/miniapps/storage'){json({result:storage(user,b)});return true;}
+    // A call from the app to its bot, answered by the bot inside the server (built-in bots only).
+    if(path==='/api/miniapps/invoke'){
+      rate('miniapp-invoke:'+user.id,300);
+      const q=query(user,b.query_id),handler=bots.invoker(q.bot_id);if(!handler)fail(400,'Этот бот не принимает вызовы из мини-приложения');
+      const method=String(b.method||'');if(!/^[a-z_]{1,32}$/.test(method))fail(400,'Некорректный метод');
+      const params=b.params&&typeof b.params==='object'&&!Array.isArray(b.params)?b.params:{};
+      const from=one('SELECT id,username,name FROM users WHERE id=?',user.id);
+      json({result:await handler({user:from,method,params,chat:q.chat_id})??null});return true;
+    }
     fail(404,'Не найдено');
   }
   return {route,launch,publicKey};

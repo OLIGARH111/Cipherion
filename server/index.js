@@ -265,7 +265,7 @@ const bots=createBots({db,one,all,run,fail,now,id,clean,rate,family,privacy,broa
   remove:m=>{run("UPDATE messages SET deleted=1,body='',transcript=NULL,e2e=NULL WHERE id=?",m.id);broadcast(m.chat_id,'message',{chat:m.chat_id,id:m.id});}});
 pacer.every(2000,IDLE_PERIOD,()=>bots.tick());
 const miniApps=createMiniApps({db,one,all,run,fail,now,clean,rate,bots,membership,vip:uid=>vip.active(uid)});
-let chessBot=null;try{chessBot=createChessBot({db,one,all,run,now,bots,ownerId:official.botId,logFailure});}catch(error){logFailure('chess_bot_setup_failed',error);}
+let chessBot=null;try{chessBot=createChessBot({db,one,all,run,now,bots,ownerId:official.botId,emit,broadcast,logFailure});}catch(error){logFailure('chess_bot_setup_failed',error);}
 const cypherLink=createCypherLink({db,one,all,run,fail,now,id,clean,rate,family,bots,vip,broadcast});
 // Group calls and voice rooms go through the server's SFU when it can be reached (see server/sfu.js).
 const sfuEnabled=()=>process.env.SFU_ENABLED==='1'||(process.env.SFU_ENABLED!=='0'&&(!!process.env.SFU_PUBLIC_IP||rtcConfiguration('sfu').relayConfigured||managedTurnConfigured()));

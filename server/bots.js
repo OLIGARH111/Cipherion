@@ -11,7 +11,7 @@ const digest=text=>createHash('sha256').update(String(text)).digest('hex');
 // which run in a sandbox without access to Cipherion's own origin.
 export function webAppURL(raw){
   const value=String(raw??'').trim();if(!value||value.length>512)return null;
-  if(/^\/miniapps\/[A-Za-z0-9_\-/.]+$/.test(value)&&!value.includes('..'))return value;
+  if(/^\/miniapps\/[A-Za-z0-9_\-/.]+(\?[A-Za-z0-9_=&-]{1,128})?$/.test(value)&&!value.includes('..'))return value;
   const url=checkURL(value);return url&&url.protocol==='https:'?url.href:null;
 }
 // Inline keyboard under a bot message: rows of buttons that either send callback_data back to
@@ -278,11 +278,15 @@ export function createBots({db,one,all,run,fail,now,id,clean,rate,family,privacy
     run('DELETE FROM members WHERE user_id=?',botId);run('DELETE FROM bot_updates WHERE bot_id=?',botId);
     run('DELETE FROM sessions WHERE user_id=?',botId);
     retire(botId);
-    run('DELETE FROM bots WHERE user_id=?',botId);ids.delete(botId);menus.delete(botId);local.delete(botId);
+    run('DELETE FROM bots WHERE user_id=?',botId);ids.delete(botId);menus.delete(botId);local.delete(botId);invokers.delete(botId);
   }
   // Calls the bot API as a bot (used by built-in bots).
   const call=(botId,method,params={})=>{const row=one('SELECT b.*,u.username,u.name FROM bots b JOIN users u ON u.id=b.user_id WHERE b.user_id=?',botId);if(!row)fail(404,'Бот не найден');return api(row,method,params);};
   const attach=(botId,handler)=>local.set(botId,handler);
+  // Built-in bots may answer their mini app directly (WebApp.invokeBot → /api/miniapps/invoke).
+  const invokers=new Map();
+  const onInvoke=(botId,handler)=>invokers.set(botId,handler);
+  const invoker=botId=>invokers.get(botId)||null;
   const extend=handler=>extraMethods.push(handler);
-  return {route,notify,isBot,tick,press,createOwned,issueToken,ownedBy,removeBot,enqueue,call,attach,extend,menuOf,setMenu,messagePayload,chatPayload};
+  return {route,notify,isBot,tick,press,createOwned,issueToken,ownedBy,removeBot,enqueue,call,attach,onInvoke,invoker,extend,menuOf,setMenu,messagePayload,chatPayload};
 }

@@ -32,7 +32,7 @@ export function closeMiniApp(force=false){
   if(!current)return true;
   if(!force&&current.confirmClose&&!confirm('Закрыть мини-приложение? Несохранённые изменения могут пропасть.'))return false;
   const app=current;current=null;
-  removeEventListener('message',app.listener);removeEventListener('keydown',app.keys,true);removeEventListener('resize',app.resize);
+  removeEventListener('message',app.listener);removeEventListener('miniapp-event',app.events);removeEventListener('miniapp-resync',app.resync);removeEventListener('keydown',app.keys,true);removeEventListener('resize',app.resize);
   app.layer.classList.add('closing');setTimeout(()=>app.layer.remove(),180);
   return true;
 }
@@ -107,6 +107,10 @@ export async function openMiniApp(source){
         try{await api('/miniapps/data','POST',{query_id:launch.query_id,data:String(p.data??'')});closeMiniApp(true);}
         catch(error){toast(error.message);}
         return;
+      case 'invoke':
+        try{const r=await api('/miniapps/invoke','POST',{query_id:launch.query_id,method:p.method,params:p.params});send('invoke_result',{req,result:r.result});}
+        catch(error){send('invoke_result',{req,error:error.message});}
+        return;
       case 'storage':
         try{const r=await api('/miniapps/storage','POST',{query_id:launch.query_id,op:p.op,key:p.key,keys:p.keys,value:p.value});send('storage_result',{req,result:r.result});}
         catch(error){send('storage_result',{req,error:error.message});}
@@ -122,5 +126,9 @@ export async function openMiniApp(source){
     handle(d.type,d.payload&&typeof d.payload==='object'?d.payload:{},d.req);
   };
   addEventListener('message',app.listener);
+  // Events the bot sends to this person over the live stream reach the open app of that bot.
+  app.events=e=>{if(current===app&&e.detail?.bot===launch.bot.id)send('bot_event',{data:e.detail.data});};
+  app.resync=()=>{if(current===app)send('reconnected');};
+  addEventListener('miniapp-event',app.events);addEventListener('miniapp-resync',app.resync);
   return app;
 }
