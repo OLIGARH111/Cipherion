@@ -3,6 +3,9 @@ import {vipBadgeValue,vipBadgeText,isCustomBadge} from './vip-badges.js';
 import {makePreview} from './media-compress.js';
 // Small copy of a photo for bubbles, avatars and grids; the server sends the full photo when there is none.
 export const previewURL=(id,account)=>accountURL('/api/media/'+encodeURIComponent(id)+'?preview=1',account);
+// A video with a poster frame shows that small picture and downloads nothing until it plays;
+// without one, only the start of the file is loaded to draw the first frame.
+export const posterAttrs=(media,account)=>media?.poster?`poster="${esc(previewURL(media.id,account))}" preload="none"`:'preload="metadata"';
 // Adaptive emoji: any sticker drawn as a one-colour shape (with its inner details kept) in the current text colour.
 export function adaptiveEmoji(id,extra=''){const src=accountURL('/api/stickers/'+encodeURIComponent(id)+'/file?poster=1');return `<span class="adaptive-emoji ${extra}" role="img" aria-label="Адаптивный эмодзи" style="--ae:url('${esc(src)}')"></span>`;}
 // Blue check for official and verified accounts, shown before the VIP mark.

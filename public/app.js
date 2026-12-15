@@ -1,6 +1,6 @@
 import {createChatDialog} from './create-chat.js';
 import {initGrowth,growthAfterBoot,growthLink,authGrowth,inviteCTA,publicItemHTML,searchCatalog,afterCall,openPublic} from './growth.js';
-import {vipBadge,previewURL} from './ui.js';
+import {vipBadge,previewURL,posterAttrs} from './ui.js';
 import {saveAction} from './ui.js';
 import {createAccountSessionManager} from './accounts.js';
 import {emailAuthView} from './email-auth.js';
@@ -234,7 +234,7 @@ function renderSearch(target,q){
       +(!chats.length&&!people.length&&!publics.length&&s.people?`<div class="empty-list">${icon('search')}Ничего не найдено.<br>Друга ещё нет в Cipherion? Отправьте ему ссылку — чат с вами откроется сразу.${inviteCTA('Пригласить друга')}</div>`:'');
   }else{
     const rows=s.results[tab];const title=m=>state.chats.find(c=>c.id===m.chat_id);
-    if(rows?.length&&tab==='media')body=`<div class="search-media">${rows.map(m=>`<button class="search-thumb" data-hit="${esc(m.id)}" data-hit-chat="${esc(m.chat_id)}" aria-label="${esc(mediaLabel[m.kind]||'Медиа')} · ${esc(title(m)?.title||'')}">${m.kind==='photo'?`<img src="${previewURL(m.media.id)}" alt="" loading="lazy">`:`<video src="${accountURL('/api/media/'+m.media.id)}#t=0.1" preload="metadata" muted playsinline></video><span class="thumb-badge">${icon('video')}</span>`}</button>`).join('')}</div>`;
+    if(rows?.length&&tab==='media')body=`<div class="search-media">${rows.map(m=>`<button class="search-thumb" data-hit="${esc(m.id)}" data-hit-chat="${esc(m.chat_id)}" aria-label="${esc(mediaLabel[m.kind]||'Медиа')} · ${esc(title(m)?.title||'')}">${m.kind==='photo'?`<img src="${previewURL(m.media.id)}" alt="" loading="lazy">`:`<video src="${accountURL('/api/media/'+m.media.id)}#t=0.1" ${posterAttrs(m.media)} muted playsinline></video><span class="thumb-badge">${icon('video')}</span>`}</button>`).join('')}</div>`;
     else if(rows?.length)body=rows.map(m=>{const c=title(m),link=tab==='links'?firstLink(m.body):'';return `<button class="chat-item search-hit" data-hit="${esc(m.id)}" data-hit-chat="${esc(m.chat_id)}">${tab==='links'?`<span class="avatar link-avatar">${icon('link')}</span>`:chatAvatar(c)}<span class="chat-info"><span class="chat-line"><strong class="chat-title"><span class="chat-name">${esc(tab==='links'?link.replace(/^https?:\/\//,''):c?.title||'Чат')}</span></strong><span class="chat-meta"><time>${listTime(m.created)}</time></span></span><span class="chat-line"><span class="chat-preview">${tab==='links'?esc(c?.title||'')+' · ':m.user_id===state.user.id?'<span class="preview-author">Вы:</span> ':c?.kind==='group'?`<span class="preview-author">${esc(m.author?.name?.split(' ')[0]||'')}:</span> `:''}${highlight(m.body||preview(m),q)}</span></span></span></button>`;}).join('');
     else if(rows)body=`<div class="empty-list">${icon('search')}Ничего не найдено</div>`;
   }
@@ -423,8 +423,8 @@ function messageHTML(m,{first,last,kind,others}){
     }
     else if(m.media){const source=accountURL('/api/media/'+m.media.id),locked=restricted(c);
       if(m.kind==='photo'){visual=true;content+=`<div class="media" data-view="${esc(m.id)}" role="button" tabindex="0" aria-label="Открыть фотографию"><img src="${previewURL(m.media.id)}" alt="${esc(m.media.name)}" loading="lazy" draggable="false"></div>`;}
-      else if(m.kind==='round'){visual=true;content+=`<div class="round-note" role="button" tabindex="0" data-round="${source}" aria-label="Воспроизвести видео-кружок"><video class="round" src="${source}#t=0.001" muted loop playsinline webkit-playsinline preload="metadata" disablepictureinpicture></video><span class="round-duration"></span><span class="round-muted" aria-hidden="true">${icon('speakeroff')}</span></div>`;}
-      else if(m.kind==='video'){visual=true;content+=`<div class="media media-video" data-view="${esc(m.id)}" role="button" tabindex="0" aria-label="Открыть видео"><video src="${source}#t=0.1" muted playsinline preload="metadata" disablepictureinpicture></video><span class="play-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg></span></div>`;}
+      else if(m.kind==='round'){visual=true;content+=`<div class="round-note" role="button" tabindex="0" data-round="${source}" aria-label="Воспроизвести видео-кружок"><video class="round" src="${source}#t=0.001" ${posterAttrs(m.media)} muted loop playsinline webkit-playsinline disablepictureinpicture></video><span class="round-duration"></span><span class="round-muted" aria-hidden="true">${icon('speakeroff')}</span></div>`;}
+      else if(m.kind==='video'){visual=true;content+=`<div class="media media-video" data-view="${esc(m.id)}" role="button" tabindex="0" aria-label="Открыть видео"><video src="${source}#t=0.1" ${posterAttrs(m.media)} muted playsinline disablepictureinpicture></video><span class="play-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg></span></div>`;}
       else if(m.kind==='voice')content+=`${waveHTML(m)}<audio src="${source}" controls preload="metadata"${locked?' controlslist="nodownload"':''}></audio><button class="chip audio-speed">1×</button>`;
       else if(locked)content+=`<div class="file file-locked" title="Сохранение запрещено защитой контента"><span class="file-icon">${icon('file')}</span><span>${esc(m.media.name)}<br><small>${(m.media.size/1024/1024).toFixed(2)} МБ · сохранение запрещено</small></span>${icon('lock')}</div>`;
       else content+=`<a class="file" href="${source}" download="${esc(m.media.name)}"><span class="file-icon">${icon('file')}</span><span>${esc(m.media.name)}<br><small>${(m.media.size/1024/1024).toFixed(2)} МБ</small></span>${icon('download')}</a>`;
@@ -948,8 +948,11 @@ async function openUsername(name){const r=await api('/resolve?username='+encodeU
 document.addEventListener('click',e=>{const m=e.target.closest?.('.mention[data-mention]');if(!m||m.closest('#composer')||state.selection||!state.user)return;e.preventDefault();e.stopPropagation();openUsername(m.dataset.mention).catch(error=>toast(error.message));},true);
 document.addEventListener('click',guard(async e=>{const el=e.target.closest('[data-open-profile]');if(el){e.preventDefault();e.stopPropagation();await extendedProfile(el.dataset.openProfile);}}));
 // New stories from contacts are not pushed live: poll rarely, and catch up when the app is reopened.
-setInterval(()=>{if(!document.hidden&&state.user)refreshStories().catch(()=>{});},120000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.user)refreshStories().catch(()=>{});});
+// New stories of other people are not pushed, so an open app checks for them now and then. Each check is
+// an empty 304 when nothing changed; coming back to the app checks at most once in half a minute.
+let storiesCheckedAt=0;const checkStories=(gap)=>{if(document.hidden||!state.user||Date.now()-storiesCheckedAt<gap)return;storiesCheckedAt=Date.now();refreshStories().catch(()=>{});};
+setInterval(()=>checkStories(240000),300000);
+document.addEventListener('visibilitychange',()=>checkStories(30000));
 async function newContact(){modal('Новый контакт','<form id="find-contact" class="row"><input name="q" required placeholder="Username"><button class="primary">Найти</button></form><div id="new-contact-results"></div>');$('#find-contact').onsubmit=guard(async e=>{e.preventDefault();const users=await api('/users?q='+encodeURIComponent(new FormData(e.currentTarget).get('q')));$('#new-contact-results').innerHTML=users.map(u=>`<div class="person"><button class="profile-name" data-open-profile="${u.id}">${esc(u.name)} @${esc(u.username)}</button><button class="chip" data-save-contact="${u.id}">Добавить</button></div>`).join('')||`<p>Пользователь не найден. Пригласите друга — после регистрации вы сразу окажетесь в контактах.</p>${inviteCTA('Пригласить друга')}`;document.querySelectorAll('[data-save-contact]').forEach(b=>b.onclick=guard(async()=>{await api('/contacts','POST',{target:b.dataset.saveContact});toast('Контакт добавлен');b.disabled=true;}));});}
 
 

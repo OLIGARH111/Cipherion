@@ -4,10 +4,10 @@ import {spawn,execFileSync} from 'node:child_process';
 import {mkdtemp,rm,readFile,writeFile,stat,copyFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {scryptSync,randomBytes} from 'node:crypto';
+import {scryptSync,randomBytes,randomUUID} from 'node:crypto';
 import {database} from '../server/db.js';
 import {createTraffic,category} from '../server/traffic.js';
-import {compressVideo} from '../server/video-compress.js';
+import {compressVideo,makePoster} from '../server/video-compress.js';
 
 const ffmpeg=(()=>{try{execFileSync('ffmpeg',['-version'],{stdio:'ignore'});return true;}catch{return false;}})();
 let server,base,dir,video;
@@ -67,10 +67,26 @@ test('large videos are re-encoded smaller; small or broken files keep their orig
  const small=join(dir,'small.mp4');await writeFile(small,Buffer.alloc(1000));assert.equal(await compressVideo(small),null);
 });
 
+test('a video poster is one small JPEG frame; a broken file gets none',{skip:!ffmpeg&&'ffmpeg not installed'},async()=>{
+ const out=join(dir,'poster.jpg'),poster=await makePoster(video,out);
+ assert.equal(poster?.type,'image/jpeg');assert.ok(poster.size>0&&poster.size<60*1024,'poster must be small: '+poster?.size);
+ const probe=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries','stream=codec_name,width,height','-of','json',out]));
+ assert.equal(probe.streams[0].codec_name,'mjpeg');assert.ok(probe.streams[0].width<=480&&probe.streams[0].height<=480);
+ const broken=join(dir,'broken-poster.webm');await writeFile(broken,randomBytes(4096));
+ assert.equal(await makePoster(broken,join(dir,'none.jpg')),null);await assert.rejects(stat(join(dir,'none.jpg')));
+});
+
 test('uploaded videos are stored compressed and served as MP4',{skip:!ffmpeg&&'ffmpeg not installed'},async()=>{
  const cookie=await login('video_user',true);const bytes=await readFile(video);
  const media=await (await fetch(base+'/api/media',{method:'POST',headers:{Cookie:cookie,'Content-Type':'video/mp4','X-File-Name':'clip.mov.mp4'},body:bytes})).json();
  assert.equal(media.type,'video/mp4');assert.ok(media.size<bytes.length*0.8);assert.equal(media.name,'clip.mov.mp4');
  const served=await fetch(base+'/api/media/'+media.id,{headers:{Cookie:cookie}});
  assert.equal(served.headers.get('content-type'),'video/mp4');assert.equal((await served.arrayBuffer()).byteLength,media.size);
+ // The upload also stores a poster frame, served as the preview, and messages say it exists.
+ const poster=await fetch(base+'/api/media/'+media.id+'?preview=1',{headers:{Cookie:cookie}});
+ assert.equal(poster.headers.get('content-type'),'image/jpeg');assert.ok((await poster.arrayBuffer()).byteLength<60*1024);
+ const post=(path,data)=>fetch(base+'/api'+path,{method:'POST',headers:{Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(data)}).then(r=>r.json());
+ const saved=await post('/chats',{kind:'saved'});
+ const sent=await post('/chats/'+saved.id+'/messages',{kind:'video',media:media.id,clientId:randomUUID()});
+ assert.equal(sent.media?.poster,true,JSON.stringify(sent).slice(0,300));
 });
