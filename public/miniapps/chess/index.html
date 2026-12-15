@@ -14,52 +14,117 @@
     <button class="icon" id="menu-btn" type="button" aria-label="Меню"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   </header>
 
-  <section class="player top-player" id="top-player"><span class="avatar" data-side></span><div class="who"><b data-name></b><span class="captured" data-captured></span></div><span class="clock" data-state></span></section>
+  <section class="player top-player" id="top-player"><span class="avatar" data-side></span><div class="who"><b data-name></b><span class="captured" data-captured></span></div><span class="clock" data-state></span><span class="timer" data-timer hidden></span></section>
   <div class="board-wrap"><div class="board" id="board" role="grid" aria-label="Шахматная доска"></div><div class="status" id="status" aria-live="polite"></div></div>
-  <section class="player bottom-player" id="bottom-player"><span class="avatar" data-side></span><div class="who"><b data-name></b><span class="captured" data-captured></span></div><span class="clock" data-state></span></section>
+  <div class="offer" id="offer" hidden><span>🤝 Соперник предлагает ничью</span><button type="button" class="primary" id="offer-yes">Принять</button><button type="button" class="secondary" id="offer-no">Нет</button></div>
+  <section class="player bottom-player" id="bottom-player"><span class="avatar" data-side></span><div class="who"><b data-name></b><span class="captured" data-captured></span></div><span class="clock" data-state></span><span class="timer" data-timer hidden></span></section>
 
   <nav class="controls">
     <button type="button" id="undo-btn"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span>Отменить</span></button>
     <button type="button" id="hint-btn"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.1V17h6v-.2c0-.8.4-1.6 1-2.1A7 7 0 0 0 12 2z"/></svg><span>Подсказка</span></button>
     <button type="button" id="flip-btn"><svg viewBox="0 0 24 24"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></svg><span>Перевернуть</span></button>
+    <button type="button" id="draw-btn" hidden><svg viewBox="0 0 24 24"><path d="M12 4v16M5 8h14M7 8l-3 7a3 3 0 0 0 6 0zM17 8l-3 7a3 3 0 0 0 6 0z"/></svg><span>Ничья</span></button>
     <button type="button" id="resign-btn"><svg viewBox="0 0 24 24"><path d="M5 22V3M5 4h12l-2 4 2 4H5"/></svg><span>Сдаться</span></button>
   </nav>
   <div class="moves" id="moves" aria-label="Ходы партии"></div>
 </div>
 
-<div class="sheet" id="start" hidden>
-  <div class="card">
-    <div class="hero"><svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="hg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--accent2)"/></linearGradient></defs><circle cx="60" cy="60" r="44" fill="none" stroke="url(#hg)" stroke-width="3" opacity=".35"/><ellipse cx="60" cy="60" rx="54" ry="18" fill="none" stroke="url(#hg)" stroke-width="3" transform="rotate(-24 60 60)"/><circle cx="104" cy="40" r="5" fill="var(--accent)"/><g transform="translate(37 30) scale(1.02)" class="hero-piece"></g></svg></div>
-    <h1>Шахматы</h1>
-    <p class="sub">Партия с компьютером или с другом на одном устройстве</p>
-    <button type="button" class="primary wide" id="resume-btn" hidden>Продолжить партию</button>
-    <div class="tabs" role="tablist"><button type="button" role="tab" data-mode="ai" class="active">🤖 С компьютером</button><button type="button" role="tab" data-mode="local">👥 Вдвоём</button></div>
-    <div class="pane" data-pane="ai">
-      <label class="caption">Сложность</label>
-      <div class="levels" id="levels"></div>
-      <p class="level-note" id="level-note"></p>
-      <label class="caption">Играть за</label>
-      <div class="seg" id="colors"><button type="button" data-color="w" class="active">♔ Белые</button><button type="button" data-color="r">🎲 Случайно</button><button type="button" data-color="b">♚ Чёрные</button></div>
-      <p class="note">Партии без отмен и подсказок идут в рейтинг бота.</p>
-    </div>
-    <div class="pane" data-pane="local" hidden>
-      <label class="switch"><input type="checkbox" id="auto-flip" checked><span>Переворачивать доску после каждого хода</span></label>
-      <p class="note">Передавайте телефон друг другу. Белые ходят первыми.</p>
-    </div>
-    <button type="button" class="primary wide" id="new-btn">Начать партию</button>
-    <button type="button" class="ghost wide" id="close-start" hidden>Назад к партии</button>
+<div class="lobby" id="lobby" hidden>
+  <header class="lobby-top">
+    <div class="brand"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2" opacity=".35"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="currentColor" stroke-width="2" transform="rotate(-28 16 16)"/><path d="M13 22h6l-1-5c1.2-.6 2-1.7 2-3a3 3 0 0 0-6 0c0 1.3.8 2.4 2 3z" fill="currentColor"/></svg><div><b>Chess Orbit</b><small id="me-line">Шахматы Cipherion</small></div></div>
+    <button class="icon" id="l-settings" type="button" aria-label="Настройки"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </header>
+  <div class="lobby-body" id="lobby-body">
+    <section data-tab="play">
+      <button type="button" class="resume" id="resume-btn" hidden></button>
+      <div class="online-only">
+        <h3>Быстрая игра <small>соперник по рейтингу</small></h3>
+        <div class="tc-grid" id="quick"></div>
+        <div class="seeking" id="seeking" hidden><span class="spinner"></span><div><b>Ищем соперника…</b><small id="seeking-text"></small></div><button type="button" class="ghost" id="seek-cancel">Отмена</button></div>
+        <button type="button" class="big-btn" id="to-players"><span class="bi">⚔️</span><span><b>Вызвать игрока</b><small>Любой пользователь Cipherion — вызов придёт ему от бота</small></span></button>
+      </div>
+      <p class="offline-note" id="offline-note" hidden>Онлайн-игра работает, когда мини-приложение открыто в Cipherion.</p>
+      <button type="button" class="big-btn" data-open="ai"><span class="bi">🤖</span><span><b>С компьютером</b><small>5 уровней — от новичка до мастера</small></span></button>
+      <div class="pane" data-pane="ai" hidden>
+        <label class="caption">Сложность</label>
+        <div class="levels" id="levels"></div>
+        <p class="level-note" id="level-note"></p>
+        <label class="caption">Играть за</label>
+        <div class="seg" id="colors"><button type="button" data-color="w" class="active">♔ Белые</button><button type="button" data-color="r">🎲 Случайно</button><button type="button" data-color="b">♚ Чёрные</button></div>
+        <button type="button" class="primary wide" data-new="ai">Начать партию</button>
+        <p class="note">Партии без отмен и подсказок идут в рейтинг бота.</p>
+      </div>
+      <button type="button" class="big-btn" data-open="local"><span class="bi">👥</span><span><b>Вдвоём на одном устройстве</b><small>Передавайте телефон друг другу</small></span></button>
+      <div class="pane" data-pane="local" hidden>
+        <label class="switch"><input type="checkbox" id="auto-flip" checked><span>Переворачивать доску после каждого хода</span></label>
+        <button type="button" class="primary wide" data-new="local">Начать партию</button>
+      </div>
+    </section>
+    <section data-tab="games" hidden><div id="games-list"></div></section>
+    <section data-tab="players" hidden>
+      <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="player-q" type="search" placeholder="Имя или @username" autocomplete="off" enterkeyhint="search"></div>
+      <div id="players-list"></div>
+    </section>
+    <section data-tab="top" hidden>
+      <div class="my-ratings" id="my-ratings"></div>
+      <div class="seg" id="cats"><button type="button" data-cat="bullet">Пуля</button><button type="button" data-cat="blitz" class="active">Блиц</button><button type="button" data-cat="rapid">Рапид</button><button type="button" data-cat="daily">Переписка</button></div>
+      <div id="leaders"></div>
+    </section>
   </div>
+  <nav class="lobby-tabs" id="lobby-tabs">
+    <button type="button" data-go="play" class="active"><svg viewBox="0 0 24 24"><path d="M9 21h6M8 18h8l-1-6 2-2-1-3h-2l-1-3h-2l-1 3H8L7 10l2 2z"/></svg><span>Играть</span></button>
+    <button type="button" data-go="games"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 21V9"/></svg><span>Партии</span><i class="badge" id="games-badge" hidden></i></button>
+    <button type="button" data-go="players"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c2 .7 3.2 2.5 3.5 5.2"/></svg><span>Игроки</span></button>
+    <button type="button" data-go="top"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg><span>Рейтинг</span></button>
+  </nav>
 </div>
 
 <div class="sheet" id="menu" hidden>
   <div class="card small">
     <h2>Меню</h2>
-    <button type="button" class="row-btn" id="m-new">♟ Новая партия</button>
-    <button type="button" class="row-btn" id="m-sound">🔊 Звук: вкл</button>
-    <button type="button" class="row-btn" id="m-coords">🔤 Координаты: вкл</button>
+    <button type="button" class="row-btn" id="m-lobby">🏠 В лобби</button>
+    <button type="button" class="row-btn" id="m-settings">🎨 Доска и фигуры</button>
     <button type="button" class="row-btn" id="m-send" hidden>🏆 Отправить результаты в рейтинг</button>
     <button type="button" class="row-btn" id="m-rules">📖 Как играть</button>
     <button type="button" class="ghost wide" id="m-close">Закрыть</button>
+  </div>
+</div>
+
+<div class="sheet" id="settings" hidden>
+  <div class="card">
+    <h2>Доска и фигуры</h2>
+    <div class="preview" id="preview"></div>
+    <label class="caption">Доска</label>
+    <div class="swatches" id="boards"></div>
+    <label class="caption">Фигуры</label>
+    <div class="sets" id="sets"></div>
+    <label class="caption">Игра</label>
+    <div class="toggles" id="toggles"></div>
+    <label class="switch online-only"><input type="checkbox" id="accept-ch" checked><span>Принимать вызовы от других игроков</span></label>
+    <button type="button" class="primary wide" id="settings-close">Готово</button>
+  </div>
+</div>
+
+<div class="sheet" id="challenge" hidden>
+  <div class="card">
+    <div class="opp" id="ch-opp"></div>
+    <label class="caption">Контроль времени</label>
+    <div class="tc-grid small" id="ch-tc"></div>
+    <label class="caption">Цвет</label>
+    <div class="seg" id="ch-color"><button type="button" data-color="w">♔ Белые</button><button type="button" data-color="r" class="active">🎲 Случайно</button><button type="button" data-color="b">♚ Чёрные</button></div>
+    <label class="switch"><input type="checkbox" id="ch-rated" checked><span>Рейтинговая партия</span></label>
+    <button type="button" class="primary wide" id="ch-send">Отправить вызов</button>
+    <button type="button" class="ghost wide" data-close>Отмена</button>
+  </div>
+</div>
+
+<div class="sheet" id="invite" hidden>
+  <div class="card small">
+    <div class="result-icon">⚔️</div>
+    <h2 id="inv-title"></h2>
+    <p class="sub" id="inv-text"></p>
+    <button type="button" class="primary wide" id="inv-accept">Принять вызов</button>
+    <button type="button" class="secondary wide" id="inv-decline">Отклонить</button>
   </div>
 </div>
 
@@ -71,7 +136,8 @@
     <h2 id="result-title"></h2>
     <p class="sub" id="result-text"></p>
     <button type="button" class="primary wide" id="r-send" hidden>Отправить в рейтинг</button>
-    <button type="button" class="secondary wide" id="r-again">Новая партия</button>
+    <button type="button" class="primary wide" id="r-rematch" hidden>Реванш</button>
+    <button type="button" class="secondary wide" id="r-again">В лобби</button>
     <button type="button" class="ghost wide" id="r-review">Посмотреть доску</button>
   </div>
 </div>
@@ -83,7 +149,9 @@
     <p><b>Рокировка:</b> пойдите королём на две клетки к ладье. <b>Взятие на проходе</b> и <b>превращение пешки</b> работают по правилам.</p>
     <p><b>Ничья:</b> пат, троекратное повторение, правило 50 ходов, недостаточно фигур для мата.</p>
     <p><b>Уровни компьютера:</b> от «Новичка», который часто ошибается, до «Мастера», который думает пару секунд и считает варианты на много ходов вперёд.</p>
-    <p><b>Рейтинг:</b> победа над сильным уровнем даёт больше очков. Партии с отменой ходов или подсказками — тренировочные и в рейтинг не идут.</p>
+    <p><b>Рейтинг с компьютером:</b> победа над сильным уровнем даёт больше очков. Партии с отменой ходов или подсказками — тренировочные и в рейтинг не идут.</p>
+    <p><b>Онлайн:</b> «Быстрая игра» подбирает соперника с тем же контролем времени. Вызов конкретному игроку приходит ему в чат от Chess Orbit. Рейтинг считается отдельно для пули, блица, рапида и переписки, новичкам он меняется быстрее.</p>
+    <p><b>Часы:</b> на первый ход у каждого 90 секунд, иначе партия отменяется. «1+0» — минута на партию без добавления; «3+2» — три минуты и +2 секунды за ход. В переписке даётся несколько дней на каждый ход.</p>
     <button type="button" class="primary wide" id="rules-close">Понятно</button>
   </div>
 </div>

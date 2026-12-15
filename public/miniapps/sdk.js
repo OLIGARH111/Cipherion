@@ -31,7 +31,9 @@
       case 'main_button_pressed':emit('mainButtonClicked');break;
       case 'back_button_pressed':emit('backButtonClicked');break;
       case 'popup_closed':{var cb=pending.popup;pending.popup=null;if(cb)cb(p.button_id||null);emit('popupClosed',{button_id:p.button_id||null});break;}
-      case 'storage_result':{var r=pending[p.req];delete pending[p.req];if(r)r(p.error?new Error(p.error):null,p.result);break;}
+      case 'storage_result':case 'invoke_result':{var r=pending[p.req];delete pending[p.req];if(r)r(p.error?new Error(p.error):null,p.result);break;}
+      case 'bot_event':emit('botEvent',p.data);break;
+      case 'reconnected':emit('reconnected');break;
     }
   });
 
@@ -94,6 +96,8 @@
     expand:function(){post('expand');},
     close:function(){post('close');},
     sendData:function(data){post('send_data',{data:String(data)});},
+    // Calls the bot (built-in bots answer inside Cipherion). Resolves with its result.
+    invokeBot:function(method,params){var req='i'+(++seq);return new Promise(function(resolve,reject){pending[req]=function(err,result){if(err)reject(err);else resolve(result);};post('invoke',{method:String(method),params:params||{}},req);if(!inside)pending[req](new Error('Откройте приложение в Cipherion'));});},
     openLink:function(url){post('open_link',{url:String(url)});},
     setHeaderColor:function(c){post('header_color',{color:c});},
     setBackgroundColor:function(c){post('background_color',{color:c});},
