@@ -122,12 +122,15 @@ body.in-lobby .toast{bottom:calc(var(--sb) + 78px)}
 .piece.set-glass.pb g{fill:#0f2233d9;stroke:#5fb4e6}.piece.set-glass.pb .detail{fill:none;stroke:#5fb4e6}.piece.set-glass.pb .eye{fill:#9fd8ff;stroke:none}
 .sq .piece.set-glass{filter:drop-shadow(0 3px 3px #0006)}
 
-/* Изумруд: pale jade against deep emerald, with a gold trim */
-.piece.set-emerald g{stroke-width:1.4}
-.piece.set-emerald.pw g{fill:#e6fbef;stroke:#0d6a47}.piece.set-emerald.pw .detail{fill:none;stroke:#1f9e6c}.piece.set-emerald.pw .eye{fill:#0d6a47;stroke:none}
-.piece.set-emerald.pb g{fill:#0c6343;stroke:#c9a54a}.piece.set-emerald.pb .detail{fill:none;stroke:#e3c370}.piece.set-emerald.pb .eye{fill:#f2dc95;stroke:none}
-.sq .piece.set-emerald.pw{filter:drop-shadow(0 0 2px #2fd59533) drop-shadow(0 2px 1.5px #0005)}
-.sq .piece.set-emerald.pb{filter:drop-shadow(0 0 3px #19c58155) drop-shadow(0 2px 1.5px #0006)}
+/* Изумруд: cut crystals like the Cipherion logo — clear diamond against glowing emerald */
+.piece.set-emerald g{stroke-width:.55;stroke-linejoin:round}
+.piece.set-emerald.pw g{stroke:#0f7a4c}.piece.set-emerald.pw .f1{fill:#ffffff}.piece.set-emerald.pw .f2{fill:#effcf5}.piece.set-emerald.pw .f3{fill:#c6ecd8}
+.piece.set-emerald.pw .eye{fill:#0f7a4c;stroke:none}.piece.set-emerald.pw .detail{fill:none;stroke:#0f7a4c;stroke-width:1.2}
+.piece.set-emerald.pb g{stroke:#7dffb6}.piece.set-emerald.pb .f1{fill:#22c46f}.piece.set-emerald.pb .f2{fill:#0a7a42}.piece.set-emerald.pb .f3{fill:#043a21}
+.piece.set-emerald.pb .eye{fill:#eafff3;stroke:none}.piece.set-emerald.pb .detail{fill:none;stroke:#d8ffe9;stroke-width:1.2}
+.piece.set-emerald .eye,.piece.set-emerald .detail{stroke-linecap:round}
+.sq .piece.set-emerald.pw{filter:drop-shadow(0 0 .6px #0b4a2f) drop-shadow(0 2px 1.5px #0005)}
+.sq .piece.set-emerald.pb{filter:drop-shadow(0 0 .8px #000) drop-shadow(0 0 3.5px #2bff8a99) drop-shadow(0 2px 1.5px #0006)}
 
 /* ---- online on the board ---- */
 .who b small{font-weight:600;color:var(--muted);margin-left:4px;font-size:12px}
