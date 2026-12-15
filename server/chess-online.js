@@ -216,10 +216,11 @@ export function createChessOnline({db,one,all,run,now,bots,botId,emit=()=>{},bro
   function expireOld(){
     const t=now();if(t-expiredAt<5000)return;expiredAt=t;
     for(const c of all("SELECT * FROM chess_challenges WHERE status='open' AND expires<?",t)){
+      // An expired quick-play seek is simply forgotten; a challenge stays, marked expired, for its message.
+      if(!c.to_id){run('DELETE FROM chess_challenges WHERE id=?',c.id);continue;}
       run("UPDATE chess_challenges SET status='expired' WHERE id=?",c.id);
-      if(c.to_id){editMessage(c.message_id,`⌛ Вызов ${who(c.from_id)} истёк · ${tcLabel(c.tc)}`);push(c.from_id,{type:'lobby'});push(c.to_id,{type:'lobby'});}
+      editMessage(c.message_id,`⌛ Вызов ${who(c.from_id)} истёк · ${tcLabel(c.tc)}`);push(c.from_id,{type:'lobby'});push(c.to_id,{type:'lobby'});
     }
-    run("DELETE FROM chess_challenges WHERE status!='open' AND to_id IS NULL");
   }
   // Quick play: pairs with someone waiting for the same time control, or waits (the app repeats the call to stay in the queue).
   function seek(user,p){
@@ -230,7 +231,7 @@ export function createChessOnline({db,one,all,run,now,bots,botId,emit=()=>{},bro
     if(busy&&!TIME_CONTROLS[tc].daily)fail(409,'Сначала закончите текущую партию');
     const other=all("SELECT * FROM chess_challenges WHERE to_id IS NULL AND status='open' AND tc=? AND rated=? AND from_id!=? AND expires>? ORDER BY created",tc,rated?1:0,user,t).find(c=>!blocked(c.from_id,user));
     if(other){
-      run("UPDATE chess_challenges SET status='accepted' WHERE id=? AND status='open'",other.id);
+      run("DELETE FROM chess_challenges WHERE id=?",other.id);
       run("DELETE FROM chess_challenges WHERE from_id=? AND to_id IS NULL AND status='open'",user);
       const first=Math.random()<.5,row=createGame(first?other.from_id:user,first?user:other.from_id,tc,rated);
       return {game:view(row,user)};
