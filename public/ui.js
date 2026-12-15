@@ -1,11 +1,43 @@
 import {activeAccount,accountFetch,accountURL,accountEpoch} from './account-context.js';
 import {vipBadgeValue,vipBadgeText,isCustomBadge} from './vip-badges.js';
 import {makePreview} from './media-compress.js';
+import {unpackMessages} from './compact-messages.js';
 // Small copy of a photo for bubbles, avatars and grids; the server sends the full photo when there is none.
 export const previewURL=(id,account)=>accountURL('/api/media/'+encodeURIComponent(id)+'?preview=1',account);
+// A video's poster frame. The server answers 404 when the video has none, never with the video itself.
+export const posterURL=(id,account)=>accountURL('/api/media/'+encodeURIComponent(id)+'?poster=1',account);
 // A video with a poster frame shows that small picture and downloads nothing until it plays;
 // without one, only the start of the file is loaded to draw the first frame.
-export const posterAttrs=(media,account)=>media?.poster?`poster="${esc(previewURL(media.id,account))}" preload="none"`:'preload="metadata"';
+export const posterAttrs=(media,account)=>media?.poster?`poster="${esc(posterURL(media.id,account))}" preload="none"`:'preload="metadata"';
+// For a video known only by its id (grids, profile stories, video avatars): the poster is tried first,
+// and only if there is none does the video load its first frame (see the watcher below).
+export const videoThumbAttrs=(id,account)=>`poster="${esc(posterURL(id,account))}" preload="none" data-poster-probe`;
+// Video avatars play by themselves only on Wi-Fi or a wired connection (or on a computer when the
+// browser does not say); on mobile data they show the poster and play when tapped.
+export function canAutoplayVideo(){
+  const c=typeof navigator!=='undefined'?navigator.connection:null;
+  if(c?.saveData||/(^|-)2g$/.test(c?.effectiveType||''))return false;
+  if(c?.type&&c.type!=='unknown')return ['wifi','ethernet','wimax'].includes(c.type);
+  return typeof matchMedia==='function'&&matchMedia('(pointer:fine)').matches;
+}
+function watchVideo(video){
+  if(video.hasAttribute('data-poster-probe')){
+    video.removeAttribute('data-poster-probe');
+    const src=video.getAttribute('poster'),probe=new Image();
+    probe.onerror=()=>{if(!video.isConnected||!video.paused||video.currentTime>0)return;video.removeAttribute('poster');video.preload='metadata';try{video.load();}catch{}};
+    if(src)probe.src=src;
+  }
+  if(video.hasAttribute('data-autoplay-video')){
+    video.removeAttribute('data-autoplay-video');
+    if(canAutoplayVideo()){video.setAttribute('autoplay','');video.play?.().catch(()=>{});}
+    else video.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(video.paused)video.play?.().catch(()=>{});else video.pause();});
+  }
+}
+if(typeof MutationObserver==='function'&&typeof document!=='undefined'){
+  const scan=root=>{if(root.nodeType!==1)return;if(root.matches('video[data-poster-probe],video[data-autoplay-video]'))watchVideo(root);root.querySelectorAll?.('video[data-poster-probe],video[data-autoplay-video]').forEach(watchVideo);};
+  const start=()=>{scan(document.body);new MutationObserver(list=>{for(const m of list)m.addedNodes.forEach(scan);}).observe(document.body,{childList:true,subtree:true});};
+  if(document.body)start();else document.addEventListener('DOMContentLoaded',start,{once:true});
+}
 // Adaptive emoji: any sticker drawn as a one-colour shape (with its inner details kept) in the current text colour.
 export function adaptiveEmoji(id,extra=''){const src=accountURL('/api/stickers/'+encodeURIComponent(id)+'/file?poster=1');return `<span class="adaptive-emoji ${extra}" role="img" aria-label="Адаптивный эмодзи" style="--ae:url('${esc(src)}')"></span>`;}
 // Blue check for official and verified accounts, shown before the VIP mark.
@@ -85,15 +117,17 @@ const wait=(ms,signal)=>new Promise((resolve,reject)=>{const timer=setTimeout(re
 const answers=new Map(),ANSWER_LIMIT=40,ANSWER_BYTES=1<<20;
 async function requestOnce(url,options,account){
   let response;const read=(options?.method||'GET').toUpperCase()==='GET',key=read?(account||'')+' '+url:null,saved=key&&answers.get(key);
-  const sent=saved?{...options,headers:{...options?.headers,'If-None-Match':saved.etag}}:options;
+  // Reads ask for packed message pages (server/compact-messages.js); unpackMessages restores them.
+  const headers=read?{...options?.headers,'X-Cipherion-Compact':'1',...(saved?{'If-None-Match':saved.etag}:{})}:options?.headers;
+  const sent=headers?{...options,headers}:options;
   try{response=await accountFetch(url,sent,account);}catch(error){if(error.name==='AbortError')throw error;throw Object.assign(new Error('Нет соединения с сервером. Проверьте интернет и повторите попытку.'),{transient:true});}
-  if(response.status===304&&saved){answers.delete(key);answers.set(key,saved);return JSON.parse(saved.text);}
+  if(response.status===304&&saved){answers.delete(key);answers.set(key,saved);return unpackMessages(JSON.parse(saved.text));}
   let result;try{const etag=key&&response.ok&&response.headers?.get?.('ETag');
     if(etag&&typeof response.text==='function'){const text=await response.text();result=JSON.parse(text);
       if(text.length<=ANSWER_BYTES){answers.delete(key);answers.set(key,{etag,text});if(answers.size>ANSWER_LIMIT)answers.delete(answers.keys().next().value);}else answers.delete(key);}
     else{if(key)answers.delete(key);result=await response.json();}}catch{throw Object.assign(new Error('Сервер временно недоступен. Попробуйте позже.'),{status:response.status>=400?response.status:502,transient:true});}
   if(!response.ok){const message=typeof result?.error==='string'?result.error:'';throw Object.assign(new Error(message||'Не удалось выполнить действие. Попробуйте позже.'),{status:response.status,need:typeof result?.need==='string'?result.need:undefined,transient:!message&&[502,503,504].includes(response.status)});}
-  return result;
+  return unpackMessages(result);
 }
 async function requestJSON(url,options,account=activeAccount()) {
   const ticket=accountEpoch(),read=['GET','HEAD'].includes((options?.method||'GET').toUpperCase());

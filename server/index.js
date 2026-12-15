@@ -51,6 +51,8 @@ import { createStaticFiles, createAppShell, encodingFor, compress, etagMatches, 
 import { createTraffic } from './traffic.js';
 import { createPacer, throttle } from './pacer.js';
 import { compressVideo, makePoster } from './video-compress.js';
+import { createPosterBackfill } from './poster-backfill.js';
+import { wantsCompact, packMessages } from './compact-messages.js';
 import { allowed, defaults, adminPermissions, memberPermissions } from './permissions.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -275,6 +277,9 @@ const sfu=createSFU({options:sfuOptions(),iceServers:async()=>(await rtcConfigur
 const communities=createCommunities({db,one,all,run,fail,now,id,membership,family,chatView,emit,liveCalls,endCall});
 let databaseHealth=health(db);
 pacer.every(3000,IDLE_PERIOD,()=>delivery.tick().catch(e=>logFailure('push_worker_failed',e)));
+// Old videos get poster frames in the background: one every 20 s while people use the app, one per idle period otherwise.
+const posterBackfill=createPosterBackfill({db,one,run,storage,data,log:logFailure});
+pacer.every(20_000,IDLE_PERIOD,()=>posterBackfill.step());
 const staticFiles = createStaticFiles();
 const appShell = createAppShell(resolve(root, 'public'), staticFiles);
 // The bundle is built at start-up, not on the first visitor's request.
@@ -537,7 +542,9 @@ const server = http.createServer(async (req, res) => {
           ? all('SELECT * FROM messages WHERE chat_id=? AND created>? AND created<?'+topicSql+' ORDER BY created DESC,id DESC LIMIT 60',chatId,member.cleared_at||0,before,...topicParams)
           : all('SELECT * FROM messages WHERE chat_id=? AND created>? AND (created<? OR (created=? AND id<?))'+topicSql+' ORDER BY created DESC,id DESC LIMIT 60',chatId,member.cleared_at||0,before,before,beforeId,...topicParams)).reverse();
         const extras = messageExtras(rows, user.id);
-        return json(rows.map(m => message(m, user.id, extras)));
+        const list = rows.map(m => message(m, user.id, extras));
+        if (wantsCompact(req)) { const packed = packMessages(list), m = list.map(packed.pack); return json({ __cm: packed.meta(), m }); }
+        return json(list);
       }
       if (action === 'messages' && req.method === 'POST') {
         const clientId=(b.clientMessageId??b.clientId)==null?null:String(b.clientMessageId??b.clientId);if(b.clientMessageId&&b.clientId&&b.clientMessageId!==b.clientId)fail(400,'ID сообщения не совпадают');if(clientId!==null&&!/^[a-zA-Z0-9_-]{16,100}$/.test(clientId))fail(400,'Некорректный ID сообщения');
@@ -747,7 +754,11 @@ const server = http.createServer(async (req, res) => {
       const mediaPath=resolve(data,'media',mediaId);const byteLength=media.size;
       // Media bytes never change for an id, so a device keeps its private copy for a year and never asks again.
       // Access is checked on the first download; a copy already on the device cannot be taken back anyway.
-      const preview=url.searchParams.get('preview')==='1'&&one("SELECT mime_type,size FROM media_objects WHERE namespace='previews' AND media_id=? AND status='ready'",mediaId);
+      // ?poster=1 asks for a video's poster frame only: when there is none the answer is a small 404, never the
+      // whole video, so the app can fall back to loading the start of the file itself.
+      const posterOnly=url.searchParams.get('poster')==='1';
+      const preview=(posterOnly||url.searchParams.get('preview')==='1')&&one("SELECT mime_type,size FROM media_objects WHERE namespace='previews' AND media_id=? AND status='ready'",mediaId);
+      if(posterOnly&&!preview){res.setHeader('Cache-Control','no-store');fail(404,'Нет обложки');}
       if(preview){const etag=`"p-${mediaId}"`;res.setHeader('ETag',etag);res.setHeader('Cache-Control','private, max-age=31536000, immutable');
         if(etagMatches(req.headers['if-none-match'],etag)){res.writeHead(304);return res.end();}
         const stream=await storage.get('previews',mediaId);res.writeHead(200,{'Content-Type':preview.mime_type,'Content-Length':preview.size});stream.on('error',()=>res.destroy());res.on('close',()=>stream.destroy());return stream.pipe(res);}

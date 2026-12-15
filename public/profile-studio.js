@@ -2,7 +2,7 @@ import {accountURL,accountFetch,draftKey} from './account-context.js';
 import {VIP_BADGES} from './vip-badges.js';
 import {vipBadge} from './ui.js';
 import {saveAction} from './ui.js';
-import {$,esc,avatar,icon,api,modal,guard,toast,upload} from './ui.js';
+import {$,esc,avatar,icon,api,modal,guard,toast,upload,videoThumbAttrs} from './ui.js';
 import {renderCustom,renderToken} from './stickers.js';
 import {pickBadge} from './badge-picker.js';
 const labels={Lavender:'Лаванда',Sunset:'Закат',Ocean:'Океан',Rose:'Роза',Mint:'Мята',Gold:'Золото',Cherry:'Вишня',Sky:'Небо',Emerald:'Изумруд',Glass:'Стекло',Aurora:'Сияние',Gradient:'Градиент',Space:'Космос',Neon:'Неон',Minimal:'Минимализм',Photo:'Фото',None:'Без эффекта',Crystal:'Кристалл',Energy:'Энергия',Seasonal:'Сезонная',Pumpkin:'🎃 Тыква',Slime:'🧪 Слизь',Ghost:'👻 Призрак',Witch:'🧙 Ведьма',Sparkles:'Искры',Flame:'Огонь',Snow:'Снег',Stars:'Звёзды',off:'Выключено',slow:'Медленно',normal:'Обычно',plain:'Однотонное',gradient:'Градиент',grid:'Сетка',random:'Случайно',diagonal:'По диагонали',wave:'Волна'};
@@ -16,7 +16,7 @@ export function profileVisual(p,user){let seed=42;const rand=()=>{seed=(seed*166
  const expired=p.statusExpires&&p.statusExpires<Date.now(),cover=p.backgroundImage||p.cover,name=[user.name,user.surname].filter(Boolean).join(' ');
  const dots=['phone','video','bell','search','more'].map(i=>`<i>${icon(i)}</i>`).join('');
  return `<section class="studio-profile sp ${p.motion!=='off'&&p.motion?'profile-motion':''} frame-${esc(p.frame||'None')}" style="--profile-accent:${esc(p.accent||'#83d9b5')};--profile-glow:${p.glow??.2};background:${profileBackground(p)}">${cover?`<img class="studio-cover" src="${accountURL('/api/media/'+encodeURIComponent(cover))}" alt="">`:''}<div class="sp-pattern emoji-pattern ${p.patternMotion?'pattern-motion':''}" aria-hidden="true" style="filter:blur(${p.patternBlur||0}px)">${pattern}</div>
- <div class="sp-head">${p.videoAvatar?`<video class="avatar large" src="${accountURL('/api/media/'+encodeURIComponent(p.videoAvatar))}" muted loop playsinline autoplay></video>`:avatar(name,user.avatar,'large')}<h2 class="${p.nameStyle==='gradient'?'gradient-name':''}" style="--name-color:${esc(p.nameColor||'#ffffff')}">${esc(name)} ${vipBadge({...user,vipBadge:p.badge||user.vipBadge})}</h2><p class="sp-sub">в сети${!expired&&p.status?` · ${esc(p.status)}`:''}</p><div class="sp-actions" aria-hidden="true">${dots}</div></div>
+ <div class="sp-head">${p.videoAvatar?`<video class="avatar large" src="${accountURL('/api/media/'+encodeURIComponent(p.videoAvatar))}" ${videoThumbAttrs(p.videoAvatar)} data-autoplay-video muted loop playsinline></video>`:avatar(name,user.avatar,'large')}<h2 class="${p.nameStyle==='gradient'?'gradient-name':''}" style="--name-color:${esc(p.nameColor||'#ffffff')}">${esc(name)} ${vipBadge({...user,vipBadge:p.badge||user.vipBadge})}</h2><p class="sp-sub">в сети${!expired&&p.status?` · ${esc(p.status)}`:''}</p><div class="sp-actions" aria-hidden="true">${dots}</div></div>
  <div class="sp-card">${user.username?`<small>имя пользователя</small><p>@${esc(user.username)}</p>`:''}${p.description||user.bio?`<small>о себе</small><p>${esc(p.description||user.bio)}</p>`:''}</div></section>`;
 }
 const accents=['#83d9b5','#7ecbff','#a99bff','#ff9ec4','#ffb36b','#ffd36e','#ff7b7b','#e9f2ef'];

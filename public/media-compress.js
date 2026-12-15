@@ -1,7 +1,8 @@
 // Shrinks camera photos before upload, the way Telegram does: a 4-8 MB shot becomes a few hundred KB
 // that looks the same on a phone screen. Re-encoding also drops EXIF metadata such as GPS location.
 // iPhone HEIC photos and pictures with no type are converted too, because the server accepts only JPG/PNG/WebP/GIF.
-const MAX_SIDE=2048,QUALITY=0.82,SKIP_BELOW=200*1024;
+// 1600 px at quality 0.8 looks the same on a phone screen and is about half the bytes of 2048-2160 px.
+const MAX_SIDE=1600,QUALITY=0.8,SKIP_BELOW=200*1024;
 const accepted=new Set(['image/jpeg','image/png','image/webp']);
 
 function encode(canvas,type,quality=QUALITY){
@@ -42,7 +43,7 @@ export async function compressPhoto(file){
 
 // Profile photos: any picture the phone offers (JPG, PNG, WebP, HEIC from iPhone, files with no type)
 // becomes a JPEG the server accepts. GIFs stay animated.
-const AVATAR_SIDE=1280,AVATAR_TYPES=new Set(['image/jpeg','image/png','image/webp','image/gif']);
+const AVATAR_SIDE=1080,AVATAR_TYPES=new Set(['image/jpeg','image/png','image/webp','image/gif']);
 const EXTENSION_TYPES={jpg:'image/jpeg',jpeg:'image/jpeg',jfif:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',heic:'image/heic',heif:'image/heif'};
 async function decodeImage(file){
   if(typeof createImageBitmap==='function'){try{return await createImageBitmap(file);}catch{}}
@@ -71,7 +72,7 @@ export async function makePreview(file){
 export function imageType(file){return file?.type||EXTENSION_TYPES[String(file?.name||'').split('.').pop().toLowerCase()]||'';}
 // Any photo from the phone becomes a small JPEG the server accepts (re-encoding also drops EXIF such as GPS).
 // Stories, avatars and the profile gallery use it.
-export async function preparePhoto(file,side=2160){
+export async function preparePhoto(file,side=MAX_SIDE){
   if(!file)throw new Error('Фото не выбрано');
   const type=imageType(file);
   if(type==='image/gif')return file.type===type?file:new File([file],file.name||'photo.gif',{type});
@@ -84,7 +85,7 @@ export async function preparePhoto(file,side=2160){
   const width=Math.max(1,Math.round(w*scale)),height=Math.max(1,Math.round(h*scale));
   const canvas=Object.assign(document.createElement('canvas'),{width,height}),context=canvas.getContext('2d');
   context.fillStyle='#fff';context.fillRect(0,0,width,height);context.drawImage(image,0,0,width,height);image.close?.();
-  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.86));
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',QUALITY));
   if(!blob){if(AVATAR_TYPES.has(type))return file.type===type?file:new File([file],file.name||'photo',{type});throw new Error('Не удалось обработать фото');}
   return new File([blob],String(file.name||'photo').replace(/\.[^.]*$/,'')+'.jpg',{type:'image/jpeg',lastModified:Date.now()});
 }
