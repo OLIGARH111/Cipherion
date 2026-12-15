@@ -152,3 +152,44 @@
 .cy-app .cy-send{background:linear-gradient(135deg,var(--cy-arc),var(--cy-arc-deep));border-color:transparent;color:var(--cy-deep);box-shadow:0 6px 18px -6px color-mix(in srgb,var(--cy-arc) 80%,transparent)}
 .cy-app .cy-send:hover{background:linear-gradient(135deg,var(--cy-arc),var(--cy-arc-deep))}
 .cy-app .cy-send svg{stroke-width:2.6}
+
+/* Attachments: photos of a task, PDFs and text files that go with the next question. */
+.cy-attach-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:2px 2px 0}
+.cy-attach-row[hidden]{display:none}
+.cy-chip{position:relative;display:inline-flex;align-items:center;gap:8px;max-width:220px;padding:4px 30px 4px 4px;border-radius:12px;border:1px solid color-mix(in srgb,var(--cy-arc) 30%,transparent);background:color-mix(in srgb,var(--cy-deep) 85%,transparent)}
+.cy-chip img{width:44px;height:44px;object-fit:cover;border-radius:9px;flex:none}
+.cy-chip b{width:44px;height:44px;display:grid;place-items:center;font-size:22px;flex:none}
+.cy-chip em{font-style:normal;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:color-mix(in srgb,var(--cy-ice) 75%,transparent)}
+.cy-chip button{position:absolute;top:50%;right:4px;transform:translateY(-50%);width:22px;height:22px;display:grid;place-items:center;border-radius:50%;border:0;padding:0;min-height:0;background:color-mix(in srgb,var(--cy-ice) 14%,transparent);color:var(--cy-ice);cursor:pointer}
+.cy-app .btn.cy-chip-ask{padding:.4rem .75rem;font-size:13px}
+.cy-msg-media{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 8px}
+.cy-msg-media img{max-width:min(240px,100%);max-height:240px;border-radius:10px;object-fit:cover;display:block}
+.cy-msg-doc{font-size:13px;padding:6px 10px;border-radius:9px;background:color-mix(in srgb,var(--cy-ice) 8%,transparent)}
+.cy-tips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:10px}
+.cy-chat.cy-drop .cy-composer{box-shadow:0 0 0 2px var(--cy-arc),0 0 30px -6px var(--cy-arc)}
+.cy-voice-btn{color:var(--cy-arc)}
+
+/* Voice mode: a full-screen spoken conversation with the orb in the middle. */
+.cy-voice{position:fixed;inset:0;z-index:1000;height:auto;overflow:hidden;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top,0px) + 12px) 18px calc(env(safe-area-inset-bottom,0px) + 18px);color:var(--cy-ice);
+  background:radial-gradient(70% 50% at 50% 40%,color-mix(in srgb,var(--cy-arc) 16%,transparent),transparent 70%),color-mix(in srgb,var(--cy-void) 96%,#000);animation:cy-voice-in .25s ease-out}
+.cy-voice.closing{opacity:0;transition:opacity .2s}
+@keyframes cy-voice-in{from{opacity:0;transform:scale(1.02)}}
+.cy-voice-top{width:100%;max-width:640px;display:flex;align-items:center;justify-content:space-between}
+.cy-voice-center{flex:1;width:100%;max-width:640px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:0;text-align:center}
+.cy-voice-orb{border:0;background:none;padding:0;cursor:pointer;border-radius:50%;min-height:0;box-shadow:none;transition:transform .3s}
+.cy-voice[data-phase=hearing] .cy-voice-orb{transform:scale(1.06)}
+.cy-voice[data-phase=speaking] .cy-voice-orb{animation:cy-breathe 1.6s ease-in-out infinite}
+@keyframes cy-breathe{50%{transform:scale(1.04)}}
+.cy-voice-state{font-family:"JetBrains Mono",ui-monospace,monospace;letter-spacing:.2em;text-transform:uppercase;font-size:12px;color:var(--cy-arc)}
+.cy-voice-you{margin:0;font-size:20px;font-weight:300;min-height:1.4em;max-width:100%;overflow-wrap:anywhere}
+.cy-voice-ai{margin:0;font-size:15px;line-height:1.5;color:color-mix(in srgb,var(--cy-ice) 75%,transparent);max-height:30vh;overflow-y:auto;white-space:pre-wrap;overflow-wrap:anywhere;width:100%}
+.cy-voice-ai.done{color:color-mix(in srgb,var(--cy-ice) 55%,transparent)}
+.cy-voice-files{display:flex;gap:6px;min-height:0}.cy-voice-files img{width:52px;height:52px;object-fit:cover;border-radius:10px;border:1px solid color-mix(in srgb,var(--cy-arc) 40%,transparent)}
+.cy-voice-files span{font-size:12px}
+.cy-voice-bar{display:flex;gap:22px;margin-top:10px}
+.cy-voice-round{width:62px;height:62px;border-radius:50%;display:grid;place-items:center;padding:0;min-height:0;border:1px solid color-mix(in srgb,var(--cy-arc) 35%,transparent);background:color-mix(in srgb,var(--cy-arc) 12%,transparent);color:var(--cy-ice);cursor:pointer;box-shadow:none}
+.cy-voice-round svg{width:24px;height:24px}
+.cy-voice-round.end{background:#e5484d;border-color:#e5484d;color:#fff}.cy-voice-round.end svg{transform:rotate(135deg)}
+.cy-voice.muted [data-v-mute]{background:color-mix(in srgb,var(--cy-ice) 85%,transparent);color:var(--cy-void)}
+.cy-voice-hint{margin:12px 0 0;font-size:12px;color:color-mix(in srgb,var(--cy-ice) 45%,transparent);text-align:center}
+@media (prefers-reduced-motion:reduce){.cy-voice,.cy-voice-orb{animation:none!important}}

@@ -6,7 +6,7 @@ import {esc,api,toast,icon} from './ui.js';
 const VERSION='1.0';
 let current=null;
 
-const css=(name,fallback)=>{try{return getComputedStyle(document.documentElement).getPropertyValue(name).trim()||fallback;}catch{return fallback;}};
+const css=(name,fallback)=>{try{return getComputedStyle(document.body||document.documentElement).getPropertyValue(name).trim()||fallback;}catch{return fallback;}};
 function solid(value,fallback){
   // Theme variables may be gradients or rgba; apps need plain colours.
   const probe=document.createElement('span');probe.style.color=value;document.body.append(probe);
@@ -15,7 +15,8 @@ function solid(value,fallback){
   return '#'+[m[1],m[2],m[3]].map(n=>Number(n).toString(16).padStart(2,'0')).join('');
 }
 export function themeParams(){
-  const dark=document.documentElement.dataset.theme==='dark'||(document.documentElement.dataset.theme!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);
+  // Cipherion marks its light themes with body.light (settings.js → applyTheme).
+  const dark=document.body?!document.body.classList.contains('light'):!matchMedia('(prefers-color-scheme: light)').matches;
   const bg=solid(css('--bg',''),dark?'#0b1220':'#f4f6fb'),text=solid(css('--text',''),dark?'#eef2f8':'#111827');
   return {color_scheme:dark?'dark':'light',bg_color:bg,secondary_bg_color:solid(css('--surface',''),dark?'#121b2c':'#ffffff'),text_color:text,
     hint_color:solid(css('--muted',''),dark?'#8b98ad':'#6b7280'),link_color:solid(css('--accent',''),'#3b82f6'),button_color:solid(css('--accent',''),'#3b82f6'),

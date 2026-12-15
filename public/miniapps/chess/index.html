@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0f1a17">
+<title>Шахматы Cipherion</title>
+<link rel="stylesheet" href="chess.css">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <div class="brand"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2" opacity=".35"/><ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="currentColor" stroke-width="2" transform="rotate(-28 16 16)"/><path d="M13 22h6l-1-5c1.2-.6 2-1.7 2-3a3 3 0 0 0-6 0c0 1.3.8 2.4 2 3z" fill="currentColor"/></svg><div><b>Chess Orbit</b><small>Шахматы Cipherion</small></div></div>
+    <button class="icon" id="menu-btn" type="button" aria-label="Меню"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  </header>
+
+  <section class="player top-player" id="top-player"><span class="avatar" data-side></span><div class="who"><b data-name></b><span class="captured" data-captured></span></div><span class="clock" data-state></span></section>
+  <div class="board-wrap"><div class="board" id="board" role="grid" aria-label="Шахматная доска"></div><div class="status" id="status" aria-live="polite"></div></div>
+  <section class="player bottom-player" id="bottom-player"><span class="avatar" data-side></span><div class="who"><b data-name></b><span class="captured" data-captured></span></div><span class="clock" data-state></span></section>
+
+  <nav class="controls">
+    <button type="button" id="undo-btn"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span>Отменить</span></button>
+    <button type="button" id="hint-btn"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.1V17h6v-.2c0-.8.4-1.6 1-2.1A7 7 0 0 0 12 2z"/></svg><span>Подсказка</span></button>
+    <button type="button" id="flip-btn"><svg viewBox="0 0 24 24"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></svg><span>Перевернуть</span></button>
+    <button type="button" id="resign-btn"><svg viewBox="0 0 24 24"><path d="M5 22V3M5 4h12l-2 4 2 4H5"/></svg><span>Сдаться</span></button>
+  </nav>
+  <div class="moves" id="moves" aria-label="Ходы партии"></div>
+</div>
+
+<div class="sheet" id="start" hidden>
+  <div class="card">
+    <div class="hero"><svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="hg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--accent2)"/></linearGradient></defs><circle cx="60" cy="60" r="44" fill="none" stroke="url(#hg)" stroke-width="3" opacity=".35"/><ellipse cx="60" cy="60" rx="54" ry="18" fill="none" stroke="url(#hg)" stroke-width="3" transform="rotate(-24 60 60)"/><circle cx="104" cy="40" r="5" fill="var(--accent)"/><g transform="translate(37 30) scale(1.02)" class="hero-piece"></g></svg></div>
+    <h1>Шахматы</h1>
+    <p class="sub">Партия с компьютером или с другом на одном устройстве</p>
+    <button type="button" class="primary wide" id="resume-btn" hidden>Продолжить партию</button>
+    <div class="tabs" role="tablist"><button type="button" role="tab" data-mode="ai" class="active">🤖 С компьютером</button><button type="button" role="tab" data-mode="local">👥 Вдвоём</button></div>
+    <div class="pane" data-pane="ai">
+      <label class="caption">Сложность</label>
+      <div class="levels" id="levels"></div>
+      <p class="level-note" id="level-note"></p>
+      <label class="caption">Играть за</label>
+      <div class="seg" id="colors"><button type="button" data-color="w" class="active">♔ Белые</button><button type="button" data-color="r">🎲 Случайно</button><button type="button" data-color="b">♚ Чёрные</button></div>
+      <p class="note">Партии без отмен и подсказок идут в рейтинг бота.</p>
+    </div>
+    <div class="pane" data-pane="local" hidden>
+      <label class="switch"><input type="checkbox" id="auto-flip" checked><span>Переворачивать доску после каждого хода</span></label>
+      <p class="note">Передавайте телефон друг другу. Белые ходят первыми.</p>
+    </div>
+    <button type="button" class="primary wide" id="new-btn">Начать партию</button>
+    <button type="button" class="ghost wide" id="close-start" hidden>Назад к партии</button>
+  </div>
+</div>
+
+<div class="sheet" id="menu" hidden>
+  <div class="card small">
+    <h2>Меню</h2>
+    <button type="button" class="row-btn" id="m-new">♟ Новая партия</button>
+    <button type="button" class="row-btn" id="m-sound">🔊 Звук: вкл</button>
+    <button type="button" class="row-btn" id="m-coords">🔤 Координаты: вкл</button>
+    <button type="button" class="row-btn" id="m-send" hidden>🏆 Отправить результаты в рейтинг</button>
+    <button type="button" class="row-btn" id="m-rules">📖 Как играть</button>
+    <button type="button" class="ghost wide" id="m-close">Закрыть</button>
+  </div>
+</div>
+
+<div class="sheet" id="promo" hidden><div class="card small"><h2>Превращение пешки</h2><div class="promo-row" id="promo-row"></div></div></div>
+
+<div class="sheet" id="result" hidden>
+  <div class="card small">
+    <div class="result-icon" id="result-icon"></div>
+    <h2 id="result-title"></h2>
+    <p class="sub" id="result-text"></p>
+    <button type="button" class="primary wide" id="r-send" hidden>Отправить в рейтинг</button>
+    <button type="button" class="secondary wide" id="r-again">Новая партия</button>
+    <button type="button" class="ghost wide" id="r-review">Посмотреть доску</button>
+  </div>
+</div>
+
+<div class="sheet" id="rules" hidden>
+  <div class="card small rules">
+    <h2>Как играть</h2>
+    <p>Нажмите на свою фигуру — точки покажут, куда она может пойти. Нажмите на клетку или перетащите фигуру.</p>
+    <p><b>Рокировка:</b> пойдите королём на две клетки к ладье. <b>Взятие на проходе</b> и <b>превращение пешки</b> работают по правилам.</p>
+    <p><b>Ничья:</b> пат, троекратное повторение, правило 50 ходов, недостаточно фигур для мата.</p>
+    <p><b>Уровни компьютера:</b> от «Новичка», который часто ошибается, до «Мастера», который думает пару секунд и считает варианты на много ходов вперёд.</p>
+    <p><b>Рейтинг:</b> победа над сильным уровнем даёт больше очков. Партии с отменой ходов или подсказками — тренировочные и в рейтинг не идут.</p>
+    <button type="button" class="primary wide" id="rules-close">Понятно</button>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="../sdk.js"></script>
+<script src="engine.js"></script>
+<script src="pieces.js"></script>
+<script src="chess.js"></script>
+</body>
+</html>

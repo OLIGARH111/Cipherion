@@ -261,8 +261,9 @@ export function createBots({db,one,all,run,fail,now,id,clean,rate,family,privacy
     return new Promise(resolve=>{answers.set(queryId,resolve);setTimeout(()=>{if(answers.get(queryId)===resolve){answers.delete(queryId);resolve({});}},8000).unref?.();});
   }
   // A bot made by the server on a person's behalf (the personal Cypher remote, server/cypher-link.js).
-  function createOwned(owner,{username,name,description=''}){
-    if(!BOT_USERNAME.test(username))fail(400,'Некорректный username бота');
+  // Built-in bots of Cipherion itself (Chess Orbit) may have a username without the «bot» ending.
+  function createOwned(owner,{username,name,description='',builtin=false}){
+    if(!(builtin?/^[a-z0-9_]{3,32}$/:BOT_USERNAME).test(username))fail(400,'Некорректный username бота');
     if(one('SELECT id FROM users WHERE username=?',username)||slugTaken(username))fail(409,'Этот username уже занят');
     const botId=id();
     db.exec('BEGIN');try{
