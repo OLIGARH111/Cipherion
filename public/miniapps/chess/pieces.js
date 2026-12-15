@@ -22,8 +22,8 @@
     q:foot+'<path d="M12.5 35.5c0-1.8 1.2-3 3-3.2h14c1.8.2 3 1.4 3 3.2z"/><path d="M14.4 32.3C13.6 27 12 21.6 9.6 16.2l5.4 4.6 1.8-8.2 3.6 7.4 2.1-9 2.1 9 3.6-7.4 1.8 8.2 5.4-4.6c-2.4 5.4-4 10.8-4.8 16.1z"/><path class="detail" d="M15.4 28.6c4.7-1.4 9.5-1.4 14.2 0"/><circle cx="9.4" cy="14.6" r="2"/><circle cx="16.8" cy="10.6" r="2"/><circle cx="22.5" cy="8.4" r="2.2"/><circle cx="28.2" cy="10.6" r="2"/><circle cx="35.6" cy="14.6" r="2"/>',
     k:foot+'<path d="M12.5 35.5c0-1.8 1.2-3 3-3.2h14c1.8.2 3 1.4 3 3.2z"/><path d="M14.6 32.3c-2.5-3.4-4.6-7-4.6-10.4 0-3.6 2.6-5.6 5.6-5.6 2.8 0 5 1.6 6.9 4.2 1.9-2.6 4.1-4.2 6.9-4.2 3 0 5.6 2 5.6 5.6 0 3.4-2.1 7-4.6 10.4z"/><path class="detail" d="M22.5 20.5v11.8M15.2 28.4c4.8-1.4 9.8-1.4 14.6 0"/><path d="M21.2 4.5h2.6v3h3v2.6h-3v6h-2.6v-6h-3V7.5h3z"/>'
   };
-  var SETS={orbit:{shapes:ORBIT,cls:''},classic:{shapes:CLASSIC,cls:' set-classic'},flat:{shapes:ORBIT,cls:' set-flat'},neon:{shapes:CLASSIC,cls:' set-neon'},glass:{shapes:CLASSIC,cls:' set-glass'}};
-  window.PIECE_SETS=[{id:'orbit',name:'Орбита'},{id:'classic',name:'Классика'},{id:'flat',name:'Плоские'},{id:'neon',name:'Неон'},{id:'glass',name:'Стекло'}];
+  var SETS={orbit:{shapes:ORBIT,cls:''},classic:{shapes:CLASSIC,cls:' set-classic'},flat:{shapes:ORBIT,cls:' set-flat'},neon:{shapes:CLASSIC,cls:' set-neon'},glass:{shapes:CLASSIC,cls:' set-glass'},emerald:{shapes:CLASSIC,cls:' set-emerald'}};
+  window.PIECE_SETS=[{id:'orbit',name:'Орбита'},{id:'classic',name:'Классика'},{id:'flat',name:'Плоские'},{id:'neon',name:'Неон'},{id:'glass',name:'Стекло'},{id:'emerald',name:'Изумруд'}];
   window.pieceSet='orbit';
   window.pieceSVG=function(p,set){
     var s=SETS[set||window.pieceSet]||SETS.orbit,white=p===p.toUpperCase(),shape=s.shapes[p.toLowerCase()];

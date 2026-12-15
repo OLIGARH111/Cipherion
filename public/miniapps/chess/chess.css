@@ -122,6 +122,13 @@ body.in-lobby .toast{bottom:calc(var(--sb) + 78px)}
 .piece.set-glass.pb g{fill:#0f2233d9;stroke:#5fb4e6}.piece.set-glass.pb .detail{fill:none;stroke:#5fb4e6}.piece.set-glass.pb .eye{fill:#9fd8ff;stroke:none}
 .sq .piece.set-glass{filter:drop-shadow(0 3px 3px #0006)}
 
+/* Изумруд: pale jade against deep emerald, with a gold trim */
+.piece.set-emerald g{stroke-width:1.4}
+.piece.set-emerald.pw g{fill:#e6fbef;stroke:#0d6a47}.piece.set-emerald.pw .detail{fill:none;stroke:#1f9e6c}.piece.set-emerald.pw .eye{fill:#0d6a47;stroke:none}
+.piece.set-emerald.pb g{fill:#0c6343;stroke:#c9a54a}.piece.set-emerald.pb .detail{fill:none;stroke:#e3c370}.piece.set-emerald.pb .eye{fill:#f2dc95;stroke:none}
+.sq .piece.set-emerald.pw{filter:drop-shadow(0 0 2px #2fd59533) drop-shadow(0 2px 1.5px #0005)}
+.sq .piece.set-emerald.pb{filter:drop-shadow(0 0 3px #19c58155) drop-shadow(0 2px 1.5px #0006)}
+
 /* ---- online on the board ---- */
 .who b small{font-weight:600;color:var(--muted);margin-left:4px;font-size:12px}
 .ini{width:100%;height:100%;display:grid;place-items:center;border-radius:10px;font-weight:800;font-size:15px}
@@ -206,7 +213,7 @@ body.online .player{padding:5px 6px 5px 10px}
 .swatches i{display:block;width:100%;aspect-ratio:1;border-radius:10px;background-size:50% 50%!important;box-shadow:inset 0 0 0 1px #0002}
 .swatches small,.sets small{font-size:10.5px;color:var(--muted);white-space:nowrap}
 .swatches button.active,.sets button.active{border-color:var(--accent)}
-.sets{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.sets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .pv{display:flex;width:100%;aspect-ratio:2/1;border-radius:10px;overflow:hidden;background:linear-gradient(90deg,var(--light) 50%,var(--dark) 50%)}
 .pv svg{width:50%;height:100%}
 .toggles .switch{padding:7px 4px;font-size:14px}
