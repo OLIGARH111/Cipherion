@@ -28,8 +28,12 @@ export function createAdmin({db,one,all=(s,...p)=>db.prepare(s).all(...p),run,fa
       const q=String(new URL(req.url,'http://localhost').searchParams.get('q')||'').trim().replace(/^@/,'').toLowerCase();
       const like='%'+q.replace(/[\\%_]/g,'')+'%';
       const owner=ownerId();
-      const rows=all("SELECT id,username,name FROM users WHERE COALESCE(username,'') NOT LIKE 'deleted:%' AND (?=''OR username LIKE ? OR lower(name) LIKE ? OR id=?) ORDER BY username LIMIT 25",q,like,like,q);
-      json(rows.map(r=>({id:r.id,username:r.username,name:r.name,blocked:isBlocked(r.id),owner:r.id===owner})));
+      const bots=new URL(req.url,'http://localhost').searchParams.get('kind')==='bots';
+      // verified_accounts and bots belong to other modules, so read them only when they exist.
+      const has=name=>!!one("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",name);
+      const verifiedCol=has('verified_accounts')?'(SELECT 1 FROM verified_accounts v WHERE v.user_id=u.id)':'0',botCol=has('bots')?'(SELECT 1 FROM bots b WHERE b.user_id=u.id)':'0';
+      const rows=all(`SELECT u.id,u.username,u.name,${verifiedCol} verified,${botCol} bot FROM users u WHERE COALESCE(u.username,'') NOT LIKE 'deleted:%' ${bots?`AND ${botCol}=1`:''} AND (?=''OR u.username LIKE ? OR lower(u.name) LIKE ? OR u.id=?) ORDER BY verified DESC,u.username LIMIT 25`,q,like,like,q);
+      json(rows.map(r=>({id:r.id,username:r.username,name:r.name,blocked:isBlocked(r.id),owner:r.id===owner,verified:!!r.verified,bot:!!r.bot})));
       return true;
     }
     if(path==='/api/admin/block'&&req.method==='POST'){
@@ -56,5 +60,5 @@ export function createAdmin({db,one,all=(s,...p)=>db.prepare(s).all(...p),run,fa
     }
     return false;
   }
-  return {isAdmin,isBlocked,blockInfo,route};
+  return {isAdmin,isBlocked,blockInfo,audit,route};
 }

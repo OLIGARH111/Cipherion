@@ -1,7 +1,7 @@
 // Growth in the client: invite links and rewards, the first-run tour, achievements, public channels,
 // the catalog in search and guest calls by link. The server decides everything that matters
 // (who invited whom, rewards, what is public); this module only shows it.
-import {api,esc,modal,toast,guard,$,icon,avatar,upload,peopleCount,asSheet} from './ui.js';
+import {api,esc,modal,toast,guard,$,icon,avatar,upload,peopleCount,asSheet,verifiedBadge} from './ui.js';
 import {prepareAvatar} from './media-compress.js';
 
 let ctx=null;
@@ -62,12 +62,12 @@ async function announceAchievements(){
 }
 
 // ---------- Public channels: catalog, preview, settings ----------
-export const publicItemHTML=c=>`<button class="chat-item" data-public="${esc(c.slug)}">${avatar(c.title,'')}<span class="chat-info"><span class="chat-line"><strong class="chat-title"><span class="chat-name">${esc(c.title)}</span></strong></span><span class="chat-line"><span class="chat-preview">${c.kind==='channel'?'Канал':'Группа'} · ${esc(peopleCount(c.count,c.kind==='channel'))}${c.about?' · '+esc(c.about):''}</span></span></span></button>`;
+export const publicItemHTML=c=>`<button class="chat-item" data-public="${esc(c.slug)}">${avatar(c.title,'')}<span class="chat-info"><span class="chat-line"><strong class="chat-title"><span class="chat-name">${esc(c.title)}</span>${verifiedBadge({verified:c.verified===true,chat:c.kind})}</strong></span><span class="chat-line"><span class="chat-preview">${c.kind==='channel'?'Канал':'Группа'} · ${esc(peopleCount(c.count,c.kind==='channel'))}${c.about?' · '+esc(c.about):''}</span></span></span></button>`;
 export async function searchCatalog(q){return api('/growth/catalog?q='+encodeURIComponent(q||''));}
 export async function openPublic(slug){
   const c=await api('/growth/c/'+encodeURIComponent(slug));
   if(c.joined){await ctx.refresh();await ctx.openChat(c.chat);return;}
-  modal(c.title,`<div class="row">${avatar(c.title,'','large')}<div><h2>${esc(c.title)}</h2><small>${c.kind==='channel'?'Канал':'Группа'} · ${esc(peopleCount(c.count,c.kind==='channel'))}</small></div></div>${c.about?`<p>${esc(c.about)}</p>`:''}<button class="primary" id="public-join">${c.kind==='channel'?'Подписаться':'Вступить'}</button><a class="secondary button-link" href="/c/${esc(c.slug)}" target="_blank" rel="noopener">Открыть страницу в браузере</a>`);
+  modal(c.title,`<div class="row">${avatar(c.title,'','large')}<div><h2>${esc(c.title)}${verifiedBadge({verified:c.verified===true,chat:c.kind})}</h2><small>${c.kind==='channel'?'Канал':'Группа'} · ${esc(peopleCount(c.count,c.kind==='channel'))}</small></div></div>${c.about?`<p>${esc(c.about)}</p>`:''}<button class="primary" id="public-join">${c.kind==='channel'?'Подписаться':'Вступить'}</button><a class="secondary button-link" href="/c/${esc(c.slug)}" target="_blank" rel="noopener">Открыть страницу в браузере</a>`);
   $('#public-join').onclick=guard(async()=>{const chat=await api('/growth/c/'+encodeURIComponent(slug)+'/join','POST',{});$('#modal').close();await ctx.refresh();await ctx.openChat(chat.id);toast(c.kind==='channel'?'Вы подписались':'Вы в группе');});
 }
 // Owner settings: a public address /c/<slug>, a short description and listing in the catalog.

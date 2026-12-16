@@ -172,7 +172,7 @@ function chatView(c, user) {
     members: members.filter(m => m.role !== 'banned' && (c.kind !== 'channel' || ['owner','admin'].includes(mine?.role) || m.user_id === user || ['owner','admin'].includes(m.role))).map(m => ({ ...m, ...publicUser(one('SELECT * FROM users WHERE id=?',m.user_id),user), read_at:m.user_id===user||privacy.canRead(m.user_id,c.kind)?m.read_at:0 })),
     last: last ? message(last, user) : null,
     unread: one('SELECT COUNT(*) AS n FROM messages WHERE chat_id=? AND user_id!=? AND created>? AND deleted=0', c.id, user, Math.max(mine.read_at, cleared)).n,
-    mentions: chatFeatures.mentionCount(c.id, user), slowWait: chatFeatures.slowWait(c, mine, user), staff: ['owner','admin'].includes(mine?.role), hasBot: members.some(m => bots.isBot(m.user_id)), botMenu: c.kind === 'direct' ? (members.map(m => m.user_id !== user && bots.menuOf(m.user_id) ? { bot: m.user_id, text: bots.menuOf(m.user_id).text } : null).find(Boolean) || null) : null, ...antispam.view(c, mine, user) };
+    mentions: chatFeatures.mentionCount(c.id, user), slowWait: chatFeatures.slowWait(c, mine, user), staff: ['owner','admin'].includes(mine?.role), hasBot: members.some(m => bots.isBot(m.user_id)), verified: c.kind !== 'direct' && official.isVerifiedChat(c.id), botMenu: c.kind === 'direct' ? (members.map(m => m.user_id !== user && bots.menuOf(m.user_id) ? { bot: m.user_id, text: bots.menuOf(m.user_id).text } : null).find(Boolean) || null) : null, ...antispam.view(c, mine, user) };
 }
 async function body(req, limit = 1024 * 1024) {
   const chunks = []; let size = 0;
@@ -231,7 +231,7 @@ const messageExtras2=createMessageExtras({db,one,all,run,fail,now,privacy,isBot:
 pacer.every(5000,IDLE_PERIOD,()=>{try{halloween.sweep();chatFeatures.sweep();}catch(error){logFailure('ghost_sweep_failed',error);}});
 const delivery=createDelivery({db,one,all,run,fail,now,id,membership,emit,broadcast,sendReceipt,family,projectMessage:message,messageExtras});
 migrate(db);
-const official=createOfficial({db,one,all,run,fail,now,id,broadcast,isAdmin:adminAccess.isAdmin});
+const official=createOfficial({db,one,all,run,fail,now,id,broadcast,emit,isAdmin:adminAccess.isAdmin,audit:adminAccess.audit});
 const updates=createUpdates({db,one,all,run,now,id,official,storage,data});
 // Seasonal events start on their own date, so look for one that has just opened every hour.
 const publishUpdates=()=>{try{updates.publish();}catch(error){logFailure('official_release_failed',error);}updates.publishVideos().catch(error=>logFailure('official_video_failed',error));};

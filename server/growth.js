@@ -157,7 +157,7 @@ export function createGrowth({db,one,all,run,fail,now,id,clean,rate,accounts,vip
   const publicOf=chatId=>one('SELECT * FROM public_chats WHERE chat_id=?',chatId);
   const bySlug=slug=>one('SELECT p.*,c.title,c.kind,c.avatar,c.protect_content FROM public_chats p JOIN chats c ON c.id=p.chat_id WHERE p.slug=?',String(slug||'').toLowerCase());
   const members=chatId=>one("SELECT COUNT(*) n FROM members WHERE chat_id=? AND role!='banned'",chatId).n;
-  function card(p){return {slug:p.slug,title:p.title,kind:p.kind,about:p.about,count:members(p.chat_id),chat:p.chat_id};}
+  function card(p){return {slug:p.slug,title:p.title,kind:p.kind,about:p.about,count:members(p.chat_id),chat:p.chat_id,verified:!!official.isVerifiedChat?.(p.chat_id)};}
   // SQLite's lower() knows only ASCII, so the Cyrillic-aware match happens here.
   function catalog(q='',limit=24){
     const term=String(q||'').trim().toLocaleLowerCase('ru').slice(0,60),max=Math.min(50,Math.max(1,limit));

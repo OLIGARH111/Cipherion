@@ -50,3 +50,18 @@ test('official chat UI hides the composer and calls',async()=>{
  assert.match(src,/official=c\.kind==='direct'&&!!people\[0\]\?\.official/);
  assert.match(src,/if\(p\?\.official\)return 'официальный аккаунт'/);
 });
+test('the owner verifies channels and groups, and lists them for the admin panel',async()=>{
+ const {db,init}=fixture();const o=init();
+ db.exec(`CREATE TABLE public_chats(chat_id TEXT PRIMARY KEY,slug TEXT);INSERT INTO chats VALUES('ch1','channel','Новости','{}',0),('dm','direct','','{}',0);INSERT INTO public_chats VALUES('ch1','news');INSERT INTO members VALUES('ch1','alice','owner','{}');`);
+ const call=(method,path,b,uid='owner',url='/')=>{let out;return o.route({path,req:{method,url},b,user:{id:uid},json:v=>out=v}).then(()=>out);};
+ await call('POST','/api/admin/verify',{chat:'ch1'});
+ assert.equal(o.isVerifiedChat('ch1'),true);
+ await assert.rejects(call('POST','/api/admin/verify',{chat:'dm'}),{status:404});
+ await assert.rejects(call('POST','/api/admin/verify',{chat:'ch1'},'alice'),{status:403});
+ const list=await call('GET','/api/admin/chats',{},'owner','/api/admin/chats?q=новост');
+ assert.deepEqual(list.map(r=>[r.id,r.verified,r.slug]),[['ch1',true,'news']]);
+ await call('DELETE','/api/admin/verify',{chat:'ch1'});
+ assert.equal(o.isVerifiedChat('ch1'),false);
+ await call('POST','/api/admin/verify',{user:'@alice'});assert.equal(o.isVerified('alice'),true);
+ assert.match(verifiedBadge({verified:true,chat:'channel'}),/Подтверждённый канал/);
+});

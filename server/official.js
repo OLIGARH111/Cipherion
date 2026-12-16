@@ -6,10 +6,11 @@ export const OFFICIAL_NAME='Cipherion';
 export const OFFICIAL_USERNAME='cipherion';
 const WELCOME='Добро пожаловать в Cipherion! 👋\n\nЭто официальный аккаунт мессенджера: здесь появляются системные уведомления и новости обновлений. Отвечать в этот чат не нужно.\n\nС чего начать:\n• Позовите друзей: «Настройки» → «Пригласить друзей». Друг сразу попадёт в чат с вами, а за активных друзей — эксклюзивные стикеры и Cipherion VIP.\n• Запишите голосовое или видео-кружочек — удерживайте кнопку записи в поле ввода.\n• Соберите свой стикер: панель стикеров → «Создать набор».\n• Спросите что-нибудь у AI-помощника — вкладка «AI».\n• Найдите интересные каналы: введите тему в поиске над списком чатов.\n\nВаша переписка шифруется на устройстве — сервер хранит только шифротекст.';
 
-export function createOfficial({db,one,all,run,fail,now,id,broadcast,isAdmin}) {
+export function createOfficial({db,one,all,run,fail,now,id,broadcast,isAdmin,emit,audit}) {
   db.exec(`CREATE TABLE IF NOT EXISTS official_account(singleton INTEGER PRIMARY KEY CHECK(singleton=1),user_id TEXT NOT NULL REFERENCES users(id));
     CREATE TABLE IF NOT EXISTS official_chats(user_id TEXT PRIMARY KEY REFERENCES users(id),chat_id TEXT NOT NULL REFERENCES chats(id));
-    CREATE TABLE IF NOT EXISTS verified_accounts(user_id TEXT PRIMARY KEY REFERENCES users(id),created INTEGER NOT NULL);`);
+    CREATE TABLE IF NOT EXISTS verified_accounts(user_id TEXT PRIMARY KEY REFERENCES users(id),created INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS verified_chats(chat_id TEXT PRIMARY KEY REFERENCES chats(id),created INTEGER NOT NULL);`);
   let botId=one('SELECT user_id FROM official_account WHERE singleton=1')?.user_id;
   if(!botId||!one('SELECT id FROM users WHERE id=?',botId)){
     botId=id();
@@ -30,6 +31,7 @@ export function createOfficial({db,one,all,run,fail,now,id,broadcast,isAdmin}) {
 
   const isBot=userId=>userId===botId;
   const isVerified=userId=>!!userId&&!!one('SELECT user_id FROM verified_accounts WHERE user_id=?',userId);
+  const isVerifiedChat=chatId=>!!chatId&&!!one('SELECT chat_id FROM verified_chats WHERE chat_id=?',chatId);
   const isOfficialChat=chatId=>!!one('SELECT chat_id FROM official_chats WHERE chat_id=?',chatId);
   const readOnly=JSON.stringify({overrides:Object.fromEntries(memberPermissions.map(p=>[p,false]))});
 
@@ -70,12 +72,33 @@ export function createOfficial({db,one,all,run,fail,now,id,broadcast,isAdmin}) {
     }
     if(path==='/api/admin/verify'&&['POST','DELETE'].includes(req.method)){
       if(!isAdmin(user.id))fail(403,'Только владелец');
-      const target=String(b.user||'');if(!one('SELECT id FROM users WHERE id=?',target))fail(400,'Пользователь не найден');
-      if(req.method==='POST')run('INSERT OR IGNORE INTO verified_accounts VALUES(?,?)',target,now());
-      else{if(isBot(target))fail(400,'Официальный аккаунт всегда подтверждён');run('DELETE FROM verified_accounts WHERE user_id=?',target);}
-      json({ok:true,verified:req.method==='POST'});return true;
+      const on=req.method==='POST';
+      // A chat (channel or group) gets its own mark; an account or a bot is a user row.
+      if(b.chat!==undefined){
+        const chat=one('SELECT id,kind,title FROM chats WHERE id=?',String(b.chat||''));
+        if(!chat||!['channel','group'].includes(chat.kind))fail(404,'Канал или группа не найдены');
+        if(on)run('INSERT OR IGNORE INTO verified_chats VALUES(?,?)',chat.id,now());else run('DELETE FROM verified_chats WHERE chat_id=?',chat.id);
+        audit?.(user.id,(on?'verify':'unverify')+' chat '+(chat.title||chat.id));
+        for(const m of all("SELECT user_id FROM members WHERE chat_id=? AND role!='banned'",chat.id))emit?.(m.user_id,'refresh',{chat:chat.id});
+        json({ok:true,verified:on});return true;
+      }
+      const raw=String(b.user||'').trim(),name=raw.replace(/^@/,'').toLowerCase();
+      const target=one('SELECT id,username FROM users WHERE id=? OR username=?',raw,name);if(!target)fail(404,'Пользователь не найден');
+      if(on)run('INSERT OR IGNORE INTO verified_accounts VALUES(?,?)',target.id,now());
+      else{if(isBot(target.id))fail(400,'Официальный аккаунт всегда подтверждён');run('DELETE FROM verified_accounts WHERE user_id=?',target.id);}
+      audit?.(user.id,(on?'verify':'unverify')+' @'+(target.username||target.id));
+      emit?.(target.id,'profile-updated',{user:target.id});
+      json({ok:true,verified:on});return true;
+    }
+    if(path==='/api/admin/chats'&&req.method==='GET'){
+      if(!isAdmin(user.id))fail(403,'Только владелец');
+      const term=String(new URL(req.url,'http://localhost').searchParams.get('q')||'').trim().replace(/^@/,'').toLocaleLowerCase('ru').slice(0,60);
+      // SQLite's lower() knows only ASCII, so the Cyrillic-aware match happens here.
+      const rows=all("SELECT c.id,c.kind,c.title,p.slug,(SELECT COUNT(*) FROM members m WHERE m.chat_id=c.id AND m.role!='banned') n,(SELECT 1 FROM verified_chats v WHERE v.chat_id=c.id) verified FROM chats c LEFT JOIN public_chats p ON p.chat_id=c.id WHERE c.kind IN ('channel','group') ORDER BY verified DESC,n DESC LIMIT 5000");
+      const found=term?rows.filter(r=>r.id===term||[r.title,r.slug].some(v=>String(v||'').toLocaleLowerCase('ru').includes(term))):rows.filter(r=>r.verified||r.slug);
+      json(found.slice(0,25).map(r=>({id:r.id,kind:r.kind,title:r.title,slug:r.slug||null,count:r.n,verified:!!r.verified})));return true;
     }
     return false;
   }
-  return {botId,isBot,isVerified,isOfficialChat,ensure,notify,announce,route};
+  return {botId,isBot,isVerified,isVerifiedChat,isOfficialChat,ensure,notify,announce,route};
 }

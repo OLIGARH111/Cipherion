@@ -100,3 +100,5 @@ dialog.auth-splash::backdrop{background:#070c13;backdrop-filter:none}
 .blocked-actions{position:fixed;left:0;right:0;bottom:0;padding:20px 24px calc(20px + env(safe-area-inset-bottom));display:flex;justify-content:center}
 .blocked-actions .secondary{min-width:min(420px,100%);padding:14px 20px;font-size:15px}
 .block-flag{color:#ff8a8a;font-weight:600}
+.verify-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.verify-tabs .chip.active{background:var(--accent,#3b9cf6);color:#fff}

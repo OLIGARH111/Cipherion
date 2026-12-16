@@ -1,6 +1,6 @@
 import {createChatDialog} from './create-chat.js';
 import {initGrowth,growthAfterBoot,growthLink,authGrowth,inviteCTA,publicItemHTML,searchCatalog,afterCall,openPublic} from './growth.js';
-import {vipBadge,previewURL,posterAttrs} from './ui.js';
+import {vipBadge,verifiedBadge,previewURL,posterAttrs} from './ui.js';
 import {saveAction} from './ui.js';
 import {createAccountSessionManager} from './accounts.js';
 import {emailAuthView} from './email-auth.js';
@@ -176,7 +176,7 @@ function leaveChat(shellEl){
   shellEl.classList.remove('show-chat');renderChats();
   setTimeout(()=>{if(!state.chat&&state.tab==='chat')empty();},mobile()&&!calm()?260:0);
 }
-function chatVipBadge(c){return c?.kind==='direct'?vipBadge(c.members.find(m=>m.user_id!==state.user.id)):'';}
+function chatVipBadge(c){return c?.kind==='direct'?vipBadge(c.members.find(m=>m.user_id!==state.user.id)):verifiedBadge({verified:c?.verified===true,chat:c?.kind});}
 function chatPeer(c){return c?.kind==='direct'?c.members.find(m=>m.user_id!==state.user.id):null;}
 const typingNow=new Map(),typingTimers=new Map();
 function lastTicks(c){const m=c.last;if(!m||m.user_id!==state.user.id||m.deleted)return '';const others=c.members.filter(p=>p.user_id!==state.user.id);if(!others.length)return '';return ticks(others.every(p=>(p.read_at||0)>=m.created)?'read':others.every(p=>(p.delivered_at||0)>=m.created)?'delivered':'sent');}
