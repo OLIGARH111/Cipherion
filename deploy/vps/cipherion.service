@@ -1,0 +1,32 @@
+# /etc/systemd/system/cipherion.service
+[Unit]
+Description=Cipherion messenger
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=cipherion
+Group=cipherion
+WorkingDirectory=/home/cipherion/Cipherion
+# Node from NVM: check the path with `readlink -f $(which node)` as user cipherion.
+ExecStart=/home/cipherion/.nvm/versions/node/v24.24.0/bin/node --env-file=/home/cipherion/Cipherion/.env server/index.js
+Environment=NODE_ENV=production HOST=127.0.0.1 PORT=3000 TRUST_PROXY=1 COOKIE_SECURE=1 MEDIA_STORAGE_MODE=database DATA_DIR=/home/cipherion/Cipherion/data
+Restart=always
+RestartSec=5
+# 1 GB VPS: let the app use most of it, leave room for nginx and ffmpeg.
+MemoryHigh=650M
+MemoryMax=800M
+Environment=NODE_OPTIONS=--max-old-space-size=450
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/cipherion/Cipherion/data
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
