@@ -1,34 +1,4 @@
-/* Pressed glass sits behind the existing glyph and fades out at rest. */
-.lg-hot{transition:none!important}
-.lg-hot:active{transform:none}
-#attach,#record,#emoji,#composer-ai,.composer>.send,.composer>.icon-button,.header-actions>.icon-button,.pill-head>.mobile-back,.side-actions>.icon-button{position:relative;--lg:0;--sx:0}
-.lg-fx,.ci-press-glint,.lg-flash{position:absolute;inset:0;border-radius:inherit;pointer-events:none}
-.lg-fx{
-  z-index:0;
-  background:
-    radial-gradient(90% 70% at calc(30% + var(--sx,0) * 28%) 18%,rgba(255,255,255,.98),transparent 52%),
-    linear-gradient(185deg,rgba(255,255,255,.78),rgba(232,246,238,.34) 58%,rgba(255,255,255,.2));
-  box-shadow:inset 0 1px 0 #fff,inset 0 -7px 12px rgba(255,255,255,.35),inset 0 0 0 .6px rgba(255,255,255,.72),0 8px 16px rgba(16,40,30,.14);
-  opacity:var(--lg,0);
-  transform:scale(calc(.78 + var(--lg,0) * .22));
-}
-.composer>.send .lg-fx,#record.lg-hot .lg-fx{
-  background:radial-gradient(85% 70% at calc(28% + var(--sx,0) * 36%) 16%,rgba(255,255,255,.72),transparent 58%);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.55);
-}
-.ci-press-glint{
-  z-index:2;
-  background:linear-gradient(calc(108deg + var(--sx,0) * 50deg),transparent 22%,rgba(255,255,255,.95) 48%,transparent 70%);
-  mix-blend-mode:screen;opacity:calc(var(--lg,0) * .9);
-}
-.lg-flash{
-  z-index:3;
-  background:radial-gradient(circle at calc(50% + var(--sx,0) * 18%) 38%,rgba(255,255,255,.95),transparent 62%);
-  opacity:var(--flash,0);
-}
-.composer>.icon-button>svg,.composer>.icon-button>.lg-fx,.header-actions>.icon-button>svg,.pill-head>.mobile-back>svg{position:relative;z-index:1}
-.composer>.icon-button>svg,.header-actions>.icon-button>svg,.pill-head>.mobile-back>svg,.side-actions>.icon-button>svg{z-index:1}
-
+input.lg-hot{transition:none!important}
 /* Knob only: the track stays a flat Cipherion track. */
 .setting-row input[type=checkbox],
 .tg-switch input[type=checkbox],

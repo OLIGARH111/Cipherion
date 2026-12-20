@@ -46,7 +46,6 @@ body.glass-ui .cg-flow .composer-field.ci-glass-pane {
   body.glass-ui .nav:not(.lg-tabs) > button.active { outline: 1px solid Highlight; }
 }
 
-.lg-button > :is(.lg-fx,.ci-press-glint,.lg-flash) { display: none; }
 body.glass-ui .rail .nav > button[data-tab] {
   touch-action: manipulation;
   transition-property: color, background-color;
@@ -86,43 +85,5 @@ body.glass-ui .rail .nav > button[data-tab]:active {
   }
   body.glass-ui:not(.nav-filled) .rail .nav > button[aria-current="page"] {
     color: var(--glass-accent) !important;
-  }
-
-  body.glass-ui .ci-glass-control {
-    --ci-button-tint: rgb(9 26 33 / .66);
-    --glass-solid: #132732;
-    --glass-shine: .42;
-    --glass-tone: dark;
-    touch-action: manipulation;
-  }
-  body.glass-ui .ci-glass-control:is(.primary,.send,.active,.selected,[aria-pressed=true],[aria-selected=true]) {
-    --ci-button-tint: rgb(15 73 123 / .81);
-  }
-  body.glass-ui .ci-glass-control:is(.danger,.destructive,.negative,[data-danger]) {
-    --ci-button-tint: rgb(134 25 43 / .85);
-  }
-  /* A colour sample or thumbnail is itself content. Keep its original paint. */
-  body.glass-ui .ci-glass-control.ci-glass-sample {
-    box-shadow: var(--ci-glass-edge);
-  }
-  body.glass-ui .ci-glass-control:not(.ci-glass-sample) {
-    background: var(--ci-button-tint) !important;
-    color: #fff !important;
-    border-color: rgb(255 255 255 / .19) !important;
-    box-shadow: var(--ci-glass-edge) !important;
-    -webkit-backdrop-filter: var(--ci-glass-frost) !important;
-    backdrop-filter: var(--ci-glass-frost) !important;
-  }
-  body.glass-ui .ci-glass-control.lg-button[data-lg-bare] {
-    background: transparent !important;
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-  }
-  body.glass-ui .ci-glass-control:focus-visible {
-    outline: 2px solid #87c6ff;
-    outline-offset: 2px;
-  }
-  body.glass-ui .ci-glass-control:enabled:active {
-    filter: brightness(1.16);
   }
 }

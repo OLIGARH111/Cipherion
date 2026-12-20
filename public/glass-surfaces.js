@@ -9,7 +9,6 @@ const glowAllowed = () => !document.body.classList.contains('no-motion')
 const canMount = () => typeof ResizeObserver === 'function' && typeof MutationObserver === 'function'
   && typeof globalThis.requestAnimationFrame === 'function';
 const available = () => glassEnabled() && glowAllowed() && canMount();
-export const glassButtonsEnabled = available;
 
 let watching = false;
 export function installGlassNav(app) {

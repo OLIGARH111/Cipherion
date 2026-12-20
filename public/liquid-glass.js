@@ -1,6 +1,4 @@
-// Liquid glass on the controls Cipherion already has.
-import {glassButtonsEnabled, loadGlass} from './glass-surfaces.js';
-
+// Glass knobs on switches and sliders only.
 const reduceQuery = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 const calm = () => !!reduceQuery?.matches || document.body.classList.contains('no-motion');
 const enabled = () => document.body.classList.contains('glass-ui');
@@ -54,83 +52,8 @@ function kick() {
   frame(loop);
 }
 
-const PRESS = '#attach,#record,#emoji,#composer-ai,.composer>.send,.composer>.icon-button,.header-actions>.icon-button,.pill-head>.mobile-back,.side-actions>.icon-button,.scroll-down,dialog#modal.tgp-modal>header #modal-close,.cp-edit';
 const SWITCH = '.setting-row input[type=checkbox],.tg-switch input[type=checkbox],.nav-editor-row input[type=checkbox]';
 
-
-function trackPress(el) {
-  if (el.dataset.lgPress === '1') return;
-  el.dataset.lgPress = '1';
-  if (!el.querySelector(':scope>.lg-fx')) el.insertAdjacentHTML('beforeend', '<i class="lg-fx" aria-hidden="true"></i><i class="ci-press-glint" aria-hidden="true"></i><i class="lg-flash" aria-hidden="true"></i>');
-  const scale = new Spring(1, 440, 15);
-  const stretch = new Spring(0, 280, 16);
-  const flash = new Spring(0, 80, 14);
-  let down = false;
-  let originX = 0;
-  let originY = 0;
-  let pointer = -1;
-  const paint = () => {
-    const sx = scale.x * (1 + Math.abs(stretch.x));
-    const sy = scale.x * (1 - Math.abs(stretch.x) * 0.42);
-    el.style.transform = `scale(${sx}, ${sy})`;
-    const glass = clamp(Math.max(flash.x, down ? 0.85 : 0, (scale.x - 1) / 0.16), 0, 1);
-    el.style.setProperty('--lg', glass.toFixed(3));
-    el.style.setProperty('--sx', stretch.x.toFixed(3));
-  };
-  const end = e => {
-    if (!down || (e && e.pointerId !== pointer)) return;
-    down = false;
-    scale.target = 1;
-    stretch.target = 0;
-    kick();
-  };
-  el.addEventListener('pointerdown', e => {
-    if (!enabled() || el.classList.contains('lg-button') || e.button > 0) return;
-    down = true;
-    pointer = e.pointerId;
-    originX = e.clientX;
-    originY = e.clientY;
-    scale.target = el.id === 'record' ? 1.22 : 1.16;
-    flash.x = 1;
-    flash.v = 0;
-    flash.target = 0;
-    el.classList.add('lg-hot');
-    paint();
-    kick();
-  });
-  el.addEventListener('pointermove', e => {
-    if (!down || e.pointerId !== pointer) return;
-    const dx = e.clientX - originX;
-    const dy = e.clientY - originY;
-    stretch.target = clamp((Math.abs(dx) > Math.abs(dy) ? dx : dy) / 90, -0.48, 0.48);
-    kick();
-  });
-  el.addEventListener('pointerup', end);
-  el.addEventListener('pointercancel', end);
-  const sys = dt => {
-    if (!down && scale.settled() && stretch.settled() && flash.x <= 0.01) {
-      el.style.transform = '';
-      el.style.removeProperty('--lg');
-      el.style.removeProperty('--sx');
-      el.classList.remove('lg-hot');
-      return false;
-    }
-    if (calm()) {
-      scale.x = down ? scale.target : 1;
-      stretch.x = 0;
-      flash.x = 0;
-      paint();
-      return down;
-    }
-    scale.step(dt);
-    stretch.step(dt);
-    flash.step(dt);
-    paint();
-    return true;
-  };
-  sys.el = el;
-  systems.push(sys);
-}
 
 function knobTravel(input) {
   const w = input.getBoundingClientRect().width;
@@ -321,92 +244,10 @@ function bindRange(input) {
   systems.push(sys);
 }
 
-// Navigation has one shared lens. Never attach a second lens to its
-// buttons or to copies drawn by the library.
-// List entries use buttons for keyboard navigation. Their text, unread
-// markers and thumbnails need the original theme, including in dialogs.
-const LIST_ENTRY = [
-  '.chat-item', '.story-bubble', '.search-thumb', '.forward-item', '.topic-row',
-  '.settings-row', '.setting-row', '.device-row', '.cp-row', '.tgp-row',
-  '[role="listitem"]'
-].join(',');
-const CONTROL = `button:not(${LIST_ENTRY}), a.btn, a.primary, a.secondary, a.icon-button, input[type="button"], input[type="submit"], input[type="reset"]`;
-const SAMPLE = '.studio-swatch,.studio-color,.sc-dot,.theme-card,.wp-tile,.pattern-item,.pe-look,.story-tile,.tgp-tile,.msg-avatar,.tgp-avatar,.account';
-const buttons = new Map();
-const observed = new Set();
-const visible = new Set();
-let optics, viewport;
-
-function syncButtons() {
-  const useGlass = glassButtonsEnabled();
-  if (useGlass && !viewport && typeof IntersectionObserver === 'function') {
-    viewport = new IntersectionObserver(entries => {
-      for (const {target, isIntersecting} of entries) {
-        if (isIntersecting && observed.has(target)) visible.add(target);
-        else visible.delete(target);
-      }
-      paintButtons();
-    });
-  }
-  const targets = new Set();
-  if (enabled()) {
-    for (const el of document.querySelectorAll(CONTROL)) {
-      if (el.closest('.nav, lg-layer, .lg-ink, .lg-bent')) continue;
-      targets.add(el);
-      el.classList.add('ci-glass-control');
-      const sample = el.matches(SAMPLE);
-      el.classList.toggle('ci-glass-sample', sample);
-      // Inputs cannot contain layers, and editable regions own their DOM.
-      if (!useGlass || sample || el instanceof HTMLInputElement || el.isContentEditable) {
-        if (el.matches(PRESS)) trackPress(el);
-        continue;
-      }
-      if (!observed.has(el)) {
-        observed.add(el);
-        if (viewport) viewport.observe(el);
-        else visible.add(el);
-      }
-    }
-  }
-  for (const el of observed) {
-    if (useGlass && targets.has(el) && !el.matches(SAMPLE)) continue;
-    viewport?.unobserve(el);
-    observed.delete(el);
-    visible.delete(el);
-  }
-  for (const el of document.querySelectorAll('.ci-glass-control')) {
-    if (!targets.has(el)) el.classList.remove('ci-glass-control', 'ci-glass-sample');
-  }
-  paintButtons();
-}
-
-function paintButtons() {
-  for (const [el, lib] of buttons) {
-    if (visible.has(el) && el.isConnected) continue;
-    lib.glass.remove(el);
-    buttons.delete(el);
-  }
-  if (!visible.size || !glassButtonsEnabled()) return;
-  if (optics === undefined) {
-    optics = null;
-    loadGlass().then(lib => { optics = lib; if (lib) paintButtons(); });
-    return;
-  }
-  if (!optics) return;
-  for (const el of visible) {
-    if (buttons.has(el) || !el.isConnected) continue;
-    try {
-      optics.glass(el, {type: 'button', bezel: 9, depth: 16, blur: 1.5, tint: 'var(--ci-button-tint)'});
-      buttons.set(el, optics);
-    } catch { optics.glass.remove(el); }
-  }
-}
-
 let scanQueued = false;
 function scan() {
   scanQueued = false;
   if (!document.body) return;
-  syncButtons();
   if (!enabled()) return;
   document.querySelectorAll(SWITCH).forEach(node => { if (node instanceof HTMLInputElement) bindSwitch(node); });
   document.querySelectorAll('input[type=range]').forEach(node => { if (node instanceof HTMLInputElement) bindRange(node); });
@@ -427,7 +268,7 @@ export function installLiquidGlass() {
   const rootObs = new MutationObserver(records => {
     const useful = records.some(r => {
       if (r.target.closest?.('lg-layer')) return false;
-      const selector = CONTROL + ',' + SWITCH + ',input[type=range],.ci-glass-control';
+      const selector = SWITCH + ',input[type=range]';
       return [...r.addedNodes, ...r.removedNodes].some(node =>
         node.nodeType === 1 && node.localName !== 'lg-layer' &&
         (node.matches(selector) || node.querySelector(selector)));

@@ -10,15 +10,15 @@ for (const key of ['window', 'document', 'navigator', 'HTMLElement', 'HTMLInputE
 globalThis.matchMedia = () => ({matches: false});
 after(() => dom.window.close());
 
-test('press glass and knobs attach to the existing controls', async () => {
+test('glass knobs leave action buttons unchanged', async () => {
   const {installLiquidGlass} = await import('../public/liquid-glass.js');
   installLiquidGlass();
   const down = (el, x) => el.dispatchEvent(new window.MouseEvent('pointerdown', {bubbles: true, clientX: x, clientY: 10}));
   const up = el => el.dispatchEvent(new window.MouseEvent('pointerup', {bubbles: true, clientX: 10, clientY: 10}));
   const attach = document.querySelector('#attach');
   down(attach, 10);
-  assert.ok(Number(attach.style.getPropertyValue('--lg')) > 0.5, 'press shows glass without changing the button');
-  assert.ok(attach.querySelector('.lg-fx'));
+  assert.equal(attach.innerHTML, '+');
+  assert.equal(attach.style.getPropertyValue('--lg'), '');
   up(attach);
   const box = document.querySelector('input[type=checkbox]');
   down(box, 4);
@@ -29,7 +29,7 @@ test('press glass and knobs attach to the existing controls', async () => {
   assert.match(range.style.getPropertyValue('--pct'), /%/, 'slider fill follows the thumb');
 });
 
-test('dynamic controls use glass while tabs share their own lens and samples retain their paint', async () => {
+test('dynamic actions and samples keep their original styling', async () => {
   const {installLiquidGlass} = await import('../public/liquid-glass.js');
   installLiquidGlass();
   const panel = document.createElement('dialog');
@@ -37,8 +37,7 @@ test('dynamic controls use glass while tabs share their own lens and samples ret
   document.body.append(panel);
   const tick = () => new Promise(resolve => setTimeout(resolve, 40));
   await tick();
-  assert.equal(panel.querySelectorAll('.ci-glass-control').length, 3);
-  assert.ok(panel.querySelector('.studio-color.ci-glass-sample'));
+  assert.equal(panel.querySelector('.ci-glass-control, .lg-button, lg-layer'), null);
   assert.equal(document.querySelector('.nav .ci-glass-control'), null);
   document.body.classList.remove('glass-ui');
   await tick();
@@ -47,7 +46,7 @@ test('dynamic controls use glass while tabs share their own lens and samples ret
   document.body.classList.add('glass-ui');
 });
 
-test('chat, story and settings entries keep theme colours alongside glass actions', async () => {
+test('chat, story and settings entries keep theme colours alongside ordinary actions', async () => {
   const {installLiquidGlass} = await import('../public/liquid-glass.js');
   installLiquidGlass();
   const view = document.createElement('main');
@@ -61,6 +60,6 @@ test('chat, story and settings entries keep theme colours alongside glass action
     </div>`;
   document.body.append(view);
   await new Promise(resolve => setTimeout(resolve, 40));
-  assert.deepEqual([...view.querySelectorAll('.ci-glass-control')].map(el => el.textContent), ['Сохранить']);
+  assert.equal(view.querySelector('.ci-glass-control, .lg-button, lg-layer'), null);
   view.remove();
 });

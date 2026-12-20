@@ -11,8 +11,7 @@ globalThis.requestAnimationFrame = cb => setTimeout(cb, 0);
 after(() => { delete globalThis.requestAnimationFrame; dom.window.close(); });
 
 test('the message list runs under the chat header and the composer', async () => {
-  const {mountClearGlass, installClearGlass} = await import('../public/clear-glass.js');
-  installClearGlass();
+  const {mountClearGlass} = await import('../public/clear-glass.js');
   const conversation = document.querySelector('.conversation');
   mountClearGlass(conversation);
   assert.ok(conversation.classList.contains('cg-flow'));

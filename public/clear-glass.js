@@ -1,11 +1,11 @@
-// Clear liquid glass for the chat header, the composer and the profile buttons,
+// Clear liquid glass for the chat header, the composer,
 // as in Cipherion for Windows: the message list flows under the floating islands
 // and is seen through them without blur. Near the edge the glass bends what is
 // under it, like a thick lens, with a faint rainbow and a light rim on top.
 //
 // The main panes use upstream optics where the browser can refract the live page.
 // Smaller islands keep their light-weight filters; Safari keeps the clear tint.
-import {glassButtonsEnabled, loadGlass, wantsGlassPane} from './glass-surfaces.js';
+import {loadGlass, wantsGlassPane} from './glass-surfaces.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const enabled = () => document.body.classList.contains('glass-ui');
@@ -17,10 +17,6 @@ const maps = new Map();
 const panes = new WeakMap();
 
 function renderIsland(el) {
-  if (el.matches('button') && glassButtonsEnabled()) {
-    if (el._cgId) release(el);
-    return;
-  }
   const has = panes.get(el);
   if (!wantsGlassPane(el)) {
     if (has) removePane(el);
@@ -172,7 +168,7 @@ function bend(root, selector, tracked, ro) {
   }
 }
 
-const CHAT_ISLANDS = '.scroll-down,.conversation-header,.pill-head>.mobile-back,.pill-head .conversation-title,.composer>.icon-button,.composer-field,.find-bar,.pinned-bar';
+const CHAT_ISLANDS = '.conversation-header,.pill-head .conversation-title,.composer-field,.find-bar,.pinned-bar';
 
 /** Lets the message list run under the header and the composer of a freshly rendered chat. */
 export function mountClearGlass(conversation) {
@@ -223,19 +219,4 @@ export function mountClearGlass(conversation) {
     conversation._cg = false;
   }
   measure();
-}
-
-const PROFILE_ISLANDS = 'dialog#modal.tgp-modal>header #modal-close,.cp-edit';
-
-/** Bends the edges of the floating buttons on top of a profile. */
-export function installClearGlass() {
-  if (typeof MutationObserver !== 'function' || typeof requestAnimationFrame !== 'function') return;
-  const modal = document.getElementById('modal');
-  if (!modal || modal._cg) return;
-  modal._cg = true;
-  const tracked = new Set();
-  let queued = false;
-  const run = () => { queued = false; bend(modal.open ? modal : document.createDocumentFragment(), PROFILE_ISLANDS, tracked, null); };
-  const queue = () => { if (!queued) { queued = true; requestAnimationFrame(run); } };
-  new MutationObserver(queue).observe(modal, {attributes: true, attributeFilter: ['open', 'class'], childList: true, subtree: true});
 }
