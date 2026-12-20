@@ -5,7 +5,7 @@
 //
 // The main panes use upstream optics where the browser can refract the live page.
 // Smaller islands keep their light-weight filters; Safari keeps the clear tint.
-import {loadGlass, wantsGlassPane} from './glass-surfaces.js';
+import {glassButtonsEnabled, loadGlass, wantsGlassPane} from './glass-surfaces.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const enabled = () => document.body.classList.contains('glass-ui');
@@ -17,6 +17,10 @@ const maps = new Map();
 const panes = new WeakMap();
 
 function renderIsland(el) {
+  if (el.matches('button') && glassButtonsEnabled()) {
+    if (el._cgId) release(el);
+    return;
+  }
   const has = panes.get(el);
   if (!wantsGlassPane(el)) {
     if (has) removePane(el);

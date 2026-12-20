@@ -9,10 +9,7 @@ const glowAllowed = () => !document.body.classList.contains('no-motion')
 const canMount = () => typeof ResizeObserver === 'function' && typeof MutationObserver === 'function'
   && typeof globalThis.requestAnimationFrame === 'function';
 const available = () => glassEnabled() && glowAllowed() && canMount();
-const cold = () => new Promise(resolve => {
-  if (typeof requestIdleCallback === 'function') requestIdleCallback(resolve, {timeout: 750});
-  else setTimeout(resolve, 0);
-});
+export const glassButtonsEnabled = available;
 
 let watching = false;
 export function installGlassNav(app) {
@@ -35,7 +32,6 @@ export function installGlassNav(app) {
     if (nav !== mounted?.nav || !shouldMount(nav)) unmount();
     if (mounted || !shouldMount(nav) || previous === nav) return;
     previous = nav;
-    await cold();
     const lib = await loadGlass();
     if (previous === nav) previous = null;
     if (!lib || mounted || !shouldMount(nav)) return;

@@ -1,5 +1,5 @@
 // Liquid glass on the controls Cipherion already has.
-// Small press and knob effects; navigation and the chat panes use the upstream optics.
+import {glassButtonsEnabled, loadGlass} from './glass-surfaces.js';
 
 const reduceQuery = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 const calm = () => !!reduceQuery?.matches || document.body.classList.contains('no-motion');
@@ -54,7 +54,7 @@ function kick() {
   frame(loop);
 }
 
-const PRESS = '#attach,#record,#emoji,#composer-ai,.composer>.send,.composer>.icon-button,.header-actions>.icon-button,.pill-head>.mobile-back,.side-actions>.icon-button';
+const PRESS = '#attach,#record,#emoji,#composer-ai,.composer>.send,.composer>.icon-button,.header-actions>.icon-button,.pill-head>.mobile-back,.side-actions>.icon-button,.scroll-down,dialog#modal.tgp-modal>header #modal-close,.cp-edit';
 const SWITCH = '.setting-row input[type=checkbox],.tg-switch input[type=checkbox],.nav-editor-row input[type=checkbox]';
 
 
@@ -85,7 +85,7 @@ function trackPress(el) {
     kick();
   };
   el.addEventListener('pointerdown', e => {
-    if (!enabled() || e.button > 0) return;
+    if (!enabled() || el.classList.contains('lg-button') || e.button > 0) return;
     down = true;
     pointer = e.pointerId;
     originX = e.clientX;
@@ -321,12 +321,41 @@ function bindRange(input) {
   systems.push(sys);
 }
 
+const buttons = new Map();
+let optics;
+function syncButtons() {
+  const targets = new Set(enabled() ? document.querySelectorAll(PRESS) : []);
+  const useGlass = glassButtonsEnabled();
+  for (const [el, lib] of buttons) {
+    // Replacing an icon via innerHTML can also remove the optical layer.
+    if (useGlass && targets.has(el) && el.querySelector(':scope > .lg-pane')) continue;
+    lib.glass.remove(el);
+    buttons.delete(el);
+  }
+  if (useGlass && targets.size && optics === undefined) {
+    optics = null;
+    loadGlass().then(lib => { optics = lib; scheduleScan(); });
+    return;
+  }
+  for (const el of targets) {
+    if (buttons.has(el)) continue;
+    if (useGlass && optics) {
+      try {
+        optics.glass(el, {type: 'button', bezel: 9, depth: 16, blur: 0.6});
+        buttons.set(el, optics);
+        continue;
+      } catch { optics.glass.remove(el); }
+    }
+    trackPress(el);
+  }
+}
+
 let scanQueued = false;
 function scan() {
   scanQueued = false;
   if (!document.body) return;
+  syncButtons();
   if (!enabled()) return;
-  document.querySelectorAll(PRESS).forEach(node => { if (node instanceof HTMLElement) trackPress(node); });
   document.querySelectorAll(SWITCH).forEach(node => { if (node instanceof HTMLInputElement) bindSwitch(node); });
   document.querySelectorAll('input[type=range]').forEach(node => { if (node instanceof HTMLInputElement) bindRange(node); });
 }
@@ -341,6 +370,8 @@ let started = false;
 export function installLiquidGlass() {
   if (started || !document.body) return;
   started = true;
+  reduceQuery?.addEventListener?.('change', scheduleScan);
+  globalThis.matchMedia?.('(forced-colors: active)')?.addEventListener?.('change', scheduleScan);
   const rootObs = new MutationObserver(records => {
     const useful = records.some(r => {
       const t = r.target;

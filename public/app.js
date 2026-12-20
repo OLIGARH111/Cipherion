@@ -774,11 +774,66 @@ function applyCleared(chatId,at,hidden){
   renderChats();scheduleChatRefresh(hidden?undefined:chatId);
 }
 const callStatus={missed:'Пропущен',declined:'Отклонён',active:'Активен',ringing:'Вызов',ended:'Завершён',room:'Голосовая комната'};
-async function navigate(tab){if(state.recording){toast('Завершите или отмените запись');return;}const previous=state.tab,workspace=$('.workspace');if(previous===tab)return;closePopover();pageCache.set(previous,{nodes:[...workspace.childNodes],chat:state.chat,scroll:workspace.scrollTop});workspace.replaceChildren();state.tab=tab;state.chat=null;state.selection=null;state.find=null;markTab(tab);$('.shell').classList.toggle('ai-wide',tab==='ai');$('.shell').classList.remove('show-chat');$('.shell').classList.toggle('show-page',tab!=='chat');renderChats();const cached=pageCache.get(tab);if(cached&&tab!=='settings'){workspace.replaceChildren(...cached.nodes);mountClearGlass(workspace.querySelector('.conversation'));workspace.scrollTop=cached.scroll;state.chat=cached.chat;if(tab==='chat'&&state.chat){$('.shell').classList.add('show-chat');renderChats();await loadMessages(false);}return;}if(tab==='chat'){renderChats();empty();return;}if(tab==='ai'){await aiPage(state,saveSettings,openChat);return;}if(tab==='settings'){settingsPage(state,saveSettings,()=>guard(()=>accountManager.logout())());return;}if(tab==='phone'){await callsPage();return;}
+async function navigate(tab){
+  if(state.recording){toast('Завершите или отмените запись');return;}
+  const previous=state.tab,workspace=$('.workspace');
+  if(previous===tab)return;
+  closePopover();
+  // Only completed pages can be restored. A pending request owns its placeholder.
+  if(workspace.childElementCount&&!workspace.querySelector(':scope > .tab-pending')){
+    pageCache.set(previous,{nodes:[...workspace.childNodes],chat:state.chat,scroll:workspace.scrollTop});
+  }
+  workspace.replaceChildren();
+  const cached=pageCache.get(tab);
+  pageCache.delete(tab);
+  state.tab=tab;
+  state.chat=null;
+  state.selection=null;
+  state.find=null;
+  markTab(tab);
+  const shell=$('.shell');
+  shell.classList.toggle('ai-wide',tab==='ai');
+  shell.classList.remove('show-chat');
+  shell.classList.toggle('show-page',tab!=='chat');
+  if(cached&&tab!=='settings'){
+    workspace.replaceChildren(...cached.nodes);
+    mountClearGlass(workspace.querySelector('.conversation'));
+    workspace.scrollTop=cached.scroll;
+    state.chat=cached.chat;
+    if(tab==='chat'&&state.chat)shell.classList.add('show-chat');
+    if(tab==='chat'||previous==='chat')renderChats();
+    if(tab==='chat'&&state.chat)await loadMessages(false);
+    return;
+  }
+  if(tab==='chat'){renderChats();empty();return;}
+  if(previous==='chat')renderChats();
+  if(tab==='ai'||tab==='phone'){
+    const pending=document.createElement('section');
+    pending.className='panel-page tab-pending';
+    pending.innerHTML='<header><h1>'+(tab==='ai'?'Cypher':'Звонки')+'</h1><p role="status">Загрузка…</p></header>';
+    workspace.append(pending);
+    const load=async()=>{
+      try{
+        if(tab==='ai')await aiPage(state,saveSettings,openChat);
+        else await callsPage(pending);
+      }catch(error){
+        if(!pending.isConnected)return;
+        pending.querySelector('p').textContent='Не удалось загрузить страницу';
+        const retry=document.createElement('button');
+        retry.className='primary';
+        retry.textContent='Повторить';
+        retry.onclick=guard(()=>{retry.remove();pending.querySelector('p').textContent='Загрузка…';return load();});
+        pending.append(retry);
+        throw error;
+      }
+    };
+    return load();
+  }
+  if(tab==='settings'){settingsPage(state,saveSettings,()=>guard(()=>accountManager.logout())());return;}
   $('.workspace').innerHTML=`<section class="panel-page"><header><span class="eyebrow">ВАШ КРУГ ОБЩЕНИЯ</span><h1>${tab==='people'?'Контакты':'Каналы'}</h1><p>${tab==='people'?'Найдите своих людей.':'Объединяйте людей вокруг ваших идей.'}</p></header><button class="primary" id="new-contact">${icon('plus')}${tab==='people'?'Найти человека':'Создать канал'}</button><div id="contacts">${state.chats.filter(c=>tab==='people'?c.kind==='direct':c.kind==='channel').map(c=>`<button class="chat-item" data-open="${c.id}">${avatar(c.title,c.avatar)}<strong>${esc(c.title)} ${chatVipBadge(c)}</strong></button>`).join('')}</div></section>`;$('#new-contact').onclick=()=>newChat(tab==='people'?'direct':'channel');document.querySelectorAll('[data-open]').forEach(el=>el.onclick=guard(()=>openChat(el.dataset.open)));
 }
-async function callsPage(){
-  const history=await api('/calls');if(state.tab!=='phone')return;
+async function callsPage(pending){
+  const history=await api('/calls');if(state.tab!=='phone'||!pending.isConnected)return;
   const rows=history.map(c=>{const chat=state.chats.find(ch=>ch.id===c.chat_id),title=chat?.title||c.name,outgoing=c.user_id===state.user.id,missed=!outgoing&&['missed','declined'].includes(c.status);return `<div class="history-row ${missed?'missed':''}">${chat?chatAvatar(chat):avatar(title)}<div><h3>${esc(title)}</h3><small>${icon(missed?'missed':c.video?'video':'phone')}${outgoing?'Исходящий':'Входящий'} · ${callStatus[c.status]||''} · ${new Date(c.created).toLocaleString('ru',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</small></div>${chat?button(c.video?'video':'phone','Перезвонить',`data-recall="${c.chat_id}" data-video="${c.video?1:0}"`):''}</div>`;}).join('');
   $('.workspace').innerHTML=`<section class="panel-page calls-page"><header><span class="eyebrow">ГОЛОСОМ — БЛИЖЕ</span><h1>Звонки</h1><p>Разговоры, которые хочется продолжить.</p></header><button class="primary" id="new-call">${icon('phone')} Новый звонок</button>${history.length?`<div class="call-history">${rows}</div>`:`<div class="empty-list">${icon('phone')}Здесь будет история ваших звонков.<br>Нажмите «Новый звонок» и выберите контакт.</div>`}</section>`;
   $('#new-call').onclick=()=>newCallDialog();

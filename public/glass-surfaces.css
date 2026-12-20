@@ -49,3 +49,20 @@ body.glass-ui .cg-flow .composer-field.ci-glass-pane {
 @media (forced-colors: active) {
   body.glass-ui .nav:not(.lg-tabs) > button.active { outline: 1px solid Highlight; }
 }
+
+/* Let the lens sample the background once, including on profile controls. */
+body.glass-ui :is(.cg-flow .composer, .cg-flow, dialog#modal.tgp-modal>header, .tgp-modal) button.lg-button[data-lg-bare] {
+  background-color: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.lg-button > :is(.lg-fx,.ci-press-glint,.lg-flash) { display: none; }
+body.glass-ui .rail .nav > button[data-tab] {
+  touch-action: manipulation;
+  transition-property: color, background-color;
+  transition-duration: 90ms;
+  transition-delay: 0s;
+}
+body.glass-ui .rail .nav > button[data-tab]:active {
+  background-color: color-mix(in srgb, var(--accent) 18%, transparent);
+}

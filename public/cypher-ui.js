@@ -31,8 +31,9 @@ const QUICK=[['Браузер','открой браузер'],['YouTube','отк
 const ring=(label,value,detail,pct,go)=>{const l=2*Math.PI*26,p=Math.max(0,Math.min(100,pct??0));const inner=`<svg width="64" height="64" viewBox="0 0 64 64" class="cy-gauge"><circle cx="32" cy="32" r="26" fill="none" style="stroke:color-mix(in srgb,var(--cy-arc) 12%,transparent)" stroke-width="5"/><circle cx="32" cy="32" r="26" fill="none" stroke-width="5" stroke-linecap="round" stroke-dasharray="${l}" stroke-dashoffset="${l-l*p/100}" style="stroke:var(--cy-arc);filter:drop-shadow(0 0 4px var(--cy-arc))"/></svg><div class="cy-card-text"><div class="hud-label">${esc(label)}</div><div class="cy-card-value">${esc(value)}</div>${detail?`<div class="cy-card-detail">${esc(detail)}</div>`:''}</div>`;return go?`<button type="button" class="cy-card holo holo-edge" data-go="${go}">${inner}</button>`:`<div class="cy-card holo holo-edge">${inner}</div>`;};
 
 export async function cypherPage(state,save,openChat,{aiSettings,cypherDesktop}){
+  const pending=$('.workspace > .tab-pending');
   const [config,history,links,memory]=await Promise.all([api('/ai/config'),api('/ai/history'),api('/cypher/links').then(d=>d.links).catch(()=>[]),api('/ai/memory').catch(()=>[])]);
-  if(state.tab!=='ai')return;
+  if(state.tab!=='ai'||(pending&&!pending.isConnected))return;
   const persona=config.settings.assistant!=='cipherion',name=persona?'Cypher':'Cipherion AI';
   let view=sessionStorage.getItem('cypher-view')||'home',orb=null,status='idle',controller=null,recognition=null,attachments=[],voice=null,pcTarget=links[0]?.id||'';
   const root=document.createElement('div');root.className='cy-app';$('.workspace').replaceChildren(root);document.querySelector('.shell')?.classList.add('ai-wide');
