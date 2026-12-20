@@ -1,7 +1,7 @@
 /* A readable, ordinary active item while the optics load or are disabled. */
 body.glass-ui .nav {
-  --glass-accent: #90cdff;
-  --glass-pill: rgb(148 206 255 / .12);
+  --glass-accent: var(--accent);
+  --glass-pill: color-mix(in srgb, var(--accent) 15%, transparent);
   --ci-nav-tint: rgb(6 21 28 / .74);
   --ci-nav-text: #fff;
   --ci-nav-shadow: 0 1px 3px #0006;
@@ -15,8 +15,6 @@ body.glass-ui .nav {
   --glass-drop-stretch: .7;
 }
 body.glass-ui.light .nav {
-  --glass-accent: #0056a6;
-  --glass-pill: rgb(26 112 209 / .12);
   --ci-nav-tint: rgb(252 254 255 / .79);
   --ci-nav-text: #18212b;
   --ci-nav-shadow: none;
