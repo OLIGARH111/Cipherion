@@ -38,7 +38,7 @@ export function installGlassNav(app) {
     // where the library uses native backdrop blur instead of refraction.
     nav.classList.add('ci-glass-nav');
     try {
-      lib.glass(nav, {type: 'tabs', fixedLabels: true, drop: {kind: 'loupe'}});
+      lib.glass(nav, {type: 'tabs', tint: 'var(--ci-nav-tint)', fixedLabels: true, drop: {kind: 'loupe'}});
       mounted = {nav, lib};
     } catch {
       lib.glass.remove(nav);

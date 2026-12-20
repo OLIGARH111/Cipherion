@@ -1,6 +1,10 @@
 /* A readable, ordinary active item while the optics load or are disabled. */
 body.glass-ui .nav {
-  --glass-accent: #87c6ff;
+  --glass-accent: #90cdff;
+  --glass-pill: rgb(148 206 255 / .12);
+  --ci-nav-tint: rgb(6 21 28 / .74);
+  --ci-nav-text: #fff;
+  --ci-nav-shadow: 0 1px 3px #0006;
   --glass-blur: 1.5;
   --glass-bezel: 14;
   --glass-depth: 22;
@@ -10,15 +14,20 @@ body.glass-ui .nav {
   --glass-drop-zoom: 1.06;
   --glass-drop-stretch: .7;
 }
-body.glass-ui .nav:not(.lg-tabs) > button.active {
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
+body.glass-ui.light .nav {
+  --glass-accent: #0056a6;
+  --glass-pill: rgb(26 112 209 / .12);
+  --ci-nav-tint: rgb(252 254 255 / .79);
+  --ci-nav-text: #18212b;
+  --ci-nav-shadow: none;
+}
+body.glass-ui:not(.nav-filled) .nav:not(.lg-tabs) > button.active {
+  background: var(--glass-pill);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 body.glass-ui .nav.ci-glass-nav {
   z-index: 1;
   overflow: visible;
-  --glass-tint: rgb(6 21 28 / .63);
-  --glass-pill: rgb(148 206 255 / .12);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -61,14 +70,17 @@ body.glass-ui .rail .nav > button[data-tab]:active {
     box-shadow: var(--ci-glass-edge);
     background-image: none;
   }
+  body.glass-ui:not(.nav-filled) .rail .nav.lg-tabs {
+    background-color: transparent !important;
+  }
   body.glass-ui:not(.nav-filled) .rail .nav:not(.lg-tabs) {
-    background-color: rgb(6 21 28 / .65);
+    background-color: var(--ci-nav-tint);
     -webkit-backdrop-filter: var(--ci-glass-frost);
     backdrop-filter: var(--ci-glass-frost);
   }
   body.glass-ui:not(.nav-filled) .rail .nav > button[data-tab] {
-    color: white !important;
-    text-shadow: 0 1px 3px #0006;
+    color: var(--ci-nav-text) !important;
+    text-shadow: var(--ci-nav-shadow);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }

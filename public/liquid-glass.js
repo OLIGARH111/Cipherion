@@ -323,7 +323,14 @@ function bindRange(input) {
 
 // Navigation has one shared lens. Never attach a second lens to its
 // buttons or to copies drawn by the library.
-const CONTROL = 'button, a.btn, a.primary, a.secondary, a.icon-button, input[type="button"], input[type="submit"], input[type="reset"]';
+// List entries use buttons for keyboard navigation. Their text, unread
+// markers and thumbnails need the original theme, including in dialogs.
+const LIST_ENTRY = [
+  '.chat-item', '.story-bubble', '.search-thumb', '.forward-item', '.topic-row',
+  '.settings-row', '.setting-row', '.device-row', '.cp-row', '.tgp-row',
+  '[role="listitem"]'
+].join(',');
+const CONTROL = `button:not(${LIST_ENTRY}), a.btn, a.primary, a.secondary, a.icon-button, input[type="button"], input[type="submit"], input[type="reset"]`;
 const SAMPLE = '.studio-swatch,.studio-color,.sc-dot,.theme-card,.wp-tile,.pattern-item,.pe-look,.story-tile,.tgp-tile,.msg-avatar,.tgp-avatar,.account';
 const buttons = new Map();
 const observed = new Set();

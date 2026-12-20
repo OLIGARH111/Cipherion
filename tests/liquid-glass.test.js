@@ -46,3 +46,21 @@ test('dynamic controls use glass while tabs share their own lens and samples ret
   panel.remove();
   document.body.classList.add('glass-ui');
 });
+
+test('chat, story and settings entries keep theme colours alongside glass actions', async () => {
+  const {installLiquidGlass} = await import('../public/liquid-glass.js');
+  installLiquidGlass();
+  const view = document.createElement('main');
+  view.innerHTML = `
+    <div class="chat-list"><button class="chat-item selected unread">Чат</button></div>
+    <button class="story-bubble mine">Моя история</button>
+    <div class="settings-group">
+      <button class="settings-row" data-section="language">Язык</button>
+      <button class="settings-row danger">Выйти</button>
+      <button class="secondary">Сохранить</button>
+    </div>`;
+  document.body.append(view);
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.deepEqual([...view.querySelectorAll('.ci-glass-control')].map(el => el.textContent), ['Сохранить']);
+  view.remove();
+});
