@@ -40,6 +40,24 @@ test('app files are compressed and revalidated with a body-less 304',async()=>{
  assert.match((await raw('/robots.txt')).headers['content-type'],/text\/plain/);
 });
 
+test('Liquid Glass is lazy, local, and reusable from a versioned cache',async()=>{
+ const page=(await raw('/')).body.toString();
+ const version=page.match(/\/v\/([a-f0-9]{12})\//)?.[1];
+ assert.ok(version);
+ assert.doesNotMatch(page,/liquid-glass-vendor/, 'the UI shell does not preload the optics');
+ const path='/v/'+version+'/liquid-glass-vendor.js';
+ const vendor=await raw(path,{'Accept-Encoding':'br'});
+ assert.equal(vendor.status,200);
+ assert.match(vendor.headers['content-type'],/^text\/javascript/);
+ assert.match(vendor.headers['cache-control'],/immutable/);
+ assert.equal(vendor.headers['content-encoding'],'br');
+ assert.deepEqual(brotliDecompressSync(vendor.body),await readFile('public/liquid-glass-vendor.js'));
+ const license=await raw('/liquid-glass-license.txt');
+ assert.equal(license.status,200);
+ assert.match(license.body.toString(),/millkivey[\s\S]+Copyright 2025 Kyant/);
+ assert.match((await raw('/glass-nav-backdrop.svg')).headers['content-type'],/^image\/svg/);
+});
+
 test('large API responses are compressed; media is cached privately for a year after access checks',async()=>{
  const auth=await fetch(base+'/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({register:true,username:'cache_user',password:'integration-password-123'})});
  const cookie=auth.headers.get('set-cookie').split(';')[0];
