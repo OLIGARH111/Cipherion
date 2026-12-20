@@ -1,6 +1,6 @@
 /* A readable, ordinary active item while the optics load or are disabled. */
 body.glass-ui .nav {
-  --glass-accent: var(--accent);
+  --glass-accent: #87c6ff;
   --glass-blur: 1.5;
   --glass-bezel: 14;
   --glass-depth: 22;
@@ -17,27 +17,14 @@ body.glass-ui .nav:not(.lg-tabs) > button.active {
 body.glass-ui .nav.ci-glass-nav {
   z-index: 1;
   overflow: visible;
-  --glass-tint: color-mix(in srgb, var(--bg) 56%, transparent);
-  --glass-pill: color-mix(in srgb, var(--accent) 19%, transparent);
+  --glass-tint: rgb(6 21 28 / .63);
+  --glass-pill: rgb(148 206 255 / .12);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 .nav.ci-glass-nav > button::after { content: none; }
 .nav.ci-glass-nav > button.active svg { animation: none; }
 .ci-glass-nav:not(:has(> button[aria-current="page"])) > .lg-pill { visibility: hidden; }
-body.glass-ui.light .nav.ci-glass-nav {
-  --glass-tint: rgb(255 255 255 / .54);
-  --glass-pill: color-mix(in srgb, var(--accent) 13%, rgb(255 255 255 / .45));
-}
-.ci-glass-backdrop {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border-radius: inherit;
-  object-fit: cover;
-  pointer-events: none;
-}
 body.glass-ui .cg-flow .conversation-header.ci-glass-pane,
 body.glass-ui .cg-flow .conversation-title.ci-glass-pane,
 body.glass-ui .cg-flow .composer-field.ci-glass-pane {
@@ -50,12 +37,6 @@ body.glass-ui .cg-flow .composer-field.ci-glass-pane {
   body.glass-ui .nav:not(.lg-tabs) > button.active { outline: 1px solid Highlight; }
 }
 
-/* Let the lens sample the background once, including on profile controls. */
-body.glass-ui :is(.cg-flow .composer, .cg-flow, dialog#modal.tgp-modal>header, .tgp-modal) button.lg-button[data-lg-bare] {
-  background-color: transparent !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
 .lg-button > :is(.lg-fx,.ci-press-glint,.lg-flash) { display: none; }
 body.glass-ui .rail .nav > button[data-tab] {
   touch-action: manipulation;
@@ -65,4 +46,71 @@ body.glass-ui .rail .nav > button[data-tab] {
 }
 body.glass-ui .rail .nav > button[data-tab]:active {
   background-color: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+/* The bar is one piece of glass. Keep the labels above the moving lens. */
+@media (forced-colors: none) {
+  body.glass-ui {
+    --ci-glass-edge: inset 0 1px 0 rgb(255 255 255 / .38),
+      inset 0 0 0 1px rgb(255 255 255 / .17),
+      inset 0 -1px 1px rgb(255 255 255 / .1), 0 3px 10px rgb(0 10 18 / .14);
+    --ci-glass-frost: saturate(145%) blur(5px);
+  }
+  body.glass-ui:not(.nav-filled) .rail .nav {
+    border-color: rgb(255 255 255 / .19);
+    box-shadow: var(--ci-glass-edge);
+    background-image: none;
+  }
+  body.glass-ui:not(.nav-filled) .rail .nav:not(.lg-tabs) {
+    background-color: rgb(6 21 28 / .65);
+    -webkit-backdrop-filter: var(--ci-glass-frost);
+    backdrop-filter: var(--ci-glass-frost);
+  }
+  body.glass-ui:not(.nav-filled) .rail .nav > button[data-tab] {
+    color: white !important;
+    text-shadow: 0 1px 3px #0006;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  body.glass-ui:not(.nav-filled) .rail .nav > button[aria-current="page"] {
+    color: var(--glass-accent) !important;
+  }
+
+  body.glass-ui .ci-glass-control {
+    --ci-button-tint: rgb(9 26 33 / .66);
+    --glass-solid: #132732;
+    --glass-shine: .42;
+    --glass-tone: dark;
+    touch-action: manipulation;
+  }
+  body.glass-ui .ci-glass-control:is(.primary,.send,.active,.selected,[aria-pressed=true],[aria-selected=true]) {
+    --ci-button-tint: rgb(15 73 123 / .81);
+  }
+  body.glass-ui .ci-glass-control:is(.danger,.destructive,.negative,[data-danger]) {
+    --ci-button-tint: rgb(134 25 43 / .85);
+  }
+  /* A colour sample or thumbnail is itself content. Keep its original paint. */
+  body.glass-ui .ci-glass-control.ci-glass-sample {
+    box-shadow: var(--ci-glass-edge);
+  }
+  body.glass-ui .ci-glass-control:not(.ci-glass-sample) {
+    background: var(--ci-button-tint) !important;
+    color: #fff !important;
+    border-color: rgb(255 255 255 / .19) !important;
+    box-shadow: var(--ci-glass-edge) !important;
+    -webkit-backdrop-filter: var(--ci-glass-frost) !important;
+    backdrop-filter: var(--ci-glass-frost) !important;
+  }
+  body.glass-ui .ci-glass-control.lg-button[data-lg-bare] {
+    background: transparent !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  body.glass-ui .ci-glass-control:focus-visible {
+    outline: 2px solid #87c6ff;
+    outline-offset: 2px;
+  }
+  body.glass-ui .ci-glass-control:enabled:active {
+    filter: brightness(1.16);
+  }
 }

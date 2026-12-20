@@ -18,10 +18,9 @@ export function installGlassNav(app) {
   let mounted, previous, queued = false;
   const unmount = () => {
     if (!mounted) return;
-    const {nav, lib, backdrop} = mounted;
+    const {nav, lib} = mounted;
     lib.glass.remove(nav);
     nav.classList.remove('ci-glass-nav');
-    backdrop?.remove();
     mounted = null;
   };
   const shouldMount = nav => nav?.isConnected && available()
@@ -35,27 +34,15 @@ export function installGlassNav(app) {
     const lib = await loadGlass();
     if (previous === nav) previous = null;
     if (!lib || mounted || !shouldMount(nav)) return;
-    // Safari, Firefox and Android with WebGL get a small decorative image to refract,
-    // never a DOM clone of the workspace or of the user's messages.
-    const picture = lib.config.engine !== 'live' || /Android/.test(navigator.userAgent);
-    let backdrop;
-    if (picture) {
-      backdrop = document.createElement('img');
-      backdrop.className = 'ci-glass-backdrop';
-      backdrop.alt = '';
-      backdrop.setAttribute('aria-hidden', 'true');
-      backdrop.decoding = 'async';
-      backdrop.src = '/glass-nav-backdrop.svg';
-      nav.before(backdrop);
-    }
+    // Keep the real page visible through the bar, including on browsers
+    // where the library uses native backdrop blur instead of refraction.
     nav.classList.add('ci-glass-nav');
     try {
-      lib.glass(nav, {type: 'tabs', source: backdrop, drop: {kind: 'loupe'}});
-      mounted = {nav, lib, backdrop};
+      lib.glass(nav, {type: 'tabs', fixedLabels: true, drop: {kind: 'loupe'}});
+      mounted = {nav, lib};
     } catch {
       lib.glass.remove(nav);
       nav.classList.remove('ci-glass-nav');
-      backdrop?.remove();
     }
   };
   const schedule = () => {

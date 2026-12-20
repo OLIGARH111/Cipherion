@@ -4607,7 +4607,9 @@ var Give = class {
 var Tabs = class {
   constructor(el, options = {}) {
     var _a;
-    const { drop, bar, ...rest2 } = options;
+    // Cipherion: keep native labels above the moving glass on touch devices.
+    const { drop, bar, fixedLabels = false, ...rest2 } = options;
+    this.fixedLabels = fixedLabels;
     this.el = el;
     this.on = -1;
     this.items = [];
@@ -4731,7 +4733,7 @@ var Tabs = class {
   }
   /** The labels once more, in the selected colour. Done ahead of time: an icon in them may have to be loaded first. */
   print() {
-    if (this.ink && !this.stale) return;
+    if (this.fixedLabels || (this.ink && !this.stale)) return;
     const d = this.el.dataset, coming = d.lgComing;
     this.stale = false;
     delete d.lgComing;
@@ -4743,7 +4745,7 @@ var Tabs = class {
   /** From here until settle() the print is seen under the drop, and follows it. */
   live() {
     var _a, _b;
-    if (this.el.dataset.lgLive === "") return;
+    if (this.fixedLabels || this.el.dataset.lgLive === "") return;
     this.print();
     if (this.drop.space && !this.drop.deep) {
       this.drop.reflect(sourceOf(this.el, (_a = this.bar) == null ? void 0 : _a.o.source), this.bar ? filterCss({ ...this.drop.glass, blur: 0 }) : "", (_b = this.bar) == null ? void 0 : _b.o.source);
@@ -4769,13 +4771,14 @@ var Tabs = class {
   }
   frame(rect, k) {
     var _a;
-    if (this.el.dataset.lgLive !== "") return;
-    for (const e of this.drop.inks) e.style.setProperty("--lg-big", (1 + (this.drop.o.zoom - 1) * k).toFixed(3));
-    for (const t of this.items) {
-      const hit = t.x < rect.x + rect.w && t.x + t.w > rect.x && t.y < rect.y + rect.h && t.y + t.h > rect.y;
-      if (hit) cut(t.el, rect, t.x, t.y, t.w, t.h);
-      else if (t.was) cut(t.el, null);
-      t.was = hit;
+    if (this.el.dataset.lgLive === "") {
+      for (const e of this.drop.inks) e.style.setProperty("--lg-big", (1 + (this.drop.o.zoom - 1) * k).toFixed(3));
+      for (const t of this.items) {
+        const hit = t.x < rect.x + rect.w && t.x + t.w > rect.x && t.y < rect.y + rect.h && t.y + t.h > rect.y;
+        if (hit) cut(t.el, rect, t.x, t.y, t.w, t.h);
+        else if (t.was) cut(t.el, null);
+        t.was = hit;
+      }
     }
     if (this.landing && !((_a = this.p) == null ? void 0 : _a.on) && this.drop.left <= this.landing) {
       this.landing = 0;

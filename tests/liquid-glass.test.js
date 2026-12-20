@@ -28,3 +28,21 @@ test('press glass and knobs attach to the existing controls', async () => {
   const range = document.querySelector('#size');
   assert.match(range.style.getPropertyValue('--pct'), /%/, 'slider fill follows the thumb');
 });
+
+test('dynamic controls use glass while tabs share their own lens and samples retain their paint', async () => {
+  const {installLiquidGlass} = await import('../public/liquid-glass.js');
+  installLiquidGlass();
+  const panel = document.createElement('dialog');
+  panel.innerHTML = '<button class="primary">OK</button><button>Cancel</button><button class="studio-color"></button>';
+  document.body.append(panel);
+  const tick = () => new Promise(resolve => setTimeout(resolve, 40));
+  await tick();
+  assert.equal(panel.querySelectorAll('.ci-glass-control').length, 3);
+  assert.ok(panel.querySelector('.studio-color.ci-glass-sample'));
+  assert.equal(document.querySelector('.nav .ci-glass-control'), null);
+  document.body.classList.remove('glass-ui');
+  await tick();
+  assert.equal(document.querySelector('.ci-glass-control'), null);
+  panel.remove();
+  document.body.classList.add('glass-ui');
+});

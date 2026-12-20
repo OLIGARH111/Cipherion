@@ -321,32 +321,77 @@ function bindRange(input) {
   systems.push(sys);
 }
 
+// Navigation has one shared lens. Never attach a second lens to its
+// buttons or to copies drawn by the library.
+const CONTROL = 'button, a.btn, a.primary, a.secondary, a.icon-button, input[type="button"], input[type="submit"], input[type="reset"]';
+const SAMPLE = '.studio-swatch,.studio-color,.sc-dot,.theme-card,.wp-tile,.pattern-item,.pe-look,.story-tile,.tgp-tile,.msg-avatar,.tgp-avatar,.account';
 const buttons = new Map();
-let optics;
+const observed = new Set();
+const visible = new Set();
+let optics, viewport;
+
 function syncButtons() {
-  const targets = new Set(enabled() ? document.querySelectorAll(PRESS) : []);
   const useGlass = glassButtonsEnabled();
+  if (useGlass && !viewport && typeof IntersectionObserver === 'function') {
+    viewport = new IntersectionObserver(entries => {
+      for (const {target, isIntersecting} of entries) {
+        if (isIntersecting && observed.has(target)) visible.add(target);
+        else visible.delete(target);
+      }
+      paintButtons();
+    });
+  }
+  const targets = new Set();
+  if (enabled()) {
+    for (const el of document.querySelectorAll(CONTROL)) {
+      if (el.closest('.nav, lg-layer, .lg-ink, .lg-bent')) continue;
+      targets.add(el);
+      el.classList.add('ci-glass-control');
+      const sample = el.matches(SAMPLE);
+      el.classList.toggle('ci-glass-sample', sample);
+      // Inputs cannot contain layers, and editable regions own their DOM.
+      if (!useGlass || sample || el instanceof HTMLInputElement || el.isContentEditable) {
+        if (el.matches(PRESS)) trackPress(el);
+        continue;
+      }
+      if (!observed.has(el)) {
+        observed.add(el);
+        if (viewport) viewport.observe(el);
+        else visible.add(el);
+      }
+    }
+  }
+  for (const el of observed) {
+    if (useGlass && targets.has(el) && !el.matches(SAMPLE)) continue;
+    viewport?.unobserve(el);
+    observed.delete(el);
+    visible.delete(el);
+  }
+  for (const el of document.querySelectorAll('.ci-glass-control')) {
+    if (!targets.has(el)) el.classList.remove('ci-glass-control', 'ci-glass-sample');
+  }
+  paintButtons();
+}
+
+function paintButtons() {
   for (const [el, lib] of buttons) {
-    // Replacing an icon via innerHTML can also remove the optical layer.
-    if (useGlass && targets.has(el) && el.querySelector(':scope > .lg-pane')) continue;
+    if (visible.has(el) && el.isConnected) continue;
     lib.glass.remove(el);
     buttons.delete(el);
   }
-  if (useGlass && targets.size && optics === undefined) {
+  if (!visible.size || !glassButtonsEnabled()) return;
+  if (optics === undefined) {
     optics = null;
-    loadGlass().then(lib => { optics = lib; scheduleScan(); });
+    loadGlass().then(lib => { optics = lib; if (lib) paintButtons(); });
     return;
   }
-  for (const el of targets) {
-    if (buttons.has(el)) continue;
-    if (useGlass && optics) {
-      try {
-        optics.glass(el, {type: 'button', bezel: 9, depth: 16, blur: 0.6});
-        buttons.set(el, optics);
-        continue;
-      } catch { optics.glass.remove(el); }
-    }
-    trackPress(el);
+  if (!optics) return;
+  for (const el of visible) {
+    if (buttons.has(el) || !el.isConnected) continue;
+    try {
+      optics.glass(el, {type: 'button', bezel: 9, depth: 16, blur: 1.5, tint: 'var(--ci-button-tint)'});
+      buttons.set(el, optics);
+    } catch { optics.glass.remove(el); }
   }
 }
 
@@ -374,9 +419,11 @@ export function installLiquidGlass() {
   globalThis.matchMedia?.('(forced-colors: active)')?.addEventListener?.('change', scheduleScan);
   const rootObs = new MutationObserver(records => {
     const useful = records.some(r => {
-      const t = r.target;
-      if (!t || t.nodeType !== 1 || typeof t.closest !== 'function') return true;
-      return !t.closest('.messages, .chat-list, .stories-strip, .ep-body');
+      if (r.target.closest?.('lg-layer')) return false;
+      const selector = CONTROL + ',' + SWITCH + ',input[type=range],.ci-glass-control';
+      return [...r.addedNodes, ...r.removedNodes].some(node =>
+        node.nodeType === 1 && node.localName !== 'lg-layer' &&
+        (node.matches(selector) || node.querySelector(selector)));
     });
     if (useful) scheduleScan();
   });

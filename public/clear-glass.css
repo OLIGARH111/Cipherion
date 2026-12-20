@@ -53,13 +53,13 @@ body.glass-ui.light{
     inset 0 0 14px rgba(255,255,255,.35);
   --cg-backdrop:saturate(1.5) brightness(1.08);
 }
-body.glass-ui .cg-flow .composer>.icon-button:not(.send),
+body.glass-ui .cg-flow .composer>.icon-button:not(.send,.ci-glass-control),
 body.glass-ui .cg-flow .composer-field,
 body.glass-ui .cg-flow .find-bar,
 body.glass-ui .cg-flow .pinned-bar,
-body.glass-ui .cg-flow .scroll-down,
-body.glass-ui dialog#modal.tgp-modal>header #modal-close,
-body.glass-ui .cp-edit{
+body.glass-ui .cg-flow .scroll-down:not(.ci-glass-control),
+body.glass-ui dialog#modal.tgp-modal>header #modal-close:not(.ci-glass-control),
+body.glass-ui .cp-edit:not(.ci-glass-control){
   background:var(--cg-wash)!important;
   -webkit-backdrop-filter:var(--cg-backdrop)!important;
   backdrop-filter:var(--cg-filter,var(--cg-backdrop))!important;
@@ -88,8 +88,8 @@ body.glass-ui .cp-edit{
 }
 
 /* Profile buttons sit on the profile's own colours: a white wash, not the theme's. */
-body.glass-ui dialog#modal.tgp-modal>header #modal-close,
-body.glass-ui .cp-edit{background:rgba(255,255,255,.12)!important;border-color:rgba(255,255,255,.5)!important}
+body.glass-ui dialog#modal.tgp-modal>header #modal-close:not(.ci-glass-control),
+body.glass-ui .cp-edit:not(.ci-glass-control){background:rgba(255,255,255,.12)!important;border-color:rgba(255,255,255,.5)!important}
 
 /* Words on clear glass keep a soft halo so they read over any message. */
 body.glass-ui .cg-flow .conversation-title h3,
