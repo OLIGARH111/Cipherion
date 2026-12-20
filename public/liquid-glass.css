@@ -1,43 +1,8 @@
-/* Liquid glass poured onto Cipherion's own controls.
-   The bar keeps its shape and does not blur the page. The lens blurs only a
-   clone of the bar's icons. Buttons are unchanged until a finger presses them.
-   Only a switch knob or a slider thumb blurs. */
-
-body.glass-ui .nav,
-body.glass-ui .nav button,
-body.glass-ui .nav button.active{
-  -webkit-backdrop-filter:none;
-  backdrop-filter:none;
-}
-body.glass-ui .nav button.active{background:transparent;box-shadow:none}
-body.glass-ui .nav button::after{opacity:.0}
-
-.lg-lens{
-  position:absolute;z-index:0;left:0;top:0;overflow:hidden;pointer-events:none;border-radius:999px;
-  background:linear-gradient(180deg,rgba(255,255,255,.78),rgba(255,255,255,.42) 46%,rgba(236,248,242,.55));
-  box-shadow:inset 0 1px 0 #fff,inset 0 -8px 14px rgba(255,255,255,.28),inset 0 0 0 .6px rgba(255,255,255,.65),0 8px 16px rgba(16,40,30,.12);
-  will-change:transform;
-}
-body:not(.light) .lg-lens{
-  background:linear-gradient(180deg,rgba(255,255,255,.30),rgba(255,255,255,.12) 48%,rgba(18,36,30,.42));
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 0 0 .6px rgba(255,255,255,.22),0 8px 16px rgba(0,0,0,.28);
-}
-.lg-lens-clone{position:absolute;left:0;top:0;filter:blur(6px) saturate(1.25);opacity:.9;pointer-events:none}
-.lg-clone-tab{
-  position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
-  color:var(--nav-foreground,var(--muted));font-size:9px;line-height:1;
-}
-.lg-clone-tab.active{color:var(--accent)}
-.lg-clone-tab svg{width:22px;height:22px}
-.lg-shine,.lg-rim{position:absolute;inset:0;border-radius:inherit;pointer-events:none}
-.lg-shine{background:linear-gradient(115deg,transparent 18%,rgba(255,255,255,.95) 46%,transparent 64%);mix-blend-mode:screen;opacity:0}
-.lg-rim{box-shadow:inset 0 0 0 1px rgba(255,255,255,.45)}
-
 /* Pressed glass sits behind the existing glyph and fades out at rest. */
 .lg-hot{transition:none!important}
 .lg-hot:active{transform:none}
 #attach,#record,#emoji,#composer-ai,.composer>.send,.composer>.icon-button,.header-actions>.icon-button,.pill-head>.mobile-back,.side-actions>.icon-button{position:relative;--lg:0;--sx:0}
-.lg-fx,.lg-glint,.lg-flash{position:absolute;inset:0;border-radius:inherit;pointer-events:none}
+.lg-fx,.ci-press-glint,.lg-flash{position:absolute;inset:0;border-radius:inherit;pointer-events:none}
 .lg-fx{
   z-index:0;
   background:
@@ -51,7 +16,7 @@ body:not(.light) .lg-lens{
   background:radial-gradient(85% 70% at calc(28% + var(--sx,0) * 36%) 16%,rgba(255,255,255,.72),transparent 58%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.55);
 }
-.lg-glint{
+.ci-press-glint{
   z-index:2;
   background:linear-gradient(calc(108deg + var(--sx,0) * 50deg),transparent 22%,rgba(255,255,255,.95) 48%,transparent 70%);
   mix-blend-mode:screen;opacity:calc(var(--lg,0) * .9);

@@ -10,12 +10,9 @@ for (const key of ['window', 'document', 'navigator', 'HTMLElement', 'HTMLInputE
 globalThis.matchMedia = () => ({matches: false});
 after(() => dom.window.close());
 
-test('lens, press glass and knobs attach to the existing controls', async () => {
+test('press glass and knobs attach to the existing controls', async () => {
   const {installLiquidGlass} = await import('../public/liquid-glass.js');
   installLiquidGlass();
-  const nav = document.querySelector('.nav');
-  assert.ok(nav.querySelector('.lg-lens'), 'tab bar grows a lens');
-  assert.equal(nav.querySelectorAll('.lg-lens').length, 1);
   const down = (el, x) => el.dispatchEvent(new window.MouseEvent('pointerdown', {bubbles: true, clientX: x, clientY: 10}));
   const up = el => el.dispatchEvent(new window.MouseEvent('pointerup', {bubbles: true, clientX: 10, clientY: 10}));
   const attach = document.querySelector('#attach');
@@ -30,7 +27,4 @@ test('lens, press glass and knobs attach to the existing controls', async () => 
   up(box);
   const range = document.querySelector('#size');
   assert.match(range.style.getPropertyValue('--pct'), /%/, 'slider fill follows the thumb');
-  document.body.classList.remove('glass-ui');
-  await new Promise(r => setTimeout(r, 40));
-  assert.equal(document.querySelector('.lg-lens'), null, 'turning glass off removes the lens');
 });

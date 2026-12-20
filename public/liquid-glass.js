@@ -1,7 +1,5 @@
 // Liquid glass on the controls Cipherion already has.
-// The tab bar does not blur the page. A lens blurs a clone of the bar's own
-// icons, then stretches and bounces. Buttons keep their shape; glass is only
-// the press. Switch and slider knobs are the only blurred part of those controls.
+// Small press and knob effects; navigation and the chat panes use the upstream optics.
 
 const reduceQuery = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 const calm = () => !!reduceQuery?.matches || document.body.classList.contains('no-motion');
@@ -59,129 +57,11 @@ function kick() {
 const PRESS = '#attach,#record,#emoji,#composer-ai,.composer>.send,.composer>.icon-button,.header-actions>.icon-button,.pill-head>.mobile-back,.side-actions>.icon-button';
 const SWITCH = '.setting-row input[type=checkbox],.tg-switch input[type=checkbox],.nav-editor-row input[type=checkbox]';
 
-function bindNav(nav) {
-  if (nav.dataset.lgNav === '1') return;
-  nav.dataset.lgNav = '1';
-  const pos = new Spring(0, 420, 26);
-  const posY = new Spring(0, 420, 26);
-  const press = new Spring(1, 460, 16);
-  const flash = new Spring(0, 70, 12);
-  let stretch = 0;
-  let ready = false;
-
-  const lensOf = () => nav.querySelector(':scope>.lg-lens');
-  const place = () => {
-    const lens = lensOf();
-    const clone = lens?.querySelector('.lg-lens-clone');
-    const shine = lens?.querySelector('.lg-shine');
-    if (!lens || !clone) return;
-    const buttons = [...nav.querySelectorAll(':scope>button')];
-    const active = buttons.find(b => b.classList.contains('active')) || buttons[0];
-    if (!active) return;
-    const nr = nav.getBoundingClientRect();
-    const br = active.getBoundingClientRect();
-    const pad = 3;
-    const x = br.left - nr.left + pad;
-    const y = br.top - nr.top + pad;
-    if (!ready) {
-      pos.x = x;
-      posY.x = y;
-      ready = nr.width > 0;
-    }
-    pos.target = x;
-    posY.target = y;
-    lens.style.width = Math.max(8, br.width - pad * 2) + 'px';
-    lens.style.height = Math.max(8, br.height - pad * 2) + 'px';
-    clone.style.width = nr.width + 'px';
-    clone.style.height = nr.height + 'px';
-    clone.innerHTML = buttons.map(b => {
-      const r = b.getBoundingClientRect();
-      return `<div class="lg-clone-tab${b.classList.contains('active') ? ' active' : ''}" style="left:${r.left - nr.left}px;top:${r.top - nr.top}px;width:${r.width}px;height:${r.height}px">${b.innerHTML}</div>`;
-    }).join('');
-    if (shine) shine.style.opacity = '0';
-    kick();
-  };
-  const paint = () => {
-    const lens = lensOf();
-    const clone = lens?.querySelector('.lg-lens-clone');
-    const shine = lens?.querySelector('.lg-shine');
-    if (!lens || !clone) return;
-    const horizontal = Math.abs(pos.v) >= Math.abs(posY.v);
-    const mag = Math.abs(stretch);
-    const sx = press.x * (horizontal ? 1 + mag : 1 - mag * 0.45);
-    const sy = press.x * (horizontal ? 1 - mag * 0.45 : 1 + mag);
-    lens.style.transform = `translate3d(${pos.x}px,${posY.x}px,0) scale(${sx},${sy})`;
-    clone.style.transform = `translate3d(${-pos.x}px,${-posY.x}px,0)`;
-    if (shine) shine.style.opacity = String(clamp(flash.x, 0, 1));
-  };
-  const ensure = () => {
-    if (!enabled()) {
-      lensOf()?.remove();
-      ready = false;
-      return;
-    }
-    if (lensOf()) return;
-    const lens = document.createElement('div');
-    lens.className = 'lg-lens';
-    lens.setAttribute('aria-hidden', 'true');
-    lens.innerHTML = '<div class="lg-lens-clone"></div><div class="lg-shine"></div><div class="lg-rim"></div>';
-    nav.prepend(lens);
-    ready = false;
-  };
-  let framing = false;
-  const rebuild = () => {
-    if (framing) return;
-    framing = true;
-    ensure();
-    if (enabled()) place();
-    framing = false;
-  };
-  nav.addEventListener('pointerdown', e => {
-    if (!enabled() || !e.target.closest?.('button')) return;
-    press.target = 1.08;
-    flash.x = 1;
-    flash.v = 0;
-    flash.target = 0;
-    kick();
-  });
-  nav.addEventListener('pointerup', () => { press.target = 1; kick(); });
-  nav.addEventListener('pointercancel', () => { press.target = 1; kick(); });
-  const observer = new MutationObserver(records => {
-    if (records.every(r => r.target?.closest?.('.lg-lens'))) return;
-    rebuild();
-  });
-  observer.observe(nav, {childList: true, subtree: true, attributes: true, attributeFilter: ['class']});
-  if (globalThis.ResizeObserver) new ResizeObserver(rebuild).observe(nav);
-  rebuild();
-
-  const sys = dt => {
-    if (!enabled() || !lensOf()) return false;
-    if (calm()) {
-      pos.x = pos.target;
-      posY.x = posY.target;
-      press.x = 1;
-      flash.x = 0;
-      stretch = 0;
-      paint();
-      return false;
-    }
-    pos.step(dt);
-    posY.step(dt);
-    press.step(dt);
-    flash.step(dt);
-    const speed = Math.abs(pos.v) >= Math.abs(posY.v) ? pos.v : posY.v;
-    stretch += (clamp(speed * 0.0036, -0.42, 0.42) - stretch) * Math.min(1, dt * 16);
-    paint();
-    return !pos.settled() || !posY.settled() || !press.settled() || flash.x > 0.01 || Math.abs(stretch) > 0.01;
-  };
-  sys.el = nav;
-  systems.push(sys);
-}
 
 function trackPress(el) {
   if (el.dataset.lgPress === '1') return;
   el.dataset.lgPress = '1';
-  if (!el.querySelector(':scope>.lg-fx')) el.insertAdjacentHTML('beforeend', '<i class="lg-fx" aria-hidden="true"></i><i class="lg-glint" aria-hidden="true"></i><i class="lg-flash" aria-hidden="true"></i>');
+  if (!el.querySelector(':scope>.lg-fx')) el.insertAdjacentHTML('beforeend', '<i class="lg-fx" aria-hidden="true"></i><i class="ci-press-glint" aria-hidden="true"></i><i class="lg-flash" aria-hidden="true"></i>');
   const scale = new Spring(1, 440, 15);
   const stretch = new Spring(0, 280, 16);
   const flash = new Spring(0, 80, 14);
@@ -445,11 +325,7 @@ let scanQueued = false;
 function scan() {
   scanQueued = false;
   if (!document.body) return;
-  document.querySelectorAll('.nav').forEach(bindNav);
-  if (!enabled()) {
-    document.querySelectorAll('.lg-lens').forEach(node => node.remove());
-    return;
-  }
+  if (!enabled()) return;
   document.querySelectorAll(PRESS).forEach(node => { if (node instanceof HTMLElement) trackPress(node); });
   document.querySelectorAll(SWITCH).forEach(node => { if (node instanceof HTMLInputElement) bindSwitch(node); });
   document.querySelectorAll('input[type=range]').forEach(node => { if (node instanceof HTMLInputElement) bindRange(node); });

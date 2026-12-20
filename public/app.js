@@ -15,6 +15,7 @@ import {trackBubbleGradient} from './fx-depth.js';
 import {createSync,savedMessages} from './sync.js';
 import './motion.js';
 import {installLiquidGlass} from './liquid-glass.js';
+import {installGlassNav} from './glass-surfaces.js';
 installLiquidGlass();
 import {installClearGlass,mountClearGlass} from './clear-glass.js';
 installClearGlass();
@@ -98,9 +99,13 @@ let calls, typingAt=0,refreshTimer, register=false, searchTimer, chatGeneration=
 const app=$('#app');
 const mediaLabel={photo:'Фотография',video:'Видео',file:'Файл',voice:'Голосовое сообщение',round:'Видеосообщение',poll:'Опрос'};
 const navButtons=settings=>navTabs(settings).map(([key,title])=>`<button class="icon-button ${state.tab===key?'active':''}" data-tab="${key}" title="${title}" aria-label="${title}" ${state.tab===key?'aria-current="page"':''}>${icon(key)}<span class="nav-label">${title}</span></button>`).join('');
-const bindNav=()=>document.querySelectorAll('.nav [data-tab]').forEach(el=>el.onclick=guard(()=>navigate(el.dataset.tab)));
+const bindNav=()=>document.querySelectorAll('.nav > [data-tab]').forEach(el=>el.onclick=guard(event=>{
+  // The lens must not select a tab when navigation is blocked during recording.
+  if(state.recording)event.stopPropagation();
+  return navigate(el.dataset.tab);
+}));
 // Settings → Оформление changes the bottom menu live; it is rebuilt from the given settings.
-const refreshNav=settings=>{const nav=$('.nav');if(!nav||!state.user)return;nav.innerHTML=navButtons(settings||state.settings);bindNav();};
+const refreshNav=settings=>{const nav=$('.nav');if(!nav||!state.user)return;nav.querySelectorAll(':scope > [data-tab]').forEach(button=>button.remove());nav.insertAdjacentHTML('afterbegin',navButtons(settings||state.settings));bindNav();};
 window.addEventListener('nav-tabs',e=>refreshNav(e.detail));
 window.addEventListener('open-tab',e=>{if(state.user)guard(()=>navigate(e.detail))();});
 const pageCache=new Map();let childRegistration=false;
@@ -130,6 +135,7 @@ async function connectBackgroundAccounts(){const ticket=accountEpoch(),list=awai
 const calm=()=>!!globalThis.matchMedia?.('(prefers-reduced-motion:reduce)')?.matches||document.body.classList.contains('no-motion');
 function shell(){const me=avatar(state.user.name,state.user.avatar);app.innerHTML=`<main class="shell"><aside class="rail"><div class="brand"><img src="/brand/icon-192-1f66c49421df.png" alt="Cipherion"></div><nav class="nav" aria-label="Основная навигация">${navButtons(state.settings)}</nav><button class="account" id="main-menu" title="Профиль и меню" aria-label="Профиль и меню" aria-haspopup="menu" aria-expanded="false">${me}</button></aside><aside class="side" aria-label="Чаты"><div class="side-header"><div class="row between"><div><h1>Cipherion<span style="color:var(--accent)">.</span></h1><p class="count-label">Ваши разговоры, в одном месте</p></div><div class="side-actions">${button('search','Поиск','id="open-search" aria-expanded="false" aria-controls="side-search"')}${button('edit','Новый чат','id="new-chat"')}</div></div><div id="stories-strip" class="stories-strip" aria-label="Истории"></div><div class="search side-search" id="side-search" hidden>${icon('search')}<input id="chat-search" type="search" placeholder="Поиск" aria-label="Поиск по чатам, людям и сообщениям" autocomplete="off" enterkeyhint="search"><button type="button" class="search-cancel" id="close-search">Отмена</button></div></div><div id="folder-bar"></div><div class="chat-list"></div><div class="side-foot" role="status"><span class="dot"></span><span id="connection">Подключение…</span></div></aside><section class="workspace"></section></main>`;
   bindNav();
+  installGlassNav(app);
   // Hold any menu item (right-click on a computer) to choose and reorder the sections.
   {const nav=$('.nav'),open=()=>{if(!$('#modal').open)guard(()=>navSettingsDialog(state,saveSettings))();};longPress(nav,'[data-tab]',open,500);nav.addEventListener('contextmenu',e=>{if(e.target.closest('[data-tab]')){e.preventDefault();open();}});}
   document.querySelectorAll('.account').forEach(el=>el.onclick=()=>mainMenu(el));$('#new-chat').onclick=()=>newChat();$('#chat-search').oninput=searchInput;
@@ -768,7 +774,7 @@ function applyCleared(chatId,at,hidden){
   renderChats();scheduleChatRefresh(hidden?undefined:chatId);
 }
 const callStatus={missed:'Пропущен',declined:'Отклонён',active:'Активен',ringing:'Вызов',ended:'Завершён',room:'Голосовая комната'};
-async function navigate(tab){if(state.recording){toast('Завершите или отмените запись');return;}const previous=state.tab,workspace=$('.workspace');if(previous===tab)return;closePopover();pageCache.set(previous,{nodes:[...workspace.childNodes],chat:state.chat,scroll:workspace.scrollTop});workspace.replaceChildren();state.tab=tab;state.chat=null;state.selection=null;state.find=null;markTab(tab);$('.shell').classList.toggle('ai-wide',tab==='ai');$('.shell').classList.remove('show-chat');$('.shell').classList.toggle('show-page',tab!=='chat');renderChats();const cached=pageCache.get(tab);if(cached&&tab!=='settings'){workspace.replaceChildren(...cached.nodes);workspace.scrollTop=cached.scroll;state.chat=cached.chat;if(tab==='chat'&&state.chat){$('.shell').classList.add('show-chat');renderChats();await loadMessages(false);}return;}if(tab==='chat'){renderChats();empty();return;}if(tab==='ai'){await aiPage(state,saveSettings,openChat);return;}if(tab==='settings'){settingsPage(state,saveSettings,()=>guard(()=>accountManager.logout())());return;}if(tab==='phone'){await callsPage();return;}
+async function navigate(tab){if(state.recording){toast('Завершите или отмените запись');return;}const previous=state.tab,workspace=$('.workspace');if(previous===tab)return;closePopover();pageCache.set(previous,{nodes:[...workspace.childNodes],chat:state.chat,scroll:workspace.scrollTop});workspace.replaceChildren();state.tab=tab;state.chat=null;state.selection=null;state.find=null;markTab(tab);$('.shell').classList.toggle('ai-wide',tab==='ai');$('.shell').classList.remove('show-chat');$('.shell').classList.toggle('show-page',tab!=='chat');renderChats();const cached=pageCache.get(tab);if(cached&&tab!=='settings'){workspace.replaceChildren(...cached.nodes);mountClearGlass(workspace.querySelector('.conversation'));workspace.scrollTop=cached.scroll;state.chat=cached.chat;if(tab==='chat'&&state.chat){$('.shell').classList.add('show-chat');renderChats();await loadMessages(false);}return;}if(tab==='chat'){renderChats();empty();return;}if(tab==='ai'){await aiPage(state,saveSettings,openChat);return;}if(tab==='settings'){settingsPage(state,saveSettings,()=>guard(()=>accountManager.logout())());return;}if(tab==='phone'){await callsPage();return;}
   $('.workspace').innerHTML=`<section class="panel-page"><header><span class="eyebrow">ВАШ КРУГ ОБЩЕНИЯ</span><h1>${tab==='people'?'Контакты':'Каналы'}</h1><p>${tab==='people'?'Найдите своих людей.':'Объединяйте людей вокруг ваших идей.'}</p></header><button class="primary" id="new-contact">${icon('plus')}${tab==='people'?'Найти человека':'Создать канал'}</button><div id="contacts">${state.chats.filter(c=>tab==='people'?c.kind==='direct':c.kind==='channel').map(c=>`<button class="chat-item" data-open="${c.id}">${avatar(c.title,c.avatar)}<strong>${esc(c.title)} ${chatVipBadge(c)}</strong></button>`).join('')}</div></section>`;$('#new-contact').onclick=()=>newChat(tab==='people'?'direct':'channel');document.querySelectorAll('[data-open]').forEach(el=>el.onclick=guard(()=>openChat(el.dataset.open)));
 }
 async function callsPage(){

@@ -1,0 +1,51 @@
+/* A readable, ordinary active item while the optics load or are disabled. */
+body.glass-ui .nav {
+  --glass-accent: var(--accent);
+  --glass-blur: 1.5;
+  --glass-bezel: 14;
+  --glass-depth: 22;
+  --glass-shine: .42;
+  --glass-drop-bezel: 10;
+  --glass-drop-depth: 22;
+  --glass-drop-zoom: 1.06;
+  --glass-drop-stretch: .7;
+}
+body.glass-ui .nav:not(.lg-tabs) > button.active {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+body.glass-ui .nav.ci-glass-nav {
+  z-index: 1;
+  overflow: visible;
+  --glass-tint: color-mix(in srgb, var(--bg) 56%, transparent);
+  --glass-pill: color-mix(in srgb, var(--accent) 19%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.nav.ci-glass-nav > button::after { content: none; }
+.nav.ci-glass-nav > button.active svg { animation: none; }
+.ci-glass-nav:not(:has(> button[aria-current="page"])) > .lg-pill { visibility: hidden; }
+body.glass-ui.light .nav.ci-glass-nav {
+  --glass-tint: rgb(255 255 255 / .54);
+  --glass-pill: color-mix(in srgb, var(--accent) 13%, rgb(255 255 255 / .45));
+}
+.ci-glass-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+  pointer-events: none;
+}
+body.glass-ui .cg-flow .conversation-header.ci-glass-pane,
+body.glass-ui .cg-flow .conversation-title.ci-glass-pane,
+body.glass-ui .cg-flow .composer-field.ci-glass-pane {
+  background: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  --glass-shine: .43;
+}
+@media (forced-colors: active) {
+  body.glass-ui .nav:not(.lg-tabs) > button.active { outline: 1px solid Highlight; }
+}

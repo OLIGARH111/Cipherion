@@ -3,8 +3,9 @@
 // and is seen through them without blur. Near the edge the glass bends what is
 // under it, like a thick lens, with a faint rainbow and a light rim on top.
 //
-// The bending is an SVG displacement filter used as backdrop-filter, which only
-// Chromium draws. Elsewhere the glass stays clear, just without the bent edge.
+// The main panes use upstream optics where the browser can refract the live page.
+// Smaller islands keep their light-weight filters; Safari keeps the clear tint.
+import {loadGlass, wantsGlassPane} from './glass-surfaces.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const enabled = () => document.body.classList.contains('glass-ui');
@@ -13,6 +14,37 @@ const refracts = () => !!navigator.userAgentData?.brands?.some(b => /Chromium/.t
 let defs = null;
 let serial = 0;
 const maps = new Map();
+const panes = new WeakMap();
+
+function renderIsland(el) {
+  const has = panes.get(el);
+  if (!wantsGlassPane(el)) {
+    if (has) removePane(el);
+    if (refracts()) buildFilter(el);
+    return;
+  }
+  if (has) return;
+  const entry = {};
+  panes.set(el, entry);
+  loadGlass().then(lib => {
+    if (panes.get(el) !== entry || !el.isConnected || !wantsGlassPane(el)) return;
+    if (!lib) { if (refracts()) buildFilter(el); return; }
+    entry.lib = lib;
+    try {
+      lib.glass(el, {type: 'panel', blur: 0, depth: 18, bezel: 12, tint: 'var(--cg-wash)'});
+      el.classList.add('ci-glass-pane');
+    } catch {
+      removePane(el);
+      if (refracts()) buildFilter(el);
+    }
+  });
+}
+
+function removePane(el) {
+  panes.get(el)?.lib?.glass.remove(el);
+  panes.delete(el);
+  el.classList.remove('ci-glass-pane');
+}
 
 function ensureDefs() {
   if (defs?.isConnected) return defs;
@@ -113,6 +145,7 @@ function buildFilter(el) {
 }
 
 function release(el) {
+  removePane(el);
   el.style.removeProperty('--cg-filter');
   if (el._cgId) defs?.querySelector(`#${el._cgId}`)?.remove();
   el._cgId = el._cgSig = undefined;
@@ -124,10 +157,14 @@ const isIsland = el => getComputedStyle(el).getPropertyValue('--cg-island').trim
 function bend(root, selector, tracked, ro) {
   const found = new Set([...root.querySelectorAll(selector)].filter(isIsland));
   for (const el of tracked) if (!found.has(el)) { release(el); tracked.delete(el); ro?.unobserve(el); }
-  if (!refracts() || !enabled()) { for (const el of found) release(el); return; }
+  if (!enabled()) {
+    for (const el of tracked) { release(el); ro?.unobserve(el); }
+    tracked.clear();
+    return;
+  }
   for (const el of found) {
     if (!tracked.has(el)) { tracked.add(el); ro?.observe(el); }
-    buildFilter(el);
+    renderIsland(el);
   }
 }
 
@@ -142,7 +179,7 @@ export function mountClearGlass(conversation) {
   const messages = conversation.querySelector('.messages');
   const tracked = new Set();
   let queued = false;
-  const islandRO = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { for (const el of tracked) buildFilter(el); }) : null;
+  const islandRO = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { for (const el of tracked) renderIsland(el); }) : null;
   const measure = () => {
     queued = false;
     try { layout(); } catch { /* the glass must never break the chat */ }
@@ -169,7 +206,18 @@ export function mountClearGlass(conversation) {
   ro?.observe(conversation);
   const glassToggle = new MutationObserver(queue);
   glassToggle.observe(document.body, {attributes: true, attributeFilter: ['class']});
-  function stop() { ro?.disconnect(); islandRO?.disconnect(); glassToggle.disconnect(); for (const el of tracked) release(el); tracked.clear(); }
+  const motion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const contrast = globalThis.matchMedia?.('(forced-colors: active)');
+  motion?.addEventListener?.('change', queue);
+  contrast?.addEventListener?.('change', queue);
+  function stop() {
+    ro?.disconnect(); islandRO?.disconnect(); glassToggle.disconnect();
+    motion?.removeEventListener?.('change', queue);
+    contrast?.removeEventListener?.('change', queue);
+    for (const el of tracked) release(el);
+    tracked.clear();
+    conversation._cg = false;
+  }
   measure();
 }
 
