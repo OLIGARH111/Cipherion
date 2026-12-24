@@ -65,8 +65,19 @@ export function createStaticFiles() {
   async function serve(req, res, file, options) { return send(req, res, await load(file), options); }
   function send(req, res, entry, {type, cacheControl}) {
     const encoding = encodingFor(req.headers['accept-encoding'], type);
-    const headers = {'Content-Type': type, 'Cache-Control': cacheControl, 'ETag': entry.etag, 'Vary': 'Accept-Encoding'};
+    const headers = {'Content-Type': type, 'Cache-Control': cacheControl, 'ETag': entry.etag, 'Vary': 'Accept-Encoding', 'Accept-Ranges': 'bytes'};
     if (etagMatches(req.headers['if-none-match'], entry.etag)) { res.writeHead(304, headers); return res.end(); }
+    // Range slices stay uncompressed so a stalled path can resume a large bundle in 16 KB pieces.
+    const range = /^bytes=(\d+)-(\d+)?$/.exec(String(req.headers.range || ''));
+    if (range) {
+      const size = entry.body.length, start = Number(range[1]), end = Math.min(range[2] === undefined ? size - 1 : Number(range[2]), size - 1);
+      if (!Number.isInteger(start) || start > end || start >= size) { res.writeHead(416, {...headers, 'Content-Range': `bytes */${size}`}); return res.end(); }
+      const slice = entry.body.subarray(start, end + 1);
+      headers['Content-Range'] = `bytes ${start}-${end}/${size}`;
+      headers['Content-Length'] = slice.length;
+      res.writeHead(206, headers);
+      return res.end(req.method === 'HEAD' ? undefined : slice);
+    }
     let body = entry.body;
     if (encoding && body.length > 512) {
       if (!entry.variants.has(encoding)) entry.variants.set(encoding, compress(body, encoding));
@@ -106,12 +117,23 @@ async function bundle(publicDir, text, files, version) {
       stdin: {contents: scripts.map(m => `import './${m[1]}';`).join('\n'), resolveDir: publicDir, sourcefile: 'entry.js', loader: 'js'},
       bundle: true, format: 'esm', minify: true, charset: 'utf8', target: 'es2021', write: false, logLevel: 'silent', legalComments: 'none',
     });
-    const js = Buffer.from(result.outputFiles[0].contents);
+    // Blob-loaded bundles cannot use import.meta.url, so the glass vendor is imported by absolute versioned path.
+    const js = Buffer.from(String(result.outputFiles[0].text).replaceAll(
+      'import(new URL("./liquid-glass-vendor.js",import.meta.url).href)',
+      `import("/v/${version}/liquid-glass-vendor.js")`,
+    ));
+    const authBuilt = await builder.build({
+      stdin: {contents: `import './auth-entry.js';`, resolveDir: publicDir, sourcefile: 'auth-stdin.js', loader: 'js'},
+      bundle: true, format: 'esm', minify: true, charset: 'utf8', target: 'es2021', write: false, logLevel: 'silent', legalComments: 'none',
+    });
+    const auth = Buffer.from(authBuilt.outputFiles[0].contents);
+    const boot = files.get('boot.js')?.body;
+    if (!boot || !auth.length) return null;
     const css = Buffer.concat(styles.flatMap(m => [files.get(m[1]).body, Buffer.from('\n')]));
     let page = text;
-    styles.forEach((m, i) => { page = page.replace(m[0], i ? '' : `<link rel="stylesheet" href="/v/${version}/bundle.css">`); });
-    scripts.forEach((m, i) => { page = page.replace(m[0], i ? '' : `<script type="module" src="/v/${version}/bundle.js"></script>`); });
-    return {page, assets: new Map([['bundle.js', entryOf(js)], ['bundle.css', entryOf(css)]])};
+    styles.forEach(m => { page = page.replace(m[0], ''); });
+    scripts.forEach((m, i) => { page = page.replace(m[0], i ? '' : `<script src="/v/${version}/boot.js"></script>`); });
+    return {page, assets: new Map([['bundle.js', entryOf(js)], ['bundle.css', entryOf(css)], ['boot.js', entryOf(boot)], ['auth.js', entryOf(auth)]])};
   } catch (error) {
     console.error(JSON.stringify({event: 'bundle_failed', message: String(error?.message || error).slice(0, 500)}));
     return null;

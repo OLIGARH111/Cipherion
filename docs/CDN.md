@@ -36,7 +36,7 @@ Cloudflare для этого достаточно.
 
 | Что | Cache-Control | В CDN |
 | --- | --- | --- |
-| `/v/<версия>/bundle.js`, `bundle.css` и другие файлы под `/v/` | `public, max-age=31536000, immutable` | хранится, пока не выйдет новая версия |
+| `/v/<версия>/boot.js`, `auth.js`, `bundle.js`, `bundle.css` и другие файлы под `/v/` | `public, max-age=31536000, immutable` | хранится, пока не выйдет новая версия |
 | `/brand/icon-*-<хеш>.png/webp` | `public, max-age=31536000, immutable` | да |
 | `/stickers-v*/…`, `/landing/*.webp/jpg` | `public, max-age=604800` | да, неделю |
 | Страница `/`, прочие файлы `public/` | `no-cache` + ETag | перепроверяется, ответ 304 крошечный |

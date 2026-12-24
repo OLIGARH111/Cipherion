@@ -10,17 +10,48 @@
 6. Запустите один процесс под supervisor. Несколько процессов не разделяют карту SSE и активных звонков.
 7. Настройте TURN для звонков между сетями. Групповые звонки идут через встроенный SFU, который работает через этот TURN (см. раздел «Сервер звонков (SFU)» в README).
 
-Пример Nginx внутри уже настроенного HTTPS virtual host:
+Пример Nginx внутри уже настроенного HTTPS virtual host. Статику лучше проксировать в Node: он отдаёт Brotli, ETag и Range. Если Nginx раздаёт снимок `public/` с диска, после каждого деплоя этот снимок нужно пересобрать, иначе посетители получают старый `bundle.js`.
 
 ```nginx
+# Не включайте gzip для уже сжатых ответов Node и не держите HTTP/2 без проверки крупных файлов.
+gzip on;
+gzip_vary on;
+gzip_proxied any;
+gzip_types text/css application/javascript application/json image/svg+xml;
+gzip_min_length 512;
+
+# Если крупные ответы обрываются около 16 КБ, сначала проверьте MTU/PMTU и sendfile.
+sendfile on;
+tcp_nopush on;
+tcp_nodelay on;
+
+location /api/events {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header Connection "";
+    proxy_buffering off;
+    proxy_read_timeout 90s;
+}
+
 location / {
     proxy_pass http://127.0.0.1:3000;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
-    proxy_buffering off;
+    proxy_set_header Connection "";
+    proxy_buffering on;
     proxy_read_timeout 90s;
     client_max_body_size 50m;
 }
+```
+
+Проверка обрыва на ~16 КБ (должно скачаться целиком, без timeout):
+
+```sh
+curl -sS -o /tmp/bundle.js -w '%{http_code} %{size_download} %{time_total}\n' \
+  -H 'Accept-Encoding: gzip' https://chat.example.com/v/<версия>/bundle.js
+curl -sS -D - -o /dev/null -H 'Range: bytes=0-16383' \
+  https://chat.example.com/v/<версия>/bundle.js
 ```
 
 Встроенный лимит запросов считает прямой IP сокета. За proxy несколько пользователей могут делить один лимит. Перед публичным запуском добавьте контролируемую обработку доверенного proxy и распределённые лимиты. Не доверяйте произвольному `X-Forwarded-For` из интернета.
