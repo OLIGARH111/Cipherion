@@ -6,6 +6,7 @@
 // the public halves. A message is encrypted once with a random AES-256-GCM key, and
 // that key is wrapped for each device of every chat member through ECDH with a fresh
 // ephemeral key, then the whole envelope is signed by the sending device.
+import {t as tr,tx} from './i18n.js';
 import {api,esc,modal,setResponseFilter} from './ui.js';
 
 const enc=new TextEncoder(),dec=new TextDecoder();
@@ -14,7 +15,7 @@ const b64=buffer=>{const bytes=new Uint8Array(buffer);let s='';for(let i=0;i<byt
 const unb64=text=>Uint8Array.from(atob(text),c=>c.charCodeAt(0));
 const random=n=>crypto.getRandomValues(new Uint8Array(n));
 const ECDH={name:'ECDH',namedCurve:'P-256'},ECDSA={name:'ECDSA',namedCurve:'P-256'},SIGN={name:'ECDSA',hash:'SHA-256'};
-export const notices={locked:'🔒 Сообщение зашифровано для другого устройства. Перенесите историю: Настройки → Устройства → Перенос истории',broken:'⚠️ Не удалось расшифровать или проверить сообщение'};
+export const notices={locked:tr('🔒 Сообщение зашифровано для другого устройства. Перенесите историю: Настройки → Устройства → Перенос истории'),broken:tr('⚠️ Не удалось расшифровать или проверить сообщение')};
 
 let connection;
 function database(){return connection||=new Promise((resolve,reject)=>{const r=indexedDB.open('cipherion-e2e',2);r.onupgradeneeded=()=>{const db=r.result,has=name=>!!db.objectStoreNames?.contains?.(name);if(!has('devices'))db.createObjectStore('devices',{keyPath:'user'});if(!has('history'))db.createObjectStore('history',{keyPath:'user'});};r.onsuccess=()=>resolve(r.result);r.onerror=()=>{connection=null;reject(r.error);};});}
@@ -160,7 +161,7 @@ export async function pollRequest(user,chat,question,poll){
 const ITEM=/^e1:([A-Za-z0-9+/=]{16})\.([A-Za-z0-9+/=]{24,800})$/;
 async function openItem(content,messageId,text){
   const hit=ITEM.exec(String(text));if(!hit)return String(text);
-  try{return dec.decode(await subtle.decrypt({name:'AES-GCM',iv:unb64(hit[1]),additionalData:enc.encode('cipherion-item-v1|'+messageId)},content,unb64(hit[2])));}catch{return '⚠️ Пункт не удалось расшифровать';}
+  try{return dec.decode(await subtle.decrypt({name:'AES-GCM',iv:unb64(hit[1]),additionalData:enc.encode('cipherion-item-v1|'+messageId)},content,unb64(hit[2])));}catch{return tr('⚠️ Пункт не удалось расшифровать');}
 }
 export async function sealItem(messageId,text){
   const content=contentKeys.get(messageId);if(!content)return null;
@@ -186,13 +187,13 @@ async function safetyCode(devices){
 }
 export async function encryptionInfo(user,chat){
   const me=await device(user);
-  if(!me?.id){modal('Шифрование','<p class="note">Этот браузер не даёт хранить ключи шифрования (например, приватный режим без IndexedDB). Сообщения с этого устройства отправляются без сквозного шифрования.</p>');return;}
+  if(!me?.id){modal(tr('Шифрование'),tr('<p class="note">Этот браузер не даёт хранить ключи шифрования (например, приватный режим без IndexedDB). Сообщения с этого устройства отправляются без сквозного шифрования.</p>'));return;}
   const keys=await chatKeys(user,chat.id);
-  if(!keys.enabled){modal('Шифрование',`<p class="note">${esc(keys.reason)}</p>`);return;}
+  if(!keys.enabled){modal(tr('Шифрование'),`<p class="note">${esc(keys.reason)}</p>`);return;}
   const missing=chat.members.filter(m=>keys.users.includes(m.user_id)&&!keys.devices.some(d=>d.user===m.user_id));
   const code=await safetyCode(keys.devices);
-  const count=chat.members.filter(m=>keys.users.includes(m.user_id)).map(m=>`<li>${esc(m.user_id===user?'Вы':m.name)}: ${keys.devices.filter(d=>d.user===m.user_id).length} устр.</li>`).join('');
-  modal('Сквозное шифрование',`<p class="note">${missing.length?`Пока ${esc(missing.map(m=>m.name).join(', '))} не откроет обновлённое приложение, новые сообщения в этом чате отправляются <b>без</b> сквозного шифрования.`:'Текст сообщений в этом чате шифруется на вашем устройстве и расшифровывается только на устройствах участников. Сервер хранит лишь шифротекст.'}</p>
+  const count=chat.members.filter(m=>keys.users.includes(m.user_id)).map(m=>tx`<li>${esc(m.user_id===user?tr('Вы'):m.name)}: ${keys.devices.filter(d=>d.user===m.user_id).length} устр.</li>`).join('');
+  modal(tr('Сквозное шифрование'),tx`<p class="note">${missing.length?tx`Пока ${esc(missing.map(m=>m.name).join(', '))} не откроет обновлённое приложение, новые сообщения в этом чате отправляются <b>без</b> сквозного шифрования.`:tr('Текст сообщений в этом чате шифруется на вашем устройстве и расшифровывается только на устройствах участников. Сервер хранит лишь шифротекст.')}</p>
     <h3>Код безопасности</h3><p class="safety-code" style="font-family:ui-monospace,monospace;font-size:1.05rem;letter-spacing:.06em;line-height:1.8">${code.map((g,i)=>esc(g)+(i%4===3?'<br>':' ')).join('')}</p>
     <p class="muted">Сверьте код с собеседником лично или по звонку. Совпадение означает, что сервер не подменил ключи. Код меняется, когда кто-то входит с нового устройства.</p>
     <ul class="muted">${count}</ul>
@@ -232,15 +233,15 @@ export async function historyStatus(user){
 }
 // Starts a key on this device even though older devices exist (they will need a transfer from here).
 export async function startHistoryHere(user,{reset=false}={}){
-  const me=await device(user);if(!me?.id)throw new Error('Этот браузер не может хранить ключи шифрования');
+  const me=await device(user);if(!me?.id)throw new Error(tr('Этот браузер не может хранить ключи шифрования'));
   const raw=random(32),keyId=await historyId(raw);
   const server=await api('/e2e/history','POST',{keyId,device:me.id,force:true,...(reset?{reset:true}:{})},undefined,user);
-  if(server.keyId!==keyId)throw new Error('Ключ истории уже создан на другом устройстве. Перенесите его оттуда.');
+  if(server.keyId!==keyId)throw new Error(tr('Ключ истории уже создан на другом устройстве. Перенесите его оттуда.'));
   await store('readwrite',s=>s.put({user,keyId,raw:b64(raw)}),'history');histories.delete(user);opened.clear();
   return historyKey(user);
 }
 async function saveHistory(user,keyId,raw){
-  if(await historyId(raw)!==keyId)throw new Error('Ключ не прошёл проверку');
+  if(await historyId(raw)!==keyId)throw new Error(tr('Ключ не прошёл проверку'));
   await store('readwrite',s=>s.put({user,keyId,raw:b64(raw)}),'history');histories.delete(user);opened.clear();
   globalThis.window?.dispatchEvent(new CustomEvent('e2e-history',{detail:{user}}));
 }
@@ -284,8 +285,8 @@ async function passwordKey(password,salt,iter){
   return subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:iter},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
 }
 export async function saveBackup(user,password){
-  if(String(password).length<8)throw new Error('Пароль резервной копии — не короче 8 символов');
-  const h=await historyKey(user);if(!h)throw new Error('На этом устройстве нет ключа истории');
+  if(String(password).length<8)throw new Error(tr('Пароль резервной копии — не короче 8 символов'));
+  const h=await historyKey(user);if(!h)throw new Error(tr('На этом устройстве нет ключа истории'));
   const local=await store('readonly',s=>s.get(user),'history');
   const salt=random(16),iv=random(12),key=await passwordKey(password,salt,ITERATIONS);
   const ct=await subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode('cipherion-backup-v1|'+h.keyId)},key,unb64(local.raw));
@@ -293,10 +294,10 @@ export async function saveBackup(user,password){
 }
 export async function restoreBackup(user,password){
   const server=await api('/e2e/history','GET',undefined,undefined,user);
-  if(!server.backup)throw new Error('Резервная копия ключей не создана. Включите её на старом устройстве.');
+  if(!server.backup)throw new Error(tr('Резервная копия ключей не создана. Включите её на старом устройстве.'));
   const b=server.backup;let raw;
   try{raw=new Uint8Array(await subtle.decrypt({name:'AES-GCM',iv:unb64(b.iv),additionalData:enc.encode('cipherion-backup-v1|'+server.keyId)},await passwordKey(password,unb64(b.salt),b.iter),unb64(b.ct)));}
-  catch{throw new Error('Неверный пароль резервной копии');}
+  catch{throw new Error(tr('Неверный пароль резервной копии'));}
   await saveHistory(user,server.keyId,raw);
 }
 export const removeBackup=user=>api('/e2e/history/backup','DELETE',{},undefined,user);

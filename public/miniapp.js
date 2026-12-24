@@ -1,6 +1,7 @@
 // Mini app host: opens a bot's web app in a sandboxed frame above Cipherion and answers its
 // requests over postMessage (the other side is public/miniapps/sdk.js). Apps bundled with
 // Cipherion run without access to Cipherion's origin; https apps keep their own origin.
+import {t as tr,tx} from './i18n.js';
 import {esc,api,toast,icon} from './ui.js';
 
 const VERSION='1.0';
@@ -30,7 +31,7 @@ const remember=bot=>{try{localStorage.setItem(consentKey(bot),'1');}catch{}};
 
 export function closeMiniApp(force=false){
   if(!current)return true;
-  if(!force&&current.confirmClose&&!confirm('Закрыть мини-приложение? Несохранённые изменения могут пропасть.'))return false;
+  if(!force&&current.confirmClose&&!confirm(tr('Закрыть мини-приложение? Несохранённые изменения могут пропасть.')))return false;
   const app=current;current=null;
   removeEventListener('message',app.listener);removeEventListener('miniapp-event',app.events);removeEventListener('miniapp-resync',app.resync);removeEventListener('keydown',app.keys,true);removeEventListener('resize',app.resize);
   app.layer.classList.add('closing');setTimeout(()=>app.layer.remove(),180);
@@ -42,7 +43,7 @@ export async function openMiniApp(source){
   if(current)closeMiniApp(true);
   const launch=await api('/miniapps/launch','POST',source);
   if(!consented(launch.bot.id)){
-    if(!confirm(`Открыть мини-приложение «${launch.bot.name}»?\n\nБот @${launch.bot.username} узнает ваше имя и username. Приложение работает на ${launch.builtin?'Cipherion':new URL(launch.url).host}.`))return;
+    if(!confirm(tx`Открыть мини-приложение «${launch.bot.name}»?\n\nБот @${launch.bot.username} узнает ваше имя и username. Приложение работает на ${launch.builtin?'Cipherion':new URL(launch.url).host}.`))return;
     remember(launch.bot.id);
   }
   const address=new URL(launch.url,location.origin),theme=themeParams();
@@ -50,7 +51,7 @@ export async function openMiniApp(source){
   address.hash=new URLSearchParams({cipherionWebAppData:launch.init_data,cipherionWebAppVersion:VERSION,cipherionWebAppPlatform:/Android|iPhone|iPad/i.test(navigator.userAgent)?'mobile_web':'web',cipherionWebAppThemeParams:JSON.stringify(theme)}).toString();
 
   const layer=document.createElement('div');layer.className='miniapp-layer';layer.setAttribute('role','dialog');layer.setAttribute('aria-modal','true');layer.setAttribute('aria-label',launch.bot.name);
-  layer.innerHTML=`<div class="miniapp-sheet" style="--mini-bg:${esc(theme.bg_color)}"><header class="miniapp-head"><button type="button" class="miniapp-icon" data-mini="close" aria-label="Закрыть">${icon('close')}</button><button type="button" class="miniapp-icon" data-mini="back" aria-label="Назад" hidden>${icon('back')}</button><div class="miniapp-title"><b>${esc(launch.bot.name)}</b><small>мини-приложение · @${esc(launch.bot.username)}</small></div><button type="button" class="miniapp-icon" data-mini="menu" aria-label="Меню" aria-haspopup="menu">${icon('kebab')}</button><div class="miniapp-menu" role="menu" hidden><button type="button" role="menuitem" data-mini="reload">Перезагрузить</button>${launch.builtin?'':`<button type="button" role="menuitem" data-mini="browser">Открыть в браузере</button>`}<button type="button" role="menuitem" data-mini="close-menu">Закрыть</button></div></header><div class="miniapp-body"><div class="miniapp-loading" aria-hidden="true"><span></span></div><iframe title="${esc(launch.bot.name)}" referrerpolicy="no-referrer" allow="autoplay; fullscreen; clipboard-write" sandbox="allow-scripts allow-forms allow-popups${launch.builtin?'':' allow-same-origin allow-popups-to-escape-sandbox'}"></iframe><div class="miniapp-popup" hidden></div></div><button type="button" class="miniapp-main" hidden></button></div>`;
+  layer.innerHTML=tx`<div class="miniapp-sheet" style="--mini-bg:${esc(theme.bg_color)}"><header class="miniapp-head"><button type="button" class="miniapp-icon" data-mini="close" aria-label="Закрыть">${icon('close')}</button><button type="button" class="miniapp-icon" data-mini="back" aria-label="Назад" hidden>${icon('back')}</button><div class="miniapp-title"><b>${esc(launch.bot.name)}</b><small>мини-приложение · @${esc(launch.bot.username)}</small></div><button type="button" class="miniapp-icon" data-mini="menu" aria-label="Меню" aria-haspopup="menu">${icon('kebab')}</button><div class="miniapp-menu" role="menu" hidden><button type="button" role="menuitem" data-mini="reload">Перезагрузить</button>${launch.builtin?'':tr(tx`<button type="button" role="menuitem" data-mini="browser">Открыть в браузере</button>`)}<button type="button" role="menuitem" data-mini="close-menu">Закрыть</button></div></header><div class="miniapp-body"><div class="miniapp-loading" aria-hidden="true"><span></span></div><iframe title="${esc(launch.bot.name)}" referrerpolicy="no-referrer" allow="autoplay; fullscreen; clipboard-write" sandbox="allow-scripts allow-forms allow-popups${launch.builtin?'':' allow-same-origin allow-popups-to-escape-sandbox'}"></iframe><div class="miniapp-popup" hidden></div></div><button type="button" class="miniapp-main" hidden></button></div>`;
   document.body.append(layer);
   const frame=layer.querySelector('iframe'),main=layer.querySelector('.miniapp-main'),back=layer.querySelector('[data-mini=back]'),close=layer.querySelector('[data-mini=close]'),menu=layer.querySelector('.miniapp-menu'),popup=layer.querySelector('.miniapp-popup'),sheet=layer.querySelector('.miniapp-sheet');
   const app={layer,frame,launch,confirmClose:false,budget:0,budgetAt:0};current=app;
@@ -76,7 +77,7 @@ export async function openMiniApp(source){
 
   function showPopup({title,message,buttons}){
     const list=(Array.isArray(buttons)&&buttons.length?buttons:[{id:'ok',type:'ok'}]).slice(0,3);
-    const label=b=>b.type==='ok'?'OK':b.type==='close'?'Закрыть':b.type==='cancel'?'Отмена':String(b.text||'').slice(0,64)||'OK';
+    const label=b=>b.type==='ok'?'OK':b.type==='close'?tr('Закрыть'):b.type==='cancel'?tr('Отмена'):String(b.text||'').slice(0,64)||'OK';
     popup.innerHTML=`<div class="miniapp-popup-card" role="alertdialog" aria-label="${esc(title||launch.bot.name)}"><small>${esc(launch.bot.name)}</small>${title?`<b>${esc(String(title).slice(0,64))}</b>`:''}<p>${esc(String(message||'').slice(0,256))}</p><div>${list.map((b,i)=>`<button type="button" class="${b.type==='destructive'?'danger':b.type==='cancel'||b.type==='close'?'secondary':'primary'}" data-i="${i}">${esc(label(b))}</button>`).join('')}</div></div>`;
     popup.hidden=false;popup.querySelector('button')?.focus();
     popup.onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;popup.hidden=true;popup.innerHTML='';send('popup_closed',{button_id:String(list[Number(b.dataset.i)].id??'')});};
@@ -101,7 +102,7 @@ export async function openMiniApp(source){
       case 'open_link':{
         let url;try{url=new URL(String(p.url));}catch{return;}
         if(!['https:','http:'].includes(url.protocol))return;
-        if(confirm(`Мини-приложение «${launch.bot.name}» открывает ${url.host}. Открыть?`))window.open(url.href,'_blank','noopener');return;
+        if(confirm(tx`Мини-приложение «${launch.bot.name}» открывает ${url.host}. Открыть?`))window.open(url.href,'_blank','noopener');return;
       }
       case 'send_data':
         try{await api('/miniapps/data','POST',{query_id:launch.query_id,data:String(p.data??'')});closeMiniApp(true);}

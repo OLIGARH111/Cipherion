@@ -1,8 +1,9 @@
 // Quick choices for the VIP badge next to the name. Any single emoji or any
 // sticker / custom emoji (:ce[id]) is also allowed; the server checks access to stickers.
+import {t as tr,tx} from './i18n.js';
 export const VIP_BADGES=Object.freeze([
- ['✦','Статус'],['💎','Бриллиант'],['👑','Корона'],['✨','Искры'],
- ['⚡','Молния'],['🔥','Огонь'],['🚀','Ракета'],['💚','Сердце']
+ ['✦',tr('Статус')],['💎',tr('Бриллиант')],['👑',tr('Корона')],['✨',tr('Искры')],
+ ['⚡',tr('Молния')],['🔥',tr('Огонь')],['🚀',tr('Ракета')],['💚',tr('Сердце')]
 ]);
 const customBadge=/^:(?:ce|ae)\[[a-zA-Z0-9-]{1,80}\]$/;
 const emojiBadge=/^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|\p{Emoji_Component}|‍|️|⃣)+$/u;

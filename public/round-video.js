@@ -1,6 +1,7 @@
 // Video notes ("кружочки") the Telegram way: a muted preview frame in the chat; a tap
 // grows the note right inside the conversation and plays it with sound, a progress
 // ring, seeking along the rim and pause on a second tap.
+import {t as tr,tx} from './i18n.js';
 const clock=s=>{s=Math.max(0,Math.floor(s||0));return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;};
 const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 // MediaRecorder WebM files carry no duration; seeking far ahead makes the browser compute it.
@@ -21,7 +22,7 @@ function sync(){
 export function stopRoundNote(){
   if(!active)return;const {note,video}=active;active=null;
   video.pause();video.muted=true;video.loop=true;video.playbackRate=1;video.ontimeupdate=video.onplay=video.onpause=video.onended=null;
-  note.classList.remove('playing','paused');note.setAttribute('aria-label','Воспроизвести видео-кружок');
+  note.classList.remove('playing','paused');note.setAttribute('aria-label',tr('Воспроизвести видео-кружок'));
   const label=note.querySelector('.round-duration');if(label&&Number.isFinite(video.duration))label.textContent=clock(video.duration);
   try{video.currentTime=.001;}catch{}visible?.unobserve(video);visible?.observe(video);
 }
@@ -32,7 +33,7 @@ function playNote(note){
   active={note,video,source:note.dataset.round};
   video.pause();video.loop=false;video.muted=false;
   video.ontimeupdate=sync;video.onplay=sync;video.onpause=sync;video.onended=()=>stopRoundNote();
-  note.classList.add('playing');note.setAttribute('aria-label','Пауза');
+  note.classList.add('playing');note.setAttribute('aria-label',tr('Пауза'));
   try{video.currentTime=0;}catch{}
   video.play().catch(()=>{video.muted=true;video.play().catch(()=>sync());});sync();
   // Keep the grown note in view while it expands.

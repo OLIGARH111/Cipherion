@@ -93,12 +93,30 @@
     try { return !!localStorage.getItem('cipherion-active-account'); } catch { return false; }
   }
 
+  try {
+    const account = localStorage.getItem('cipherion-active-account');
+    const lang = ((account && localStorage.getItem('accounts/' + account + '/language')) || localStorage.getItem('cipherion-language')) === 'en' ? 'en' : 'ru';
+    document.documentElement.lang = lang;
+    if (lang === 'en') {
+      document.title = 'Cipherion — messenger with AI, chats and calls';
+      const launch = document.getElementById('launch');
+      if (launch) {
+        launch.setAttribute('aria-label', 'Loading Cipherion');
+        const line = launch.querySelector('p');
+        if (line) line.textContent = 'Your space to talk';
+      }
+    }
+  } catch {}
+
   async function start() {
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
     const css = asset('bundle.css');
     const app = asset('bundle.js');
     const auth = asset('auth.js');
     await loadCss(css);
+    if (document.documentElement.lang === 'en') {
+      try { await import(asset('i18n-en.js')); } catch {}
+    }
     if (remembered()) {
       await loadModule(app);
       return;
@@ -110,6 +128,6 @@
 
   start().catch(() => {
     const launch = document.getElementById('launch');
-    if (launch) launch.innerHTML = '<p>Не удалось загрузить Cipherion. Обновите страницу.</p>';
+    if (launch) launch.innerHTML = document.documentElement.lang === 'en' ? '<p>Could not load Cipherion. Refresh the page.</p>' : '<p>Не удалось загрузить Cipherion. Обновите страницу.</p>';
   });
 })();

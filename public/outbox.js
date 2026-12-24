@@ -1,3 +1,4 @@
+import {t as tr,tx} from './i18n.js';
 import {api,upload} from './ui.js';
 import {compressPhoto} from './media-compress.js';
 // Photos start shrinking as soon as they are queued, so the wait overlaps earlier uploads.
@@ -50,7 +51,7 @@ export function createOutbox(user,onChange,encrypt=null,protect=null){
     if(encrypt&&!item.sealed&&(stickerSeal||!item.payload.sticker&&sealable.has(item.payload.kind||'text')&&(String(item.payload.body||'').trim()||item.fileKey||item.payload.sealedFile))){
      const fileKey=item.fileKey||item.payload.sealedFile||null,extra=hiddenParts(item.payload);
      const sealed=await encrypt(item.chat,String(item.payload.body||'').trim(),fileKey,extra);
-     if(fileKey&&!sealed)throw Object.assign(new Error('Не удалось зашифровать вложение для всех участников. Отправьте файл заново.'),{status:400});
+     if(fileKey&&!sealed)throw Object.assign(new Error(tr('Не удалось зашифровать вложение для всех участников. Отправьте файл заново.')),{status:400});
      item.sealed=true;
      if(sealed){
       Object.assign(item.payload,sealed);delete item.payload.quote;delete item.payload.wave;
@@ -71,11 +72,11 @@ export function createOutbox(user,onChange,encrypt=null,protect=null){
     await transaction('readwrite',s=>s.delete(item.id));memory.delete(item.id);saving.delete(item.id);
    }catch(e){
     if(!memory.has(item.id))continue;
-    item.error=e.message||'Не отправлено';item.transient=!e.status||e.status>=500||e.status===429;
+    item.error=e.message||tr('Не отправлено');item.transient=!e.status||e.status>=500||e.status===429;
     // One message that keeps failing (a large video on a slow server) must not hold up the rest:
     // it waits longer before each new try while the messages after it go out.
     if(item.transient){item.failures=(item.failures||0)+1;if(item.failures>1)item.retryAt=Date.now()+Math.min(300000,15000*2**(item.failures-2));}
-    await save(item).catch(()=>{item.error='Не удалось сохранить сообщение на устройстве. Повторите отправку.';});
+    await save(item).catch(()=>{item.error=tr('Не удалось сохранить сообщение на устройстве. Повторите отправку.');});
     notify({type:'pending',item});
     if(item.transient&&!navigator.onLine)break;
    }
@@ -87,11 +88,11 @@ export function createOutbox(user,onChange,encrypt=null,protect=null){
   retry:async(id)=>{await ready;const item=memory.get(id);if(item){delete item.error;delete item.retryAt;item.transient=true;notify({type:'pending',item});await save(item);await flush();}},
   enqueue:(chat,payload,file)=>{
    const item={id:crypto.randomUUID(),user,chat,payload:{...payload},...(file?{file}:{}),created:(lastCreated=Math.max(Date.now(),lastCreated+1))};
-   if(!navigator.onLine){item.error='Нет подключения. Отправим при восстановлении связи.';item.transient=true;}
+   if(!navigator.onLine){item.error=tr('Нет подключения. Отправим при восстановлении связи.');item.transient=true;}
    memory.set(item.id,item);notify({type:'pending',item});
    if(file&&item.payload.kind==='photo')void preparePhoto(file).catch(()=>{});
    online();
-   return save(item).then(()=>item).catch(()=>{item.error='Не удалось сохранить сообщение на устройстве. Повторите отправку.';notify({type:'pending',item});return item;});
+   return save(item).then(()=>item).catch(()=>{item.error=tr('Не удалось сохранить сообщение на устройстве. Повторите отправку.');notify({type:'pending',item});return item;});
   },
   remove:async(id)=>{await ready;await saving.get(id)?.catch(()=>{});await transaction('readwrite',s=>s.delete(id));memory.delete(id);saving.delete(id);}
  };

@@ -2,6 +2,7 @@
 // A web page cannot fully block system screenshots, so this does everything a browser allows:
 // no copying, saving, dragging or printing; the conversation is hidden when the app loses focus
 // or a screenshot shortcut is pressed; and a personal watermark marks any screenshot that still leaks.
+import {t as tr,tx} from './i18n.js';
 import {esc,toast} from './ui.js';
 
 export const isProtected=chat=>!!chat?.protect_content&&chat.kind!=='saved';
@@ -25,7 +26,7 @@ function unshield(){clearTimeout(shieldTimer);active()?.classList.remove('conten
 const screenshotKey=e=>e.key==='PrintScreen'||e.code==='PrintScreen'
   ||(e.metaKey&&e.shiftKey&&['3','4','5','6','s','S'].includes(e.key))
   ||(e.metaKey&&e.shiftKey&&['Digit3','Digit4','Digit5','Digit6','KeyS'].includes(e.code));
-function warn(){toast('В этом чате включена защита контента: скриншоты и копирование запрещены');}
+function warn(){toast(tr('В этом чате включена защита контента: скриншоты и копирование запрещены'));}
 
 let installed=false;
 function install(){
@@ -60,13 +61,13 @@ export function syncProtection(chat,user){
   else{box.classList.remove('content-shielded');box.style.removeProperty('--protect-watermark');}
   const title=box.querySelector('.conversation-title h3');
   if(title&&!!title.querySelector('.protect-badge')!==isProtected(chat)){
-    if(isProtected(chat))title.insertAdjacentHTML('beforeend','<span class="protect-badge" title="Защита контента включена" aria-label="Защита контента включена"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 4v6c0 5-9 10-9 10S3 17 3 12V6l9-4Zm-4 10 3 3 5-6"/></svg></span>');
+    if(isProtected(chat))title.insertAdjacentHTML('beforeend',tr('<span class="protect-badge" title="Защита контента включена" aria-label="Защита контента включена"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 4v6c0 5-9 10-9 10S3 17 3 12V6l9-4Zm-4 10 3 3 5-6"/></svg></span>'));
     else title.querySelector('.protect-badge')?.remove();
   }
 }
 
 export function protectionText(chat){
   return chat.kind==='direct'
-    ?'Собеседники не смогут пересылать, копировать и сохранять сообщения и медиа из этого чата. Скриншоты блокируются, насколько позволяет устройство, а на экране появляется водяной знак с именем зрителя. Настройка действует для вас обоих.'
-    :`Подписчики не смогут пересылать, копировать и сохранять публикации и медиа ${chat.kind==='channel'?'канала':'группы'}. Скриншоты блокируются, насколько позволяет устройство, а на экране появляется водяной знак с именем зрителя. Владелец и администраторы сохраняют полный доступ.`;
+    ?tr('Собеседники не смогут пересылать, копировать и сохранять сообщения и медиа из этого чата. Скриншоты блокируются, насколько позволяет устройство, а на экране появляется водяной знак с именем зрителя. Настройка действует для вас обоих.')
+    :tx`Подписчики не смогут пересылать, копировать и сохранять публикации и медиа ${chat.kind==='channel'?tr('канала'):tr('группы')}. Скриншоты блокируются, насколько позволяет устройство, а на экране появляется водяной знак с именем зрителя. Владелец и администраторы сохраняют полный доступ.`;
 }

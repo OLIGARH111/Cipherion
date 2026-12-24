@@ -1,3 +1,4 @@
+import {t as tr,tx} from './i18n.js';
 import {formatDate} from './ui.js';
 // Small UI building blocks for the Telegram-like layout: popover menus,
 // long press, swipe-back on phones, resizable chat list and date labels.
@@ -9,8 +10,8 @@ const startOfDay = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return 
 export const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 export function dayLabel(t) {
   const today = startOfDay(Date.now()), day = startOfDay(t);
-  if (day === today) return 'Сегодня';
-  if (today - day <= 86400000 * 1.5 && today > day) return 'Вчера';
+  if (day === today) return tr('Сегодня');
+  if (today - day <= 86400000 * 1.5 && today > day) return tr('Вчера');
   const sameYear = new Date(t).getFullYear() === new Date().getFullYear();
   return formatDate(t, sameYear ? {day: 'numeric', month: 'long'} : {day: 'numeric', month: 'long', year: 'numeric'});
 }
@@ -29,7 +30,7 @@ const tickPaths = {
   delivered: '<path d="M1 6.5 4.5 10 12 2"/><path d="M8 9.2 8.8 10 16.3 2"/>'
 };
 export function ticks(status) {
-  const title = status === 'read' ? 'Прочитано' : status === 'delivered' ? 'Доставлено' : 'Отправлено';
+  const title = status === 'read' ? tr('Прочитано') : status === 'delivered' ? tr('Доставлено') : tr('Отправлено');
   return `<span class="tick ${status === 'read' ? 'read ticks' : ''}" title="${title}">${tickSVG(status)}</span>`;
 }
 export const tickSVG = status => `<svg viewBox="0 0 17 12" width="17" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${status === 'sent' ? tickPaths.sent : tickPaths.delivered}</svg>`;
@@ -50,7 +51,7 @@ export const popoverOpen = () => !!current;
  * Opens a floating menu at (x, y) or under an anchor element.
  * html must contain buttons with role="menuitem" for keyboard navigation.
  */
-export function popover({x, y, anchor, html, className = '', label = 'Меню', onClose, align = 'start'}) {
+export function popover({x, y, anchor, html, className = '', label = tr('Меню'), onClose, align = 'start'}) {
   closePopover();
   document.querySelectorAll('.ctx-menu.closing').forEach(menu => menu.remove());
   const el = document.createElement('div');

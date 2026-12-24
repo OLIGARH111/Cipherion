@@ -1,34 +1,35 @@
 // Chat wallpapers: built-in vector wallpapers, AI-generated ones and per-chat choices.
 // Every wallpaper except a photo is a small JSON spec drawn here as SVG, so it costs
 // no upload, scales to any screen and syncs between devices inside the settings.
+import {t as tr,tx} from './i18n.js';
 import {accountURL} from './account-context.js';
 import {$,esc,icon,api,upload,modal,guard,toast} from './ui.js';
 
 export const MOTIFS=['aurora','waves','dunes','stars','mesh','bokeh','poly','flow'];
 export const SYSTEM_WALLPAPERS=[
   {id:'aurora',name:'Северное сияние',motif:'aurora',colors:['#06141b','#0b2e33','#2de1a4','#7b5cff'],seed:7},
-  {id:'emerald',name:'Изумрудные волны',motif:'waves',colors:['#04201a','#0b3d30','#1fb57d','#9bf0c8'],seed:3},
+  {id:'emerald',name:tr('Изумрудные волны'),motif:'waves',colors:['#04201a','#0b3d30','#1fb57d','#9bf0c8'],seed:3},
   {id:'sunset',name:'Закат',motif:'dunes',colors:['#2b1055','#7597de','#ff7e5f','#feb47b'],seed:11},
-  {id:'cosmos',name:'Глубокий космос',motif:'stars',colors:['#05060f','#151a3a','#6a5cff','#ff6ec7'],seed:21},
-  {id:'peach',name:'Персик',motif:'mesh',colors:['#fff1e0','#ffd1b3','#ffb3c6','#c3b5ff'],seed:5},
-  {id:'lagoon',name:'Лагуна',motif:'mesh',colors:['#002f38','#07575b','#3fb6b2','#c4dfe6'],seed:14},
-  {id:'city',name:'Огни города',motif:'bokeh',colors:['#0d0a1a','#1d1438','#ffb347','#ff5e8a'],seed:9},
-  {id:'crystal',name:'Кристалл',motif:'poly',colors:['#0f2027','#203a43','#2c5364','#7fd8ff'],seed:4},
-  {id:'lavender',name:'Лаванда',motif:'flow',colors:['#f6f0ff','#e3d6ff','#a88bff','#ff9fd6'],seed:12},
-  {id:'desert',name:'Пустыня',motif:'dunes',colors:['#ffe8c7','#ffd29c','#e08a5a','#fff4d6'],seed:2},
-  {id:'neon',name:'Неон',motif:'flow',colors:['#07040f','#1a0b2e','#00e5ff','#ff2bd6'],seed:8},
-  {id:'mint',name:'Мята',motif:'bokeh',colors:['#effff8','#cdf5e5','#5fd4a8','#2a9d8f'],seed:6}
+  {id:'cosmos',name:tr('Глубокий космос'),motif:'stars',colors:['#05060f','#151a3a','#6a5cff','#ff6ec7'],seed:21},
+  {id:'peach',name:tr('Персик'),motif:'mesh',colors:['#fff1e0','#ffd1b3','#ffb3c6','#c3b5ff'],seed:5},
+  {id:'lagoon',name:tr('Лагуна'),motif:'mesh',colors:['#002f38','#07575b','#3fb6b2','#c4dfe6'],seed:14},
+  {id:'city',name:tr('Огни города'),motif:'bokeh',colors:['#0d0a1a','#1d1438','#ffb347','#ff5e8a'],seed:9},
+  {id:'crystal',name:tr('Кристалл'),motif:'poly',colors:['#0f2027','#203a43','#2c5364','#7fd8ff'],seed:4},
+  {id:'lavender',name:tr('Лаванда'),motif:'flow',colors:['#f6f0ff','#e3d6ff','#a88bff','#ff9fd6'],seed:12},
+  {id:'desert',name:tr('Пустыня'),motif:'dunes',colors:['#ffe8c7','#ffd29c','#e08a5a','#fff4d6'],seed:2},
+  {id:'neon',name:tr('Неон'),motif:'flow',colors:['#07040f','#1a0b2e','#00e5ff','#ff2bd6'],seed:8},
+  {id:'mint',name:tr('Мята'),motif:'bokeh',colors:['#effff8','#cdf5e5','#5fd4a8','#2a9d8f'],seed:6}
 ];
 
 // Live wallpapers: soft colour fields that slowly flow (CSS only, paused for less motion).
 // `theme` follows the accent of the current theme.
 export const LIVE_WALLPAPERS=[
-  {id:'theme',name:'Под цвет темы',colors:['var(--bg)','color-mix(in srgb,var(--bg) 70%,var(--accent))','var(--accent)','var(--glow,var(--accent))']},
-  {id:'aurora',name:'Живое сияние',colors:['#06141b','#0b2e33','#2de1a4','#7b5cff']},
+  {id:'theme',name:tr('Под цвет темы'),colors:['var(--bg)','color-mix(in srgb,var(--bg) 70%,var(--accent))','var(--accent)','var(--glow,var(--accent))']},
+  {id:'aurora',name:tr('Живое сияние'),colors:['#06141b','#0b2e33','#2de1a4','#7b5cff']},
   {id:'lava',name:'Лава',colors:['#1a0505','#3d0d0d','#ff5f2e','#ffb347']},
   {id:'ocean',name:'Океан',colors:['#021526','#03346e','#2fb7ff','#6eacda']},
-  {id:'neon',name:'Неоновый дым',colors:['#07040f','#1a0b2e','#00e5ff','#ff2bd6']},
-  {id:'bloom',name:'Цветение',colors:['#fff1f6','#ffe3ec','#ff9ec7','#b9a7ff'],light:true}
+  {id:'neon',name:tr('Неоновый дым'),colors:['#07040f','#1a0b2e','#00e5ff','#ff2bd6']},
+  {id:'bloom',name:tr('Цветение'),colors:['#fff1f6','#ffe3ec','#ff9ec7','#b9a7ff'],light:true}
 ];
 const liveImage=c=>`radial-gradient(60% 45% at 22% 20%,color-mix(in srgb,${c[2]} 70%,transparent),transparent 72%),radial-gradient(65% 50% at 82% 78%,color-mix(in srgb,${c[3]} 65%,transparent),transparent 72%),linear-gradient(160deg,${c[0]},${c[1]})`;
 
@@ -135,15 +136,15 @@ export function wallpaperPicker(state,save,{chat=null,onApplied}={}){
   const render=()=>{
     const spec=resolveWallpaper(draft),dim=Number(spec?.dim)||0,mine=state.settings.aiWallpapers||[];
     const preview=draft?wallpaperCSS(draft):'none';
-    modal(chat?'Обои чата':'Обои',`<div class="wp-preview${preview==='none'?' empty':''}${isLight(spec)?' light':''}${spec?.kind==='live'?' live':''}" style="--wp:${esc(preview)}"><div class="wp-bubble in">Привет! Как тебе новые обои?</div><div class="wp-bubble out">${spec?esc(spec.name||(spec.kind==='photo'?'Ваша фотография':'Обои')):(chat?'Как в общих настройках':'Без обоев')}</div></div>
+    modal(chat?tr('Обои чата'):tr('Обои'),tx`<div class="wp-preview${preview==='none'?' empty':''}${isLight(spec)?' light':''}${spec?.kind==='live'?' live':''}" style="--wp:${esc(preview)}"><div class="wp-bubble in">Привет! Как тебе новые обои?</div><div class="wp-bubble out">${spec?esc(spec.name||(spec.kind==='photo'?tr('Ваша фотография'):tr('Обои'))):(chat?tr('Как в общих настройках'):tr('Без обоев'))}</div></div>
       <label class="setting-row wp-dim">Затемнение<input type="range" id="wp-dim" min="0" max="0.7" step="0.05" value="${dim}" ${draft?'':'disabled'}></label>
       <h3 class="wp-head">${icon('sparkles')} Создать с ИИ</h3>
       <form class="wp-ai" id="wp-ai"><input id="wp-prompt" maxlength="200" value="${esc(prompt)}" placeholder="Например: ночной Токио в неоне" aria-label="Описание обоев" autocomplete="off"><button class="primary" id="wp-generate">Создать</button></form>
       ${results.length?`<div class="wp-grid">${results.map((v,i)=>tile(v,v.name,same(strip(draft),v),`data-result="${i}"`)).join('')}</div>`:''}
-      ${mine.length?`<h3 class="wp-head">Мои ИИ-обои</h3><div class="wp-grid">${mine.map((v,i)=>tile(v,v.name,same(strip(draft),v),`data-mine="${i}"`)).join('')}</div>`:''}
+      ${mine.length?tx`<h3 class="wp-head">Мои ИИ-обои</h3><div class="wp-grid">${mine.map((v,i)=>tile(v,v.name,same(strip(draft),v),`data-mine="${i}"`)).join('')}</div>`:''}
       <h3 class="wp-head">Живые</h3><div class="wp-grid">${LIVE_WALLPAPERS.map(p=>tile({kind:'live',id:p.id},p.name,draft?.kind==='live'&&draft.id===p.id,`data-live="${p.id}"`)).join('')}</div>
       <h3 class="wp-head">Системные</h3><div class="wp-grid">${SYSTEM_WALLPAPERS.map(p=>tile({kind:'preset',id:p.id},p.name,draft?.kind==='preset'&&draft.id===p.id,`data-preset="${p.id}"`)).join('')}</div>
-      <div class="wp-actions"><button type="button" class="secondary" id="wp-photo">${icon('image')}Своё фото</button>${spec&&!['photo','live'].includes(spec.kind)?`<button type="button" class="secondary" id="wp-shuffle">${icon('sparkles')}Другой вариант</button>`:''}<button type="button" class="secondary" id="wp-none">${chat?'Как в общих настройках':'Без обоев'}</button></div>
+      <div class="wp-actions"><button type="button" class="secondary" id="wp-photo">${icon('image')}Своё фото</button>${spec&&!['photo','live'].includes(spec.kind)?tx`<button type="button" class="secondary" id="wp-shuffle">${icon('sparkles')}Другой вариант</button>`:''}<button type="button" class="secondary" id="wp-none">${chat?tr('Как в общих настройках'):tr('Без обоев')}</button></div>
       <button class="primary wide-button" id="wp-apply">Применить</button>`);
     const pick=value=>{const keep=Number(draft?.dim)||0;draft=value?{...value,...(keep?{dim:keep}:{})}:null;render();};
     document.querySelectorAll('[data-preset]').forEach(el=>el.onclick=()=>pick({kind:'preset',id:el.dataset.preset}));
@@ -156,10 +157,10 @@ export function wallpaperPicker(state,save,{chat=null,onApplied}={}){
     $('#wp-photo').onclick=()=>{const input=document.createElement('input');input.type='file';input.accept='image/png,image/jpeg,image/webp';input.onchange=guard(async()=>{const file=input.files[0];if(!file)return;const media=await upload(file);pick({kind:'photo',src:'/api/media/'+media.id});});input.click();};
     $('#wp-prompt').oninput=e=>{prompt=e.target.value;};
     $('#wp-ai').onsubmit=guard(async e=>{e.preventDefault();prompt=$('#wp-prompt').value.trim();if(!prompt){$('#wp-prompt').focus();return;}
-      const button=$('#wp-generate');button.disabled=true;button.textContent='Рисую…';
+      const button=$('#wp-generate');button.disabled=true;button.textContent=tr('Рисую…');
       try{const data=await api('/ai/wallpaper','POST',{prompt});results=(data.variants||[]).map(v=>({kind:'ai',name:v.name,motif:v.motif,colors:v.colors,seed:v.seed}));
-        if(!results.length)throw new Error('ИИ не предложил вариантов. Попробуйте другое описание.');pick(results[0]);}
-      finally{if(button.isConnected){button.disabled=false;button.textContent='Создать';}}});
+        if(!results.length)throw new Error(tr('ИИ не предложил вариантов. Попробуйте другое описание.'));pick(results[0]);}
+      finally{if(button.isConnected){button.disabled=false;button.textContent=tr('Создать');}}});
     $('#wp-apply').onclick=guard(async()=>{
       const settings=structuredClone(state.settings);
       if(chat){settings.chatWallpapers={...(settings.chatWallpapers||{})};if(draft)settings.chatWallpapers[chat.id]=draft;else delete settings.chatWallpapers[chat.id];}
@@ -168,7 +169,7 @@ export function wallpaperPicker(state,save,{chat=null,onApplied}={}){
       if(draft?.kind==='ai'){const plain=strip(draft);settings.aiWallpapers=[plain,...(settings.aiWallpapers||[]).filter(v=>!same(v,plain))].slice(0,12);}
       const previous=state.settings;state.settings=settings;
       try{await save();}catch(error){state.settings=previous;throw error;}
-      $('#modal').close();toast(draft?'Обои установлены':'Обои убраны');onApplied?.();
+      $('#modal').close();toast(draft?tr('Обои установлены'):tr('Обои убраны'));onApplied?.();
     });
   };
   render();

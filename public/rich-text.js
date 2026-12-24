@@ -2,6 +2,7 @@
 // other text and old app versions still show something readable:
 //   **жирный**  __курсив__  `моноширинный`  ```блок кода```  ~~зачёркнутый~~  ||спойлер||
 // Links become clickable and @username mentions are highlighted.
+import {t as tr,tx} from './i18n.js';
 const escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const URL_PATTERN=/\bhttps?:\/\/[^\s<>"'«»]+[^\s<>"'«».,;:!?)\]}]/gi;
 
@@ -9,7 +10,7 @@ const rules=[
   [/\*\*(?=\S)([\s\S]*?\S)\*\*/g,'<strong>$1</strong>'],
   [/__(?=\S)([\s\S]*?\S)__/g,'<em>$1</em>'],
   [/~~(?=\S)([\s\S]*?\S)~~/g,'<s>$1</s>'],
-  [/\|\|(?=\S)([\s\S]*?\S)\|\|/g,'<span class="spoiler" role="button" tabindex="0" aria-label="Скрытый текст, нажмите, чтобы показать">$1</span>']
+  [/\|\|(?=\S)([\s\S]*?\S)\|\|/g,tr('<span class="spoiler" role="button" tabindex="0" aria-label="Скрытый текст, нажмите, чтобы показать">$1</span>')]
 ];
 
 // `emoji` post-processes escaped HTML (custom emoji tokens survive escaping unchanged).

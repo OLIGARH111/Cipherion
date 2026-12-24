@@ -48,7 +48,7 @@ test('verified badge renders before the VIP mark',()=>{
 test('official chat UI hides the composer and calls',async()=>{
  const src=(await import('node:fs')).readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(src,/official=c\.kind==='direct'&&!!people\[0\]\?\.official/);
- assert.match(src,/if\(p\?\.official\)return 'официальный аккаунт'/);
+ assert.match(src,/if\(p\?\.official\)return (?:tr\()?'официальный аккаунт'/);
 });
 test('the owner verifies channels and groups, and lists them for the admin panel',async()=>{
  const {db,init}=fixture();const o=init();
