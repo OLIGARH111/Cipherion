@@ -1,5 +1,6 @@
 // Telegram-like conveniences around a conversation: cloud drafts, swipe to
 // reply, double tap to react, and sending files by drag & drop or Ctrl+V.
+import {t as tr,tx} from './i18n.js';
 import {$,esc,api,icon,modal,guard} from './ui.js';
 import {imageType} from './media-compress.js';
 import {draftKey,activeAccount} from './account-context.js';
@@ -75,13 +76,13 @@ export function heartBurst(x,y){
 
 // ---------- Files from drag & drop and the clipboard ----------
 const kindOf=(file,asFile)=>asFile?'file':imageType(file).startsWith('image/')?'photo':file.type.startsWith('video/')?'video':'file';
-const size=bytes=>bytes<1024*1024?Math.max(1,Math.round(bytes/1024))+' КБ':(bytes/1024/1024).toFixed(1)+' МБ';
+const size=bytes=>bytes<1024*1024?Math.max(1,Math.round(bytes/1024))+tr(' КБ'):(bytes/1024/1024).toFixed(1)+tr(' МБ');
 export function confirmFiles(input,send){
   const files=[...input].filter(f=>f&&f.size>0).slice(0,10);if(!files.length)return;
   const media=files.some(f=>/^(image|video)\//.test(f.type));const urls=[];
-  const dialog=modal(files.length>1?`Отправить ${files.length} файла(ов)`:files[0].type.startsWith('image/')?'Отправить изображение':'Отправить файл',
-    `<div class="send-files">${files.map((f,i)=>{let preview=`<span class="file-icon">${icon('file')}</span>`;if(/^image\/(png|jpeg|webp|gif)$/.test(f.type)){const url=URL.createObjectURL(f);urls.push(url);preview=`<img src="${url}" alt="">`;}return `<div class="send-file" data-index="${i}">${preview}<span><b>${esc(f.name||'Файл')}</b><small>${size(f.size)}</small></span></div>`;}).join('')}</div>
-    ${media?'<label class="check-row"><input type="checkbox" id="send-as-file"> Отправить без сжатия, как файл</label>':''}
+  const dialog=modal(files.length>1?tx`Отправить ${files.length} файла(ов)`:files[0].type.startsWith('image/')?tr('Отправить изображение'):tr('Отправить файл'),
+    tx`<div class="send-files">${files.map((f,i)=>{let preview=`<span class="file-icon">${icon('file')}</span>`;if(/^image\/(png|jpeg|webp|gif)$/.test(f.type)){const url=URL.createObjectURL(f);urls.push(url);preview=`<img src="${url}" alt="">`;}return `<div class="send-file" data-index="${i}">${preview}<span><b>${esc(f.name||tr('Файл'))}</b><small>${size(f.size)}</small></span></div>`;}).join('')}</div>
+    ${media?tr('<label class="check-row"><input type="checkbox" id="send-as-file"> Отправить без сжатия, как файл</label>'):''}
     <textarea id="send-caption" rows="2" maxlength="4000" placeholder="Подпись"></textarea>
     <div class="row-actions"><button class="secondary" type="button" id="send-files-cancel">Отмена</button><button class="primary" type="button" id="send-files-ok">Отправить</button></div>`);
   const cleanup=()=>urls.forEach(u=>URL.revokeObjectURL(u));dialog?.addEventListener?.('close',cleanup,{once:true});
@@ -103,6 +104,6 @@ export function bindFileInput(conversation,draft,send){
     if(!files.length)return;
     e.preventDefault();
     // Screenshots arrive as "image.png"; give them a readable unique name.
-    confirmFiles(files.map(f=>f.name&&f.name!=='image.png'?f:new File([f],`Снимок ${new Date().toLocaleString('ru').replace(/[/:]/g,'-')}.${(f.type.split('/')[1]||'png').replace('jpeg','jpg')}`,{type:f.type})),send);
+    confirmFiles(files.map(f=>f.name&&f.name!=='image.png'?f:new File([f],tx`Снимок ${new Date().toLocaleString('ru').replace(/[/:]/g,'-')}.${(f.type.split('/')[1]||'png').replace('jpeg','jpg')}`,{type:f.type})),send);
   });
 }

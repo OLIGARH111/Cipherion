@@ -1,9 +1,10 @@
 // Composer helpers: a formatting bar for selected text, keyboard shortcuts and
 // @mention suggestions with the members of the open group.
+import {t as tr,tx} from './i18n.js';
 import {$,esc,icon,avatar} from './ui.js';
 import {toggleFormat} from './rich-text.js';
 
-const tools=[['bold','Жирный','Ctrl+B'],['italic','Курсив','Ctrl+I'],['mono','Моноширинный','Ctrl+Shift+M'],['strike','Зачёркнутый','Ctrl+Shift+X'],['spoiler','Спойлер','Ctrl+Shift+P']];
+const tools=[['bold',tr('Жирный'),'Ctrl+B'],['italic',tr('Курсив'),'Ctrl+I'],['mono',tr('Моноширинный'),'Ctrl+Shift+M'],['strike',tr('Зачёркнутый'),'Ctrl+Shift+X'],['spoiler',tr('Спойлер'),'Ctrl+Shift+P']];
 const iconFor={bold:'bold',italic:'italic',mono:'code',strike:'strike',spoiler:'spoiler'};
 
 // Ids of members mentioned in the text as @username.
@@ -15,9 +16,9 @@ export function mentionIds(text,chat,me){
 export function setupComposeTools({getChat,me}){
   const input=$('#draft'),inner=$('.composer-inner');if(!input||!inner)return;
   inner.querySelector('.format-bar')?.remove();inner.querySelector('.mention-list')?.remove();
-  const bar=document.createElement('div');bar.className='format-bar';bar.hidden=true;bar.setAttribute('role','toolbar');bar.setAttribute('aria-label','Форматирование');
+  const bar=document.createElement('div');bar.className='format-bar';bar.hidden=true;bar.setAttribute('role','toolbar');bar.setAttribute('aria-label',tr('Форматирование'));
   bar.innerHTML=tools.map(([kind,label,keys])=>`<button type="button" class="icon-button" data-format="${kind}" title="${esc(label)} (${keys})" aria-label="${esc(label)}">${icon(iconFor[kind])}</button>`).join('');
-  const list=document.createElement('div');list.className='mention-list';list.hidden=true;list.setAttribute('role','listbox');list.setAttribute('aria-label','Участники');
+  const list=document.createElement('div');list.className='mention-list';list.hidden=true;list.setAttribute('role','listbox');list.setAttribute('aria-label',tr('Участники'));
   inner.prepend(list);inner.prepend(bar);
   // mousedown keeps the textarea selection alive on desktop; click covers touch.
   bar.addEventListener('mousedown',e=>e.preventDefault());

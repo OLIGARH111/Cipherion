@@ -2,6 +2,7 @@
 // fresh AES-256-GCM key; the server stores an opaque blob of type
 // application/x-cipherion-sealed. The key, the real name and the type travel inside the
 // encrypted message text, so only chat members' devices can open the file.
+import {t as tr,tx} from './i18n.js';
 import {accountURL,accountFetch} from './account-context.js';
 
 export const SEALED_TYPE='application/x-cipherion-sealed';
@@ -21,7 +22,7 @@ const urls=new Map();
 // Object URL of the decrypted file, shared by every element that shows it.
 export function sealedURL(mediaId,meta){
   if(!urls.has(mediaId))urls.set(mediaId,(async()=>{
-    const response=await accountFetch(accountURL('/api/media/'+mediaId));if(!response.ok)throw new Error('Файл недоступен');
+    const response=await accountFetch(accountURL('/api/media/'+mediaId));if(!response.ok)throw new Error(tr('Файл недоступен'));
     const key=await crypto.subtle.importKey('raw',unb64(meta.k),'AES-GCM',false,['decrypt']);
     const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(meta.iv),additionalData:AAD},key,await response.arrayBuffer());
     // Only types the page may render inline keep their type; anything else downloads.

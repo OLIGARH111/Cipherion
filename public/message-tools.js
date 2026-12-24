@@ -3,6 +3,7 @@
 //  • «Кто прочитал» for your own messages in groups;
 //  • replying with a quote of the selected fragment;
 //  • a real voice waveform computed from the recording.
+import {t as tr,tx} from './i18n.js';
 import {$,esc,api,modal,avatar,toast} from './ui.js';
 
 // ---------- Translation ----------
@@ -17,12 +18,12 @@ export function looksForeign(text,state){
 }
 export async function translateMessage(m,state,rerender){
   if(translations.has(m.id)){translations.delete(m.id);rerender();return;}
-  if(!state.settings.ai?.enabled)throw new Error('Включите AI-помощника: Настройки → AI');
+  if(!state.settings.ai?.enabled)throw new Error(tr('Включите AI-помощника: Настройки → AI'));
   if(!state.settings.translateConsent){
-    if(!confirm('Текст сообщения будет отправлен подключённому AI-провайдеру для перевода. Продолжить?'))return;
+    if(!confirm(tr('Текст сообщения будет отправлен подключённому AI-провайдеру для перевода. Продолжить?')))return;
     state.settings.translateConsent=true;state.saveSettings?.().catch(()=>{});
   }
-  const text=String(m.body||'').trim();if(!text)throw new Error('В сообщении нет текста');
+  const text=String(m.body||'').trim();if(!text)throw new Error(tr('В сообщении нет текста'));
   translations.set(m.id,{loading:true});rerender();
   try{const r=await api('/ai/rewrite','POST',{action:'translate',language:targetLanguage(state),text:text.slice(0,4000)});translations.set(m.id,{text:r.text,language:targetLanguage(state)});}
   catch(error){translations.delete(m.id);throw error;}
@@ -30,17 +31,17 @@ export async function translateMessage(m,state,rerender){
 }
 export function translationHTML(m){
   const t=translations.get(m.id);if(!t)return '';
-  if(t.loading)return '<div class="translation loading" aria-live="polite">Переводим…</div>';
-  return `<div class="translation"><small>Перевод · ${esc(t.language)}</small><div>${esc(t.text)}</div><button type="button" class="chip" data-translate="${esc(m.id)}">Показать оригинал</button></div>`;
+  if(t.loading)return tr('<div class="translation loading" aria-live="polite">Переводим…</div>');
+  return tx`<div class="translation"><small>Перевод · ${esc(t.language)}</small><div>${esc(t.text)}</div><button type="button" class="chip" data-translate="${esc(m.id)}">Показать оригинал</button></div>`;
 }
 
 // ---------- Who read it ----------
-const when=t=>{if(!t)return 'прочитано';const d=new Date(t),today=new Date().toDateString()===d.toDateString();return (today?'сегодня в ':d.toLocaleDateString('ru',{day:'numeric',month:'short'})+' в ')+d.toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'});};
+const when=t=>{if(!t)return tr('прочитано');const d=new Date(t),today=new Date().toDateString()===d.toDateString();return (today?tr('сегодня в '):d.toLocaleDateString('ru',{day:'numeric',month:'short'})+tr(' в '))+d.toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'});};
 export async function readersDialog(m){
   const r=await api(`/messages/${encodeURIComponent(m.id)}/readers`);
   const unread=r.total-r.read.length-r.hidden;
-  modal('Кто прочитал',`<div class="readers">${r.read.length?r.read.map(p=>`<div class="reader-row">${avatar(p.name,p.avatar)}<span><b>${esc(p.name)}</b><small>${esc(when(p.at))}</small></span></div>`).join(''):'<p class="muted">Пока никто не прочитал</p>'}
-    <p class="muted">${[unread>0?`Не прочитали: ${unread}`:'',r.hidden?`Скрыли отметки о прочтении: ${r.hidden}`:''].filter(Boolean).join(' · ')||'Прочитали все участники'}</p></div>`);
+  modal(tr('Кто прочитал'),`<div class="readers">${r.read.length?r.read.map(p=>`<div class="reader-row">${avatar(p.name,p.avatar)}<span><b>${esc(p.name)}</b><small>${esc(when(p.at))}</small></span></div>`).join(''):tr('<p class="muted">Пока никто не прочитал</p>')}
+    <p class="muted">${[unread>0?tx`Не прочитали: ${unread}`:'',r.hidden?tx`Скрыли отметки о прочтении: ${r.hidden}`:''].filter(Boolean).join(' · ')||tr('Прочитали все участники')}</p></div>`);
 }
 
 // ---------- Quote of a fragment ----------
@@ -53,7 +54,7 @@ export function setupQuoteSelection(box,{canQuote,onQuote}){
     const node=sel?.anchorNode,article=node&&(node.nodeType===1?node:node.parentElement)?.closest?.('.message[data-id]');
     if(!text||!article||!box.contains(article)||!article.contains(sel.focusNode)||!canQuote(article.dataset.id)||!article.querySelector('.body')?.contains(node)){hide();return;}
     const rect=sel.getRangeAt(0).getBoundingClientRect();if(!rect.width&&!rect.height){hide();return;}
-    if(!chip){chip=document.createElement('button');chip.type='button';chip.className='quote-chip';chip.textContent='❝ Цитировать';document.body.append(chip);
+    if(!chip){chip=document.createElement('button');chip.type='button';chip.className='quote-chip';chip.textContent=tr('❝ Цитировать');document.body.append(chip);
       chip.addEventListener('pointerdown',e=>e.preventDefault());}
     chip.style.left=Math.max(8,Math.min(innerWidth-130,rect.left+rect.width/2-60))+'px';chip.style.top=Math.max(8,rect.top-44)+'px';
     chip.onclick=()=>{const id=article.dataset.id;hide();getSelection()?.removeAllRanges();onQuote(id,text.slice(0,1000));};
@@ -105,4 +106,4 @@ export function bindWaves(box,messages){
   });
 }
 export const quoteLabel=text=>`«${String(text).slice(0,160)}${String(text).length>160?'…':''}»`;
-export function noteQuote(){toast('Цитата добавлена в ответ');}
+export function noteQuote(){toast(tr('Цитата добавлена в ответ'));}

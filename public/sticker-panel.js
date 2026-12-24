@@ -1,12 +1,13 @@
 // Composer panel: emoji, stickers and GIF in one place, plus sticker suggestions while typing.
+import {t as tr,tx} from './i18n.js';
 import {accountURL,activeAccount} from './account-context.js';
 import {$, esc, api, guard, toast, icon} from './ui.js';
 import {emojiCategories, searchEmoji, emojiKeywords, jumboSize} from './emoji-data.js';
 import {stickerPanel, studio} from './stickers.js';
 import {longPress, mobile} from './chat-ui.js';
 
-const tabs = [['emoji', 'Эмодзи'], ['stickers', 'Стикеры'], ['gifs', 'GIF']];
-const placeholders = {emoji: 'Поиск эмодзи: смех, сердце, кот…', stickers: 'Поиск стикеров и наборов', gifs: 'Поиск GIF'};
+const tabs = [['emoji', tr('Эмодзи')], ['stickers', tr('Стикеры')], ['gifs', 'GIF']];
+const placeholders = {emoji: tr('Поиск эмодзи: смех, сердце, кот…'), stickers: tr('Поиск стикеров и наборов'), gifs: tr('Поиск GIF')};
 let panel = null, ctx = null, saveTimer;
 const cache = {packs: null, packsAt: 0, items: new Map(), favorites: null, gifs: null};
 if (typeof window !== 'undefined') window.addEventListener('account-change', () => { closeEmojiPanel(); Object.assign(cache, {packs: null, packsAt: 0, favorites: null, gifs: null}); cache.items.clear(); });
@@ -66,7 +67,7 @@ async function favorites(force = false) {
 function invalidate() { cache.packs = null; cache.packsAt = 0; cache.items.clear(); cache.favorites = null; cache.saved = null; try { localStorage.removeItem(storeKey()); } catch {} }
 
 // ---------- Rendering helpers ----------
-const stickerButton = (s, attr = 'data-sticker') => `<button type="button" class="ep-sticker" ${attr}="${esc(s.id)}" title="${esc(s.label)}" aria-label="Стикер: ${esc(s.label)}"><img src="${esc(accountURL(s.poster || s.url))}" ${s.animated ? `data-motion="${esc(accountURL(s.url))}" data-poster="${esc(accountURL(s.poster))}"` : ''} alt="" loading="lazy" decoding="async"></button>`;
+const stickerButton = (s, attr = 'data-sticker') => tx`<button type="button" class="ep-sticker" ${attr}="${esc(s.id)}" title="${esc(s.label)}" aria-label="Стикер: ${esc(s.label)}"><img src="${esc(accountURL(s.poster || s.url))}" ${s.animated ? `data-motion="${esc(accountURL(s.url))}" data-poster="${esc(accountURL(s.poster))}"` : ''} alt="" loading="lazy" decoding="async"></button>`;
 const section = (id, title, inner, extra = '') => `<section class="ep-section" data-sec="${esc(id)}"><h4><span>${esc(title)}</span>${extra}</h4>${inner}</section>`;
 const stripItem = (id, label, inner) => `<button type="button" class="ep-strip-item" data-jump="${esc(id)}" title="${esc(label)}" aria-label="${esc(label)}">${inner}</button>`;
 const coverImg = p => p.cover ? `<img src="${esc(accountURL(p.cover))}" alt="" loading="lazy">` : `<span>${esc((p.title || '?').slice(0, 1))}</span>`;
@@ -78,8 +79,8 @@ export function toggleEmojiPanel(state, save, {tab} = {}) {
   panel = document.createElement('section');
   panel.className = 'emoji-panel';
   panel.setAttribute('role', 'dialog');
-  panel.setAttribute('aria-label', 'Эмодзи, стикеры и GIF');
-  panel.innerHTML = `<div class="ep-top"><div class="ep-tabs" role="tablist" aria-label="Тип">${tabs.map(([key, title]) => `<button type="button" role="tab" data-ep-tab="${key}">${title}</button>`).join('')}</div><button type="button" class="icon-button ep-close" aria-label="Закрыть панель" title="Закрыть (Esc)">${icon('close')}</button></div><div class="ep-search search">${icon('search')}<input type="search" id="ep-search" autocomplete="off" aria-label="Поиск"></div><div class="ep-body" id="ep-body" tabindex="-1"></div><nav class="ep-strip" aria-label="Разделы"></nav>`;
+  panel.setAttribute('aria-label', tr('Эмодзи, стикеры и GIF'));
+  panel.innerHTML = tx`<div class="ep-top"><div class="ep-tabs" role="tablist" aria-label="Тип">${tabs.map(([key, title]) => `<button type="button" role="tab" data-ep-tab="${key}">${title}</button>`).join('')}</div><button type="button" class="icon-button ep-close" aria-label="Закрыть панель" title="Закрыть (Esc)">${icon('close')}</button></div><div class="ep-search search">${icon('search')}<input type="search" id="ep-search" autocomplete="off" aria-label="Поиск"></div><div class="ep-body" id="ep-body" tabindex="-1"></div><nav class="ep-strip" aria-label="Разделы"></nav>`;
   host.prepend(panel);
   const toggle = $('#emoji'); toggle?.setAttribute('aria-expanded', 'true'); toggle?.classList.add('active');
   panel.querySelector('.ep-close').onclick = closeEmojiPanel;
@@ -119,10 +120,10 @@ async function render(query) {
     const recent = ctx.state.settings.recentEmoji || [];
     if (q) {
       const found = searchEmoji(q);
-      body.innerHTML = found.length ? section('search', 'Найдено', `<div class="ep-emoji-grid">${found.map(e => `<button type="button" data-emoji="${e}">${e}</button>`).join('')}</div>`) : `<p class="ep-empty">Ничего не нашлось. Попробуйте «смех», «сердце», «кот» или «праздник».</p>`;
+      body.innerHTML = found.length ? section('search', tr('Найдено'), `<div class="ep-emoji-grid">${found.map(e => `<button type="button" data-emoji="${e}">${e}</button>`).join('')}</div>`) : tr(tx`<p class="ep-empty">Ничего не нашлось. Попробуйте «смех», «сердце», «кот» или «праздник».</p>`);
       strip.innerHTML = '';
     } else {
-      const sections = [recent.length && {id: 'recent', title: 'Недавние', icon: '🕘', list: recent}, ...emojiCategories].filter(Boolean);
+      const sections = [recent.length && {id: 'recent', title: tr('Недавние'), icon: '🕘', list: recent}, ...emojiCategories].filter(Boolean);
       body.innerHTML = sections.map(s => section(s.id, s.title, `<div class="ep-emoji-grid">${s.list.map(e => `<button type="button" data-emoji="${e}">${e}</button>`).join('')}</div>`)).join('') + '<div id="ep-custom"></div>';
       strip.innerHTML = sections.map(s => stripItem(s.id, s.title, `<span class="ep-glyph">${s.icon}</span>`)).join('');
     }
@@ -136,15 +137,15 @@ async function render(query) {
     return;
   }
   if (tab === 'gifs') {
-    body.innerHTML = '<div class="ep-loading" aria-label="Загрузка"></div>';strip.innerHTML = '';
+    body.innerHTML = tr('<div class="ep-loading" aria-label="Загрузка"></div>');strip.innerHTML = '';
     cache.gifs ||= await api('/stickers/gifs').catch(() => []);
     if (ticket !== ctx?.ticket) return;
     const gifs = cache.gifs.filter(s => !q || s.label.toLowerCase().includes(q));
-    body.innerHTML = `<div class="ep-gif-grid"><button type="button" class="ep-add-tile" data-action="add-gif">${icon('plus')}<span>Свой GIF</span></button>${gifs.map(s => stickerButton(s, 'data-gif')).join('')}</div>${!gifs.length ? `<p class="ep-empty">${q ? 'GIF не найдены' : 'GIF пока нет. Добавьте свой — он сохранится в набор «Мои GIF».'}</p>` : ''}`;
+    body.innerHTML = tx`<div class="ep-gif-grid"><button type="button" class="ep-add-tile" data-action="add-gif">${icon('plus')}<span>Свой GIF</span></button>${gifs.map(s => stickerButton(s, 'data-gif')).join('')}</div>${!gifs.length ? `<p class="ep-empty">${q ? tr('GIF не найдены') : tr('GIF пока нет. Добавьте свой — он сохранится в набор «Мои GIF».')}</p>` : ''}`;
     return;
   }
   // Stickers
-  body.innerHTML = '<div class="ep-loading" aria-label="Загрузка"></div>';
+  body.innerHTML = tr('<div class="ep-loading" aria-label="Загрузка"></div>');
   const [recent, favs, packs] = await Promise.all([api('/stickers/recent').catch(() => []), favorites().catch(() => []), loadPacks().catch(() => [])]);
   const stickerPacks = packs.filter(p => p.kind !== 'emoji');
   const lists = await Promise.all(stickerPacks.map(p => packItems(p.id)));
@@ -152,21 +153,21 @@ async function render(query) {
   const me = ctx.state.user.id, match = s => !q || s.label.toLowerCase().includes(q);
   let html = '';
   const r = recent.filter(match).slice(0, 16), f = favs.filter(match);
-  if (r.length) html += section('recent', 'Недавние', `<div class="ep-sticker-grid">${r.map(s => stickerButton(s)).join('')}</div>`);
-  if (f.length) html += section('favorites', 'Избранные', `<div class="ep-sticker-grid">${f.map(s => stickerButton(s)).join('')}</div>`);
+  if (r.length) html += section('recent', tr('Недавние'), `<div class="ep-sticker-grid">${r.map(s => stickerButton(s)).join('')}</div>`);
+  if (f.length) html += section('favorites', tr('Избранные'), `<div class="ep-sticker-grid">${f.map(s => stickerButton(s)).join('')}</div>`);
   stickerPacks.forEach((p, i) => {
     const items = lists[i].filter(match), own = p.author === me;
     if (!items.length && (q || !own)) return;
-    html += section('pack-' + p.id, p.title, `<div class="ep-sticker-grid">${items.map(s => stickerButton(s)).join('')}${own && !q ? `<button type="button" class="ep-add-tile" data-add-to="${esc(p.id)}" data-kind="${esc(p.kind)}">${icon('plus')}<span>Добавить</span></button>` : ''}</div>`, `<button type="button" class="ep-link" data-open-pack="${esc(p.id)}">${own ? 'Управлять' : 'Набор'}</button>`);
+    html += section('pack-' + p.id, p.title, `<div class="ep-sticker-grid">${items.map(s => stickerButton(s)).join('')}${own && !q ? tx`<button type="button" class="ep-add-tile" data-add-to="${esc(p.id)}" data-kind="${esc(p.kind)}">${icon('plus')}<span>Добавить</span></button>` : ''}</div>`, `<button type="button" class="ep-link" data-open-pack="${esc(p.id)}">${own ? tr('Управлять') : tr('Набор')}</button>`);
   });
   let catalog = [];
   if (q || !stickerPacks.length) catalog = (await api('/packs?q=' + encodeURIComponent(q)).catch(() => [])).filter(p => p.kind !== 'emoji' && !p.installed && p.author !== me).slice(0, 8);
   if (ticket !== ctx?.ticket) return;
-  if (catalog.length) html += section('catalog', q ? 'В каталоге' : 'Популярные наборы', `<div class="ep-pack-list">${catalog.map(p => `<div class="ep-pack-card"><button type="button" class="ep-pack-open" data-open-pack="${esc(p.id)}"><span class="ep-pack-cover">${coverImg(p)}</span><span><b>${esc(p.title)}</b><small>${p.count} стикеров</small></span></button><button type="button" class="primary ep-install" data-install="${esc(p.id)}">Добавить</button></div>`).join('')}</div>`);
-  if (!html) html = `<p class="ep-empty">${q ? 'Ничего не найдено' : 'Здесь появятся ваши стикеры'}</p>`;
-  html += `<div class="ep-footer"><button type="button" class="secondary" data-action="create">${icon('plus')} Новый набор</button><button type="button" class="secondary" data-action="catalog">${icon('image')} Все наборы</button></div>`;
+  if (catalog.length) html += section('catalog', q ? tr('В каталоге') : tr('Популярные наборы'), `<div class="ep-pack-list">${catalog.map(p => tx`<div class="ep-pack-card"><button type="button" class="ep-pack-open" data-open-pack="${esc(p.id)}"><span class="ep-pack-cover">${coverImg(p)}</span><span><b>${esc(p.title)}</b><small>${p.count} стикеров</small></span></button><button type="button" class="primary ep-install" data-install="${esc(p.id)}">Добавить</button></div>`).join('')}</div>`);
+  if (!html) html = `<p class="ep-empty">${q ? tr('Ничего не найдено') : tr('Здесь появятся ваши стикеры')}</p>`;
+  html += tx`<div class="ep-footer"><button type="button" class="secondary" data-action="create">${icon('plus')} Новый набор</button><button type="button" class="secondary" data-action="catalog">${icon('image')} Все наборы</button></div>`;
   body.innerHTML = html;
-  strip.innerHTML = (r.length ? stripItem('recent', 'Недавние', icon('clock')) : '') + (f.length ? stripItem('favorites', 'Избранные', icon('star')) : '') + stickerPacks.map(p => stripItem('pack-' + p.id, p.title, coverImg(p))).join('') + `<button type="button" class="ep-strip-item" data-strip-action="create" title="Новый набор" aria-label="Новый набор">${icon('plus')}</button><button type="button" class="ep-strip-item" data-strip-action="catalog" title="Все наборы" aria-label="Все наборы">${icon('settings')}</button>`;
+  strip.innerHTML = (r.length ? stripItem('recent', tr('Недавние'), icon('clock')) : '') + (f.length ? stripItem('favorites', tr('Избранные'), icon('star')) : '') + stickerPacks.map(p => stripItem('pack-' + p.id, p.title, coverImg(p))).join('') + tx`<button type="button" class="ep-strip-item" data-strip-action="create" title="Новый набор" aria-label="Новый набор">${icon('plus')}</button><button type="button" class="ep-strip-item" data-strip-action="catalog" title="Все наборы" aria-label="Все наборы">${icon('settings')}</button>`;
   spy();
 }
 
@@ -190,7 +191,7 @@ function insert(text) {
 }
 async function sendSticker(id, button) {
   const {state} = ctx;
-  if (!state.chat) { toast('Откройте чат'); return; }
+  if (!state.chat) { toast(tr('Откройте чат')); return; }
   button?.classList.remove('sent'); void button?.offsetWidth; button?.classList.add('sent');
   if (state.sendSticker) await state.sendSticker(id); else await api('/stickers/send', 'POST', {chat: state.chat, sticker: id, clientId: crypto.randomUUID()});
   navigator.vibrate?.(8);
@@ -202,12 +203,12 @@ function onBodyClick(e) {
   if (b.dataset.emoji) { insert(b.dataset.emoji); const recent = state.settings.recentEmoji || []; state.settings.recentEmoji = [b.dataset.emoji, ...recent.filter(v => v !== b.dataset.emoji)].slice(0, 32); queueSave(); return; }
   if (b.dataset.customEmoji) { insert(':ce[' + b.dataset.customEmoji + ']'); return; }
   if (b.dataset.sticker || b.dataset.gif) { guard(() => sendSticker(b.dataset.sticker || b.dataset.gif, b))(); return; }
-  if (b.dataset.install) { guard(async () => { b.disabled = true; await api('/packs/' + b.dataset.install + '/install', 'POST', {}); invalidate(); toast('Набор добавлен'); await render(panel?.querySelector('#ep-search').value || ''); })(); return; }
+  if (b.dataset.install) { guard(async () => { b.disabled = true; await api('/packs/' + b.dataset.install + '/install', 'POST', {}); invalidate(); toast(tr('Набор добавлен')); await render(panel?.querySelector('#ep-search').value || ''); })(); return; }
   if (b.dataset.openPack) { closeEmojiPanel(); guard(() => stickerPanel(state, save, async () => invalidate(), {pack: b.dataset.openPack}))(); return; }
   if (b.dataset.addTo) { guard(() => studio({id: b.dataset.addTo, kind: b.dataset.kind}, refreshAfterEdit))(); return; }
   if (b.dataset.action === 'create') { createForm(); return; }
   if (b.dataset.action === 'catalog') { closeEmojiPanel(); guard(() => stickerPanel(state, save, async () => invalidate()))(); return; }
-  if (b.dataset.action === 'add-gif') guard(async () => { const packs = await api('/packs?mode=mine'); let pack = packs.find(p => p.title === 'Мои GIF'); if (!pack) pack = {...await api('/packs', 'POST', {title: 'Мои GIF'}), kind: 'sticker'}; studio(pack, async () => { cache.gifs = null; await refreshAfterEdit(); }); })();
+  if (b.dataset.action === 'add-gif') guard(async () => { const packs = await api('/packs?mode=mine'); let pack = packs.find(p => p.title === tr('Мои GIF')); if (!pack) pack = {...await api('/packs', 'POST', {title: tr('Мои GIF')}), kind: 'sticker'}; studio(pack, async () => { cache.gifs = null; await refreshAfterEdit(); }); })();
 }
 async function refreshAfterEdit() { invalidate(); if (panel) await render(''); }
 
@@ -215,7 +216,7 @@ async function refreshAfterEdit() { invalidate(); if (panel) await render(''); }
 function createForm() {
   if (!panel) return;
   const body = panel.querySelector('#ep-body');
-  body.innerHTML = `<form class="ep-create" id="ep-create"><h4>Новый набор</h4><input name="title" required maxlength="80" placeholder="Название, например «Мои коты»" aria-label="Название набора"><div class="ep-kind" role="radiogroup" aria-label="Тип набора"><label><input type="radio" name="kind" value="sticker" checked><span>Стикеры</span></label><label><input type="radio" name="kind" value="emoji"><span>Эмодзи</span></label></div><button class="primary" type="submit">${icon('plus')} Создать и добавить первый</button><button class="secondary" type="button" id="ep-create-cancel">Отмена</button></form>`;
+  body.innerHTML = tx`<form class="ep-create" id="ep-create"><h4>Новый набор</h4><input name="title" required maxlength="80" placeholder="Название, например «Мои коты»" aria-label="Название набора"><div class="ep-kind" role="radiogroup" aria-label="Тип набора"><label><input type="radio" name="kind" value="sticker" checked><span>Стикеры</span></label><label><input type="radio" name="kind" value="emoji"><span>Эмодзи</span></label></div><button class="primary" type="submit">${icon('plus')} Создать и добавить первый</button><button class="secondary" type="button" id="ep-create-cancel">Отмена</button></form>`;
   panel.querySelector('.ep-strip').innerHTML = '';
   const form = body.querySelector('#ep-create');
   form.title.focus();
@@ -224,7 +225,7 @@ function createForm() {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(form)), button = form.querySelector('[type=submit]');
     button.disabled = true;
-    try { const {id} = await api('/packs', 'POST', data); invalidate(); toast('Набор создан'); studio({id, kind: data.kind}, refreshAfterEdit); await render(''); }
+    try { const {id} = await api('/packs', 'POST', data); invalidate(); toast(tr('Набор создан')); studio({id, kind: data.kind}, refreshAfterEdit); await render(''); }
     finally { button.disabled = false; }
   });
 }
@@ -243,9 +244,9 @@ export async function showStickerPreview(state, sticker, {fromChat = false} = {}
   overlay.className = 'sticker-peek-overlay';
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
-  overlay.setAttribute('aria-label', 'Стикер: ' + (sticker.label || ''));
+  overlay.setAttribute('aria-label', tr('Стикер: ') + (sticker.label || ''));
   const src = accountURL(sticker.url || sticker.poster || '');
-  overlay.innerHTML = `<div class="sticker-peek-card"><img src="${esc(src)}" alt="${esc(sticker.label || 'Стикер')}"><p>${esc(sticker.label || '')}</p><div class="sticker-peek-actions">${state.chat ? `<button type="button" class="primary" data-peek="send">${icon('send')} Отправить</button>` : ''}<button type="button" class="secondary" data-peek="favorite">${icon('star')} <span>${isFavorite ? 'Убрать из избранного' : 'В избранное'}</span></button>${sticker.pack_id || !fromChat ? `<button type="button" class="secondary" data-peek="pack">${icon('image')} Весь набор</button>` : ''}</div></div>`;
+  overlay.innerHTML = `<div class="sticker-peek-card"><img src="${esc(src)}" alt="${esc(sticker.label || tr('Стикер'))}"><p>${esc(sticker.label || '')}</p><div class="sticker-peek-actions">${state.chat ? tx`<button type="button" class="primary" data-peek="send">${icon('send')} Отправить</button>` : ''}<button type="button" class="secondary" data-peek="favorite">${icon('star')} <span>${isFavorite ? tr('Убрать из избранного') : tr('В избранное')}</span></button>${sticker.pack_id || !fromChat ? tx`<button type="button" class="secondary" data-peek="pack">${icon('image')} Весь набор</button>` : ''}</div></div>`;
   document.body.append(overlay);
   const close = () => { overlay.classList.add('closing'); document.removeEventListener('keydown', key, true); setTimeout(() => overlay.remove(), 150); };
   const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
@@ -257,15 +258,15 @@ export async function showStickerPreview(state, sticker, {fromChat = false} = {}
     const button = e.currentTarget;
     await api('/stickers/favorites', isFavorite ? 'DELETE' : 'POST', {id: sticker.id});
     isFavorite = !isFavorite; cache.favorites = null;
-    button.querySelector('span').textContent = isFavorite ? 'Убрать из избранного' : 'В избранное';
-    toast(isFavorite ? 'Добавлено в избранные стикеры' : 'Убрано из избранного');
+    button.querySelector('span').textContent = isFavorite ? tr('Убрать из избранного') : tr('В избранное');
+    toast(isFavorite ? tr('Добавлено в избранные стикеры') : tr('Убрано из избранного'));
     if (panel && ctx?.tab === 'stickers') render(panel.querySelector('#ep-search').value || '');
   }));
   overlay.querySelector('[data-peek=pack]')?.addEventListener('click', guard(async () => {
     close();
     let pack = sticker.pack_id;
     if (!pack) { const all = await loadPacks(); for (const p of all) if ((await packItems(p.id)).some(s => s.id === sticker.id)) { pack = p.id; break; } }
-    if (!pack) { toast('Набор недоступен'); return; }
+    if (!pack) { toast(tr('Набор недоступен')); return; }
     closeEmojiPanel();
     await stickerPanel(state, ctx?.save || (async () => {}), async () => invalidate(), {pack});
   }));
@@ -279,7 +280,7 @@ export function setupStickerSuggestions(state, save) {
   ctx ||= {state, save};
   const bar = document.createElement('div');
   bar.className = 'sticker-suggest';
-  bar.setAttribute('aria-label', 'Подходящие стикеры');
+  bar.setAttribute('aria-label', tr('Подходящие стикеры'));
   bar.hidden = true;
   wrap.prepend(bar);
   let timer, revision = 0, dismissed = '';
@@ -302,7 +303,7 @@ export function setupStickerSuggestions(state, save) {
         if (ticket !== revision || !bar.isConnected) return;
         const seen = new Set(), items = [...local, ...remote].filter(s => !seen.has(s.id) && seen.add(s.id)).slice(0, 10);
         if (!items.length) { hide(); return; }
-        bar.innerHTML = items.map(s => stickerButton(s, 'data-suggestion')).join('') + `<button type="button" class="sticker-suggest-close" aria-label="Скрыть подсказки">${icon('close')}</button>`;
+        bar.innerHTML = items.map(s => stickerButton(s, 'data-suggestion')).join('') + tx`<button type="button" class="sticker-suggest-close" aria-label="Скрыть подсказки">${icon('close')}</button>`;
         bar.hidden = false;
         bar.querySelector('.sticker-suggest-close').onclick = () => { dismissed = input.value.trim(); hide(); };
         bar.querySelectorAll('[data-suggestion]').forEach(b => b.onclick = guard(async () => {

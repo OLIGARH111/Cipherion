@@ -1,9 +1,10 @@
 // Chat export to JSON or a standalone HTML page. It runs on the device: encrypted
 // messages are decrypted here, so the server never sees the exported text.
+import {t as tr,tx} from './i18n.js';
 import {$,esc,api,modal,guard,toast} from './ui.js';
 import {richText,plainText} from './rich-text.js';
 
-const kinds={photo:'Фото',video:'Видео',file:'Файл',voice:'Голосовое сообщение',round:'Видеосообщение',poll:'Опрос',sticker:'Стикер',location:'Геопозиция',treat:'Игра'};
+const kinds={photo:tr('Фото'),video:tr('Видео'),file:tr('Файл'),voice:tr('Голосовое сообщение'),round:tr('Видеосообщение'),poll:tr('Опрос'),sticker:tr('Стикер'),location:tr('Геопозиция'),treat:tr('Игра')};
 const stamp=t=>new Date(t).toLocaleString('ru',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
 
 async function history(chat,progress){
@@ -30,10 +31,10 @@ function record(m,names){
 function page(chat,list,names){
   const body=list.map(m=>{
     const extra=m.media?`<div class="att">📎 ${esc(m.file?.n||m.media.name)}</div>`:m.kind==='location'?(()=>{try{const p=JSON.parse(m.body);return `<div class="att">📍 <a href="https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=16/${p.lat}/${p.lng}">${p.lat}, ${p.lng}</a></div>`;}catch{return '';}})():m.poll?`<ul class="poll">${m.poll.options.map((o,i)=>`<li>${m.poll.checklist&&(m.poll.done||[]).some(d=>d.item===i)?'☑':'☐'} ${esc(o)}</li>`).join('')}</ul>`:'';
-    const text=m.kind==='location'?'':m.kind==='sticker'?'[Стикер]':richText(m.body||'');
-    return `<article><header><b>${esc(names(m))}</b><time>${esc(stamp(m.created))}</time></header>${m.forwarded?`<div class="fwd">Переслано от ${esc(m.forwarded)}</div>`:''}${text?`<div class="text">${text}</div>`:''}${extra}</article>`;
+    const text=m.kind==='location'?'':m.kind==='sticker'?tr('[Стикер]'):richText(m.body||'');
+    return `<article><header><b>${esc(names(m))}</b><time>${esc(stamp(m.created))}</time></header>${m.forwarded?tx`<div class="fwd">Переслано от ${esc(m.forwarded)}</div>`:''}${text?`<div class="text">${text}</div>`:''}${extra}</article>`;
   }).join('\n');
-  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(chat.title)} — экспорт Cipherion</title><style>
+  return tx`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(chat.title)} — экспорт Cipherion</title><style>
 :root{--bg:#f4f6f5;--card:#fff;--text:#14201b;--muted:#6b7a74;--accent:#1f8f6a}@media(prefers-color-scheme:dark){:root{--bg:#0d1512;--card:#16211d;--text:#e7f1ed;--muted:#8fa39b;--accent:#4cc79c}}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:760px;margin:auto;padding:24px 16px}h1{font-size:22px;margin:0 0 4px}p.meta{color:var(--muted);margin:0 0 20px}
 article{background:var(--card);border-radius:14px;padding:10px 14px;margin:8px 0}article header{display:flex;justify-content:space-between;gap:12px;font-size:13px}article time{color:var(--muted)}.text{white-space:pre-wrap;overflow-wrap:anywhere}.fwd,.att{color:var(--muted);font-size:13px}a{color:var(--accent)}code,pre{font-family:ui-monospace,monospace;background:#8882;border-radius:6px;padding:1px 4px}pre{padding:8px;overflow:auto}.spoiler{background:var(--muted);color:transparent;border-radius:4px}.spoiler:hover{color:inherit;background:none}.mention{color:var(--accent)}.poll{margin:4px 0;padding-left:18px}
@@ -42,16 +43,16 @@ article{background:var(--card);border-radius:14px;padding:10px 14px;margin:8px 0
 function download(name,type,text){const url=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);}
 
 export function exportDialog(chat,state){
-  modal('Экспорт чата',`<p class="note">Файл собирается на этом устройстве: зашифрованные сообщения расшифровываются здесь и не уходят на сервер. Медиафайлы в экспорт не входят — только их названия.</p><div class="stack"><button class="primary" data-export="html">Страница HTML</button><button class="secondary" data-export="json">Данные JSON</button><p class="muted" id="export-progress" aria-live="polite"></p></div>`);
+  modal(tr('Экспорт чата'),tr(tx`<p class="note">Файл собирается на этом устройстве: зашифрованные сообщения расшифровываются здесь и не уходят на сервер. Медиафайлы в экспорт не входят — только их названия.</p><div class="stack"><button class="primary" data-export="html">Страница HTML</button><button class="secondary" data-export="json">Данные JSON</button><p class="muted" id="export-progress" aria-live="polite"></p></div>`));
   document.querySelectorAll('[data-export]').forEach(b=>b.onclick=guard(async()=>{
     document.querySelectorAll('[data-export]').forEach(x=>x.disabled=true);
     try{
-      const list=await history(chat.id,n=>{const el=$('#export-progress');if(el)el.textContent=`Загружено сообщений: ${n}`;});
-      const names=m=>m.user_id===state.user.id?state.user.name:chat.members.find(p=>p.user_id===m.user_id)?.name||m.author?.name||'Участник';
+      const list=await history(chat.id,n=>{const el=$('#export-progress');if(el)el.textContent=tx`Загружено сообщений: ${n}`;});
+      const names=m=>m.user_id===state.user.id?state.user.name:chat.members.find(p=>p.user_id===m.user_id)?.name||m.author?.name||tr('Участник');
       const base=(chat.title||'chat').replace(/[\\/:*?"<>|]+/g,'').slice(0,60)||'chat',date=new Date().toISOString().slice(0,10);
       if(b.dataset.export==='json')download(`${base}-${date}.json`,'application/json',JSON.stringify({chat:{id:chat.id,title:chat.title,type:chat.kind},exported:new Date().toISOString(),messages:list.map(m=>record(m,names))},null,2));
       else download(`${base}-${date}.html`,'text/html',page(chat,list,names));
-      toast(`Экспортировано сообщений: ${list.length}`);$('#modal').close();
+      toast(tx`Экспортировано сообщений: ${list.length}`);$('#modal').close();
     }finally{document.querySelectorAll('[data-export]').forEach(x=>x.disabled=false);}
   }));
 }

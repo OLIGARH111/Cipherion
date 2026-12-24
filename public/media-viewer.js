@@ -2,6 +2,7 @@
 // round glass buttons, the author and date in a pill at the top, the caption and a toolbar
 // at the bottom. Swipe sideways between the chat's media, swipe down to close, double tap
 // or pinch to zoom, a single tap hides the controls.
+import {t as tr,tx} from './i18n.js';
 import {esc,icon,toast} from './ui.js';
 
 const calm=()=>!!globalThis.matchMedia?.('(prefers-reduced-motion:reduce)')?.matches||document.body.classList.contains('no-motion');
@@ -23,10 +24,10 @@ export function openMediaViewer(items,options={}){
   const locked=!!options.locked;
   const root=document.createElement('div');
   root.className='media-viewer'+(locked?' mv-locked':'');
-  root.tabIndex=-1;root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label','Просмотр медиа');
-  root.innerHTML=`<header class="mv-top">${glass('back','Закрыть','data-mv="close"')}<div class="mv-title"><strong></strong><small></small></div>${glass('more','Ещё','data-mv="more" aria-haspopup="menu"')}</header>
+  root.tabIndex=-1;root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label',tr('Просмотр медиа'));
+  root.innerHTML=`<header class="mv-top">${glass('back',tr('Закрыть'),'data-mv="close"')}<div class="mv-title"><strong></strong><small></small></div>${glass('more',tr('Ещё'),'data-mv="more" aria-haspopup="menu"')}</header>
 <div class="mv-stage"><div class="mv-track"></div></div>
-<footer class="mv-bottom"><p class="mv-caption" hidden></p><div class="mv-bar">${locked?'<span class="mv-spacer"></span>':glass('share','Поделиться','data-mv="share"')}<div class="mv-pill">${options.onReply?glass('reply','Ответить','data-mv="reply"'):''}${locked?'':glass('download','Сохранить','data-mv="save"')}<span class="mv-counter" aria-live="polite"></span></div>${glass('trash','Удалить','data-mv="delete"')}</div></footer>
+<footer class="mv-bottom"><p class="mv-caption" hidden></p><div class="mv-bar">${locked?'<span class="mv-spacer"></span>':glass('share',tr('Поделиться'),'data-mv="share"')}<div class="mv-pill">${options.onReply?glass('reply',tr('Ответить'),'data-mv="reply"'):''}${locked?'':glass('download',tr('Сохранить'),'data-mv="save"')}<span class="mv-counter" aria-live="polite"></span></div>${glass('trash',tr('Удалить'),'data-mv="delete"')}</div></footer>
 <div class="mv-menu" role="menu" hidden></div>`;
   const $=s=>root.querySelector(s),track=$('.mv-track'),stage=$('.mv-stage');
   const opener=document.activeElement;
@@ -37,7 +38,7 @@ export function openMediaViewer(items,options={}){
   function slide(i){
     if(slides.has(i))return slides.get(i);
     const item=items[i],el=document.createElement('div');el.className='mv-slide';
-    el.innerHTML=item.kind==='video'?`<video playsinline controls preload="metadata"${locked?' controlslist="nodownload noremoteplayback" disablepictureinpicture':''}></video>`:`<img alt="${esc(item.name||'Фотография')}" draggable="false">`;
+    el.innerHTML=item.kind==='video'?`<video playsinline controls preload="metadata"${locked?' controlslist="nodownload noremoteplayback" disablepictureinpicture':''}></video>`:`<img alt="${esc(item.name||tr('Фотография'))}" draggable="false">`;
     el.insertAdjacentHTML('beforeend','<span class="mv-spinner" aria-hidden="true"></span>');
     const media=el.firstElementChild;
     media.addEventListener(item.kind==='video'?'loadedmetadata':'load',()=>el.classList.add('ready'),{once:true});
@@ -49,7 +50,7 @@ export function openMediaViewer(items,options={}){
   function load(i){
     if(i<0||i>=items.length||started.has(i))return;started.add(i);
     const item=items[i],el=slide(i),media=el.firstElementChild;
-    Promise.resolve(item.source).then(url=>{item.url=url;media.src=url;}).catch(()=>{el.classList.add('failed');el.querySelector('.mv-spinner').replaceWith(Object.assign(document.createElement('p'),{className:'mv-error',textContent:'Не удалось загрузить'}));});
+    Promise.resolve(item.source).then(url=>{item.url=url;media.src=url;}).catch(()=>{el.classList.add('failed');el.querySelector('.mv-spinner').replaceWith(Object.assign(document.createElement('p'),{className:'mv-error',textContent:tr('Не удалось загрузить')}));});
   }
   const media=()=>slide(index).firstElementChild;
   function layout(animate){
@@ -66,7 +67,7 @@ export function openMediaViewer(items,options={}){
     $('.mv-title strong').textContent=item.author||'';
     $('.mv-title small').textContent=item.created?dateLabel(item.created)+' · '+timeLabel(item.created):'';
     const caption=$('.mv-caption');caption.textContent=item.caption||'';caption.hidden=!item.caption;
-    $('.mv-counter').textContent=items.length>1?`${index+1} из ${items.length}`:'';
+    $('.mv-counter').textContent=items.length>1?tx`${index+1} из ${items.length}`:'';
     $('[data-mv="delete"]').hidden=!options.canDelete?.(item);
     root.classList.toggle('is-video',item.kind==='video');
     if(item.kind==='video'){const v=media();v.play?.().catch(()=>{});}
@@ -104,11 +105,11 @@ export function openMediaViewer(items,options={}){
   function closeMenu(){menu.hidden=true;$('[data-mv="more"]').setAttribute('aria-expanded','false');}
   function openMenu(){
     const item=items[index],rows=[];
-    if(options.onShow)rows.push(['show','chat','Показать в чате']);
-    if(!locked&&options.onForward)rows.push(['forward','forward','Переслать']);
-    if(!locked)rows.push(['save','download','Сохранить на устройство']);
-    if(item.caption&&!locked)rows.push(['copy','copy','Копировать подпись']);
-    if(options.canDelete?.(item))rows.push(['delete','trash','Удалить']);
+    if(options.onShow)rows.push(['show','chat',tr('Показать в чате')]);
+    if(!locked&&options.onForward)rows.push(['forward','forward',tr('Переслать')]);
+    if(!locked)rows.push(['save','download',tr('Сохранить на устройство')]);
+    if(item.caption&&!locked)rows.push(['copy','copy',tr('Копировать подпись')]);
+    if(options.canDelete?.(item))rows.push(['delete','trash',tr('Удалить')]);
     menu.innerHTML=rows.map(([a,ic,label])=>`<button type="button" role="menuitem" data-mv="${a}"${a==='delete'?' data-danger':''}>${icon(ic)}<span>${esc(label)}</span></button>`).join('');
     menu.hidden=false;$('[data-mv="more"]').setAttribute('aria-expanded','true');menu.querySelector('button')?.focus();
   }
@@ -120,19 +121,19 @@ export function openMediaViewer(items,options={}){
       if(action==='more')return menu.hidden?openMenu():closeMenu();
       closeMenu();
       if(action==='share')await share(item);
-      else if(action==='save'){await save(item);toast('Сохранено');}
-      else if(action==='copy'){await navigator.clipboard.writeText(item.caption);toast('Подпись скопирована');}
+      else if(action==='save'){await save(item);toast(tr('Сохранено'));}
+      else if(action==='copy'){await navigator.clipboard.writeText(item.caption);toast(tr('Подпись скопирована'));}
       else if(action==='reply'){close();options.onReply(item);}
       else if(action==='forward'){close();options.onForward(item);}
       else if(action==='show'){close();options.onShow(item);}
       else if(action==='delete'){
-        if(!confirm(item.kind==='video'?'Удалить это видео для всех участников?':'Удалить эту фотографию для всех участников?'))return;
+        if(!confirm(item.kind==='video'?tr('Удалить это видео для всех участников?'):tr('Удалить эту фотографию для всех участников?')))return;
         await options.onDelete(item);
         slides.forEach(el=>el.querySelector('video')?.pause());slides.clear();started.clear();items.splice(index,1);
         if(!items.length)return close();
         show(Math.min(index,items.length-1),false);
       }
-    }catch(e){toast(e?.message||'Не получилось');}
+    }catch(e){toast(e?.message||tr('Не получилось'));}
   }
   root.addEventListener('click',e=>{
     const b=e.target.closest('[data-mv]');if(b){e.stopPropagation();act(b.dataset.mv);return;}

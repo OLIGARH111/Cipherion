@@ -1,11 +1,12 @@
 // Cipherion — full-screen effects: send effects (confetti, hearts, fire, fireworks) and the
 // burst of a big emoji. One <canvas> above the page, drawn only while an effect plays.
 // Everything is skipped when the system or the app asks for less motion.
+import {t as tr,tx} from './i18n.js';
 export const EFFECTS=[
-  {id:'confetti',emoji:'🎉',label:'Конфетти'},
-  {id:'hearts',emoji:'❤️',label:'Сердца'},
-  {id:'fire',emoji:'🔥',label:'Огонь'},
-  {id:'fireworks',emoji:'🎆',label:'Салют'}
+  {id:'confetti',emoji:'🎉',label:tr('Конфетти')},
+  {id:'hearts',emoji:'❤️',label:tr('Сердца')},
+  {id:'fire',emoji:'🔥',label:tr('Огонь')},
+  {id:'fireworks',emoji:'🎆',label:tr('Салют')}
 ];
 export const effectIds=EFFECTS.map(e=>e.id);
 // jsdom (tests) and very old browsers have neither CSS.escape nor element.animate.
@@ -111,7 +112,7 @@ export function bindEffectPicker(button,{canUse,send,popover,closePopover}){
   let timer=0,fired=false,startX=0,startY=0;
   const open=()=>{
     if(!canUse())return;fired=true;navigator.vibrate?.(12);
-    const el=popover({anchor:button,align:'end',className:'fx-picker',label:'Отправить с эффектом',html:`<div class="fx-picker-title">Отправить с эффектом</div><div class="fx-picker-grid">${EFFECTS.map(e=>`<button type="button" role="menuitem" class="fx-pick" data-fx="${e.id}"><span class="fx-pick-emoji" aria-hidden="true">${e.emoji}</span><span>${e.label}</span></button>`).join('')}</div>`});
+    const el=popover({anchor:button,align:'end',className:'fx-picker',label:tr('Отправить с эффектом'),html:tx`<div class="fx-picker-title">Отправить с эффектом</div><div class="fx-picker-grid">${EFFECTS.map(e=>`<button type="button" role="menuitem" class="fx-pick" data-fx="${e.id}"><span class="fx-pick-emoji" aria-hidden="true">${e.emoji}</span><span>${e.label}</span></button>`).join('')}</div>`});
     el?.querySelectorAll('[data-fx]').forEach(b=>{
       b.onpointerenter=()=>b.classList.add('hover');b.onpointerleave=()=>b.classList.remove('hover');
       b.onclick=()=>{closePopover();send(b.dataset.fx);};

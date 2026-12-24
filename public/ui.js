@@ -1,3 +1,4 @@
+import {t as tr,tx,locale,language} from './i18n.js';
 import {activeAccount,accountFetch,accountURL,accountEpoch} from './account-context.js';
 import {vipBadgeValue,vipBadgeText,isCustomBadge} from './vip-badges.js';
 import {makePreview} from './media-compress.js';
@@ -39,9 +40,9 @@ if(typeof MutationObserver==='function'&&typeof document!=='undefined'){
   if(document.body)start();else document.addEventListener('DOMContentLoaded',start,{once:true});
 }
 // Adaptive emoji: any sticker drawn as a one-colour shape (with its inner details kept) in the current text colour.
-export function adaptiveEmoji(id,extra=''){const src=accountURL('/api/stickers/'+encodeURIComponent(id)+'/file?poster=1');return `<span class="adaptive-emoji ${extra}" role="img" aria-label="Адаптивный эмодзи" style="--ae:url('${esc(src)}')"></span>`;}
+export function adaptiveEmoji(id,extra=''){const src=accountURL('/api/stickers/'+encodeURIComponent(id)+'/file?poster=1');return tx`<span class="adaptive-emoji ${extra}" role="img" aria-label="Адаптивный эмодзи" style="--ae:url('${esc(src)}')"></span>`;}
 // Blue check for official and verified accounts, shown before the VIP mark.
-export function verifiedBadge(user){if(user?.verified!==true)return '';const label=user.official?'Официальный аккаунт Cipherion':user.chat==='channel'?'Подтверждённый канал':user.chat==='group'?'Подтверждённая группа':user.bot?'Подтверждённый бот':'Подтверждённый аккаунт';return `<span class="verified-badge" title="${label}" aria-label="${label}" role="img"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="vb-seal" d="M12 1.6l2.6 1.9 3.2-.1 1 3.1 2.6 1.9-1 3.1 1 3.1-2.6 1.9-1 3.1-3.2-.1L12 22.4l-2.6-1.9-3.2.1-1-3.1-2.6-1.9 1-3.1-1-3.1 2.6-1.9 1-3.1 3.2.1z"/><path class="vb-tick" d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;}
+export function verifiedBadge(user){if(user?.verified!==true)return '';const label=user.official?tr('Официальный аккаунт Cipherion'):user.chat==='channel'?tr('Подтверждённый канал'):user.chat==='group'?tr('Подтверждённая группа'):user.bot?tr('Подтверждённый бот'):tr('Подтверждённый аккаунт');return `<span class="verified-badge" title="${label}" aria-label="${label}" role="img"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="vb-seal" d="M12 1.6l2.6 1.9 3.2-.1 1 3.1 2.6 1.9-1 3.1 1 3.1-2.6 1.9-1 3.1-3.2-.1L12 22.4l-2.6-1.9-3.2.1-1-3.1-2.6-1.9 1-3.1-1-3.1 2.6-1.9 1-3.1 3.2.1z"/><path class="vb-tick" d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;}
 export function vipBadge(user){return verifiedBadge(user)+vipOnly(user);}
 function vipOnly(user){if(user?.vip!==true)return '';const value=vipBadgeValue(user.vipBadge||user.profile?.badge);const custom=isCustomBadge(value),id=custom?value.slice(4,-1):'';const content=!custom?esc(vipBadgeText(value)):value.startsWith(':ae[')?adaptiveEmoji(id,'badge-emoji'):`<img class="custom-emoji badge-emoji" src="${esc(accountURL('/api/stickers/'+id+'/file?poster=1'))}" data-motion="${esc(accountURL('/api/stickers/'+id+'/file'))}" data-poster="${esc(accountURL('/api/stickers/'+id+'/file?poster=1'))}" alt="">`;return `<span class="vip-mark vip-badge${value==='✦'?' vip-text':''}${custom?' vip-custom':''}" title="Cipherion VIP" aria-label="Cipherion VIP">${content}</span>`;}
 export const $ = (q, root = document) => root.querySelector(q);
@@ -96,13 +97,13 @@ export const avatar = (name, media, cls = '') => `<span class="avatar ${cls}" da
 // times, so each format is made once and reused. The output is the same as toLocale*String.
 const formats = new Map();
 export function formatDate(t, options) {
-  const key = JSON.stringify(options);
+  const key = locale() + JSON.stringify(options);
   let format = formats.get(key);
-  if (!format) formats.set(key, format = new Intl.DateTimeFormat('ru', options));
+  if (!format) formats.set(key, format = new Intl.DateTimeFormat(locale(), options));
   return format.format(new Date(t));
 }
 export const time = t => formatDate(t, {hour:'2-digit',minute:'2-digit'});
-export function toast(message) { const el=$('#toast'); el.textContent=message; el.classList.add('show'); clearTimeout(toast.timer); toast.timer=setTimeout(()=>el.classList.remove('show'),4500); }
+export function toast(message) { const el=$('#toast'); el.textContent=tr(message); el.classList.add('show'); clearTimeout(toast.timer); toast.timer=setTimeout(()=>el.classList.remove('show'),4500); }
 // A response filter (end-to-end decryption) sees every JSON result before callers do.
 let responseFilter=null;
 export function setResponseFilter(fn){responseFilter=fn;}
@@ -110,7 +111,7 @@ export function setResponseFilter(fn){responseFilter=fn;}
 // or drops the connection. Reads are safe to repeat, so they are retried quietly for about 25 seconds
 // before an error is shown. Errors written by the app itself (JSON with a message) are never retried.
 const RETRY_DELAYS=[700,1500,2500,4000,6000,10000];
-const wait=(ms,signal)=>new Promise((resolve,reject)=>{const timer=setTimeout(resolve,ms);signal?.addEventListener('abort',()=>{clearTimeout(timer);reject(new DOMException('Отменено','AbortError'));},{once:true});});
+const wait=(ms,signal)=>new Promise((resolve,reject)=>{const timer=setTimeout(resolve,ms);signal?.addEventListener('abort',()=>{clearTimeout(timer);reject(new DOMException(tr('Отменено'),'AbortError'));},{once:true});});
 // The last answer to each GET is kept in memory with its ETag. Asking again sends If-None-Match, and
 // an unchanged list (chats, stories, profile) comes back as an empty 304 instead of the whole JSON.
 // The text is kept, not the object, so every caller still gets its own fresh copy.
@@ -120,13 +121,13 @@ async function requestOnce(url,options,account){
   // Reads ask for packed message pages (server/compact-messages.js); unpackMessages restores them.
   const headers=read?{...options?.headers,'X-Cipherion-Compact':'1',...(saved?{'If-None-Match':saved.etag}:{})}:options?.headers;
   const sent=headers?{...options,headers}:options;
-  try{response=await accountFetch(url,sent,account);}catch(error){if(error.name==='AbortError')throw error;throw Object.assign(new Error('Нет соединения с сервером. Проверьте интернет и повторите попытку.'),{transient:true});}
+  try{response=await accountFetch(url,sent,account);}catch(error){if(error.name==='AbortError')throw error;throw Object.assign(new Error(tr('Нет соединения с сервером. Проверьте интернет и повторите попытку.')),{transient:true});}
   if(response.status===304&&saved){answers.delete(key);answers.set(key,saved);return unpackMessages(JSON.parse(saved.text));}
   let result;try{const etag=key&&response.ok&&response.headers?.get?.('ETag');
     if(etag&&typeof response.text==='function'){const text=await response.text();result=JSON.parse(text);
       if(text.length<=ANSWER_BYTES){answers.delete(key);answers.set(key,{etag,text});if(answers.size>ANSWER_LIMIT)answers.delete(answers.keys().next().value);}else answers.delete(key);}
-    else{if(key)answers.delete(key);result=await response.json();}}catch{throw Object.assign(new Error('Сервер временно недоступен. Попробуйте позже.'),{status:response.status>=400?response.status:502,transient:true});}
-  if(!response.ok){const message=typeof result?.error==='string'?result.error:'';throw Object.assign(new Error(message||'Не удалось выполнить действие. Попробуйте позже.'),{status:response.status,need:typeof result?.need==='string'?result.need:undefined,transient:!message&&[502,503,504].includes(response.status)});}
+    else{if(key)answers.delete(key);result=await response.json();}}catch{throw Object.assign(new Error(tr('Сервер временно недоступен. Попробуйте позже.')),{status:response.status>=400?response.status:502,transient:true});}
+  if(!response.ok){const message=typeof result?.error==='string'?result.error:'';throw Object.assign(new Error(message||tr('Не удалось выполнить действие. Попробуйте позже.')),{status:response.status,need:typeof result?.need==='string'?result.need:undefined,transient:!message&&[502,503,504].includes(response.status)});}
   return unpackMessages(result);
 }
 async function requestJSON(url,options,account=activeAccount()) {
@@ -137,11 +138,11 @@ async function requestJSON(url,options,account=activeAccount()) {
     catch(error){
       if(!read||!error.transient||attempt>=RETRY_DELAYS.length||ticket!==accountEpoch())throw error;
       await wait(RETRY_DELAYS[attempt],options?.signal);
-      if(ticket!==accountEpoch())throw new DOMException('Аккаунт переключён','AbortError');
+      if(ticket!==accountEpoch())throw new DOMException(tr('Аккаунт переключён'),'AbortError');
     }
   }
   if(responseFilter)result=await responseFilter(result,account);
-  if(ticket!==accountEpoch())throw new DOMException('Аккаунт переключён','AbortError');return result;
+  if(ticket!==accountEpoch())throw new DOMException(tr('Аккаунт переключён'),'AbortError');return result;
 }
 export async function api(path, method='GET', data, signal, account=activeAccount()) {
   return requestJSON('/api'+path,{method,signal,headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)},account);
@@ -161,12 +162,12 @@ export async function sendMedia(file,account,send){
   }
 }
 export async function upload(file,account=activeAccount()) {
-  const limit=await uploadLimit(account).catch(()=>0);if(limit&&file.size>limit*1024*1024)throw new Error(`Максимальный размер файла — ${limit} МБ`);
+  const limit=await uploadLimit(account).catch(()=>0);if(limit&&file.size>limit*1024*1024)throw new Error(tx`Максимальный размер файла — ${limit} МБ`);
   // A stalled upload on a weak mobile network must not hang forever and block the messages queued after it:
   // give it a minute plus time for a slow (~30 KB/s) link, then fail so the outbox retries.
   const timeout=()=>AbortSignal.timeout?.(60000+Math.ceil(file.size/30)),send=async()=>{
     try{return await requestJSON('/api/media',{method:'POST',signal:timeout(),headers:{'Content-Type':file.type||'application/octet-stream','X-File-Name':encodeURIComponent(file.name||'file')},body:file},account);}
-    catch(error){if(error.name==='TimeoutError')throw Object.assign(new Error('Загрузка идёт слишком долго. Повторим автоматически.'),{transient:true});throw error;}
+    catch(error){if(error.name==='TimeoutError')throw Object.assign(new Error(tr('Загрузка идёт слишком долго. Повторим автоматически.')),{transient:true});throw error;}
   };
   const media=await sendMedia(file,account,send);
   // The preview is uploaded before the message is sent, so other people get it at once. If it fails,
@@ -176,7 +177,7 @@ export async function upload(file,account=activeAccount()) {
   return media;
 }
 export function modal(title, content, wide=false) {
-  const el=$('#modal');el.classList.toggle('wide',wide);el.classList.remove('tgp-modal');el.style.removeProperty('--tgp-bg');el.innerHTML=`<header><div><span class="eyebrow">CIPHERION</span><h2>${esc(title)}</h2></div>${button('close','Закрыть','id="modal-close"')}</header><div class="modal-body">${content}</div>`;
+  const el=$('#modal');el.classList.toggle('wide',wide);el.classList.remove('tgp-modal');el.style.removeProperty('--tgp-bg');el.innerHTML=`<header><div><span class="eyebrow">CIPHERION</span><h2>${esc(tr(title))}</h2></div>${button('close',tr('Закрыть'),'id="modal-close"')}</header><div class="modal-body">${content}</div>`;
   $('#modal-close').onclick=()=>el.close();el.onclick=e=>{if(e.target===el){const r=el.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)el.close();}};if(!el.open)el.showModal();el.scrollTop=0;return el;
 }
 // Profile, group info and settings sections open as a side sheet (full screen on phones).
@@ -207,7 +208,7 @@ export function saveAction(fn) {
 }
 function plural(n,forms){const a=n%10,b=n%100;return forms[b>=11&&b<=14?2:a===1?0:a>=2&&a<=4?1:2];}
 // «в сети» / «был(а) 5 минут назад»; without lastSeen (hidden by privacy) falls back to «был(а) недавно».
-export function lastSeenText(user,at=Date.now()){if(user?.online)return 'в сети';const seen=Number(user?.lastSeen);if(!seen)return 'был(а) недавно';const minutes=Math.max(0,Math.floor((at-seen)/60000));if(minutes<1)return 'был(а) только что';if(minutes<60)return `был(а) ${minutes} ${plural(minutes,['минуту','минуты','минут'])} назад`;const hours=Math.floor(minutes/60);if(hours<24)return `был(а) ${hours} ${plural(hours,['час','часа','часов'])} назад`;const days=Math.floor(hours/24);return `был(а) ${days} ${plural(days,['день','дня','дней'])} назад`;}
-export function peopleCount(n,channel=false){const forms=channel?['подписчик','подписчика','подписчиков']:['участник','участника','участников'];const a=n%10,b=n%100;return `${n} ${forms[b>=11&&b<=14?2:a===1?0:a>=2&&a<=4?1:2]}`;}
+export function lastSeenText(user,at=Date.now()){if(user?.online)return tr('в сети');const seen=Number(user?.lastSeen);if(!seen)return tr('был(а) недавно');const minutes=Math.max(0,Math.floor((at-seen)/60000));if(language()==='en'){if(minutes<1)return 'last seen just now';if(minutes<60)return `last seen ${minutes} minute${minutes===1?'':'s'} ago`;const hours=Math.floor(minutes/60);if(hours<24)return `last seen ${hours} hour${hours===1?'':'s'} ago`;const days=Math.floor(hours/24);return `last seen ${days} day${days===1?'':'s'} ago`;}if(minutes<1)return tr('был(а) только что');if(minutes<60)return tx`был(а) ${minutes} ${plural(minutes,[tr('минуту'),tr('минуты'),tr('минут')])} назад`;const hours=Math.floor(minutes/60);if(hours<24)return tx`был(а) ${hours} ${plural(hours,[tr('час'),tr('часа'),tr('часов')])} назад`;const days=Math.floor(hours/24);return tx`был(а) ${days} ${plural(days,[tr('день'),tr('дня'),tr('дней')])} назад`;}
+export function peopleCount(n,channel=false){if(language()==='en'){const word=channel?(n===1?'subscriber':'subscribers'):(n===1?'member':'members');return `${n} ${word}`;}const forms=channel?[tr('подписчик'),tr('подписчика'),tr('подписчиков')]:[tr('участник'),tr('участника'),tr('участников')];const a=n%10,b=n%100;return `${n} ${forms[b>=11&&b<=14?2:a===1?0:a>=2&&a<=4?1:2]}`;}
 // Lost legacy uploads remain a recoverable UI state, not a broken image.
-if(typeof document!=='undefined')document.addEventListener('error',event=>{const el=event.target;if(!el?.matches?.('img,video,audio')||!el.getAttribute('src')?.startsWith('/api/media/'))return;if(el.parentElement?.classList.contains('avatar')){el.replaceWith(document.createTextNode('?'));return;}const placeholder=document.createElement('span');placeholder.className='media-unavailable';placeholder.textContent='Медиа недоступно';el.replaceWith(placeholder);},true);
+if(typeof document!=='undefined')document.addEventListener('error',event=>{const el=event.target;if(!el?.matches?.('img,video,audio')||!el.getAttribute('src')?.startsWith('/api/media/'))return;if(el.parentElement?.classList.contains('avatar')){el.replaceWith(document.createTextNode('?'));return;}const placeholder=document.createElement('span');placeholder.className='media-unavailable';placeholder.textContent=tr('Медиа недоступно');el.replaceWith(placeholder);},true);

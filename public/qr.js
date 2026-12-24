@@ -1,5 +1,6 @@
 // Small QR code generator (byte mode, error correction level M, versions 1–10), drawn as SVG.
 // Follows ISO/IEC 18004; written here because the page loads no third-party scripts.
+import {t as tr,tx} from './i18n.js';
 const ECC=[10,16,26,18,24,16,18,22,22,26],BLOCKS=[1,1,1,2,2,4,4,4,5,5];
 const ALIGN=[[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50]];
 const mul=(x,y)=>{let z=0;for(let i=7;i>=0;i--){z=(z<<1)^((z>>>7)*0x11d);z^=((y>>>i)&1)*x;}return z;};
@@ -11,7 +12,7 @@ const dataCodewords=v=>Math.floor(rawModules(v)/8)-ECC[v-1]*BLOCKS[v-1];
 export function qrMatrix(text){
   const bytes=[...new TextEncoder().encode(text)];
   let version=1;for(;version<=10;version++){const countBits=version<10?8:16;if(4+countBits+bytes.length*8<=dataCodewords(version)*8)break;}
-  if(version>10)throw new Error('Слишком длинный текст для QR-кода');
+  if(version>10)throw new Error(tr('Слишком длинный текст для QR-кода'));
   const size=version*4+17,countBits=version<10?8:16,capacity=dataCodewords(version)*8;
   const bits=[];const put=(value,n)=>{for(let i=n-1;i>=0;i--)bits.push((value>>>i)&1);};
   put(4,4);put(bytes.length,countBits);for(const b of bytes)put(b,8);
@@ -50,7 +51,7 @@ export function qrMatrix(text){
   apply(best);format(best);
   return modules;
 }
-export function qrSVG(text,{label='QR-код'}={}){
+export function qrSVG(text,{label=tr('QR-код')}={}){
   const m=qrMatrix(text),size=m.length,quiet=4,total=size+quiet*2;
   let path='';m.forEach((row,y)=>row.forEach((dark,x)=>{if(dark)path+=`M${x+quiet} ${y+quiet}h1v1h-1z`;}));
   return `<svg class="qr-code" viewBox="0 0 ${total} ${total}" role="img" aria-label="${label}" shape-rendering="crispEdges"><rect width="${total}" height="${total}" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;

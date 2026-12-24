@@ -2,6 +2,7 @@
 // that looks the same on a phone screen. Re-encoding also drops EXIF metadata such as GPS location.
 // iPhone HEIC photos and pictures with no type are converted too, because the server accepts only JPG/PNG/WebP/GIF.
 // 1600 px at quality 0.8 looks the same on a phone screen and is about half the bytes of 2048-2160 px.
+import {t as tr,tx} from './i18n.js';
 const MAX_SIDE=1600,QUALITY=0.8,SKIP_BELOW=200*1024;
 const accepted=new Set(['image/jpeg','image/png','image/webp']);
 
@@ -22,7 +23,7 @@ export async function compressPhoto(file){
   if(!w||!h){
     if(accepted.has(file.type))return file;
     if(accepted.has(type))return new File([file],file.name||'photo',{type});
-    throw Object.assign(new Error('Не удалось открыть фото. Выберите снимок в формате JPG или PNG.'),{status:400});
+    throw Object.assign(new Error(tr('Не удалось открыть фото. Выберите снимок в формате JPG или PNG.')),{status:400});
   }
   try{
     const scale=Math.min(1,MAX_SIDE/Math.max(w,h));
@@ -34,7 +35,7 @@ export async function compressPhoto(file){
     let blob=null,out='image/jpeg';
     if(transparent){context.drawImage(image,0,0,width,height);blob=await encode(canvas,'image/webp');if(blob?.type==='image/webp')out='image/webp';else blob=null;}
     if(!blob){context.clearRect(0,0,width,height);context.fillStyle='#fff';context.fillRect(0,0,width,height);context.drawImage(image,0,0,width,height);blob=await encode(canvas,'image/jpeg');}
-    if(!blob||blob.type!==out){if(accepted.has(file.type))return file;throw Object.assign(new Error('Не удалось обработать фото'),{status:400});}
+    if(!blob||blob.type!==out){if(accepted.has(file.type))return file;throw Object.assign(new Error(tr('Не удалось обработать фото')),{status:400});}
     if(accepted.has(file.type)&&blob.size>=file.size)return file;
     const name=String(file.name||'photo').replace(/\.[^.]*$/,'')+(out==='image/jpeg'?'.jpg':'.webp');
     return new File([blob],name,{type:out,lastModified:file.lastModified||Date.now()});
@@ -73,20 +74,20 @@ export function imageType(file){return file?.type||EXTENSION_TYPES[String(file?.
 // Any photo from the phone becomes a small JPEG the server accepts (re-encoding also drops EXIF such as GPS).
 // Stories, avatars and the profile gallery use it.
 export async function preparePhoto(file,side=MAX_SIDE){
-  if(!file)throw new Error('Фото не выбрано');
+  if(!file)throw new Error(tr('Фото не выбрано'));
   const type=imageType(file);
   if(type==='image/gif')return file.type===type?file:new File([file],file.name||'photo.gif',{type});
   let image;try{image=await decodeImage(file);}catch{image=null;}
   if(!image||!(image.width||image.naturalWidth)){
     if(AVATAR_TYPES.has(type))return file.type===type?file:new File([file],file.name||'photo',{type});
-    throw new Error('Не удалось открыть фото. Выберите снимок в формате JPG или PNG.');
+    throw new Error(tr('Не удалось открыть фото. Выберите снимок в формате JPG или PNG.'));
   }
   const w=image.width||image.naturalWidth,h=image.height||image.naturalHeight,scale=Math.min(1,side/Math.max(w,h));
   const width=Math.max(1,Math.round(w*scale)),height=Math.max(1,Math.round(h*scale));
   const canvas=Object.assign(document.createElement('canvas'),{width,height}),context=canvas.getContext('2d');
   context.fillStyle='#fff';context.fillRect(0,0,width,height);context.drawImage(image,0,0,width,height);image.close?.();
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',QUALITY));
-  if(!blob){if(AVATAR_TYPES.has(type))return file.type===type?file:new File([file],file.name||'photo',{type});throw new Error('Не удалось обработать фото');}
+  if(!blob){if(AVATAR_TYPES.has(type))return file.type===type?file:new File([file],file.name||'photo',{type});throw new Error(tr('Не удалось обработать фото'));}
   return new File([blob],String(file.name||'photo').replace(/\.[^.]*$/,'')+'.jpg',{type:'image/jpeg',lastModified:Date.now()});
 }
 export async function prepareAvatar(file){return preparePhoto(file,AVATAR_SIDE);}
