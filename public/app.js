@@ -1,9 +1,8 @@
 import {createChatDialog} from './create-chat.js';
-import {initGrowth,growthAfterBoot,growthLink,authGrowth,inviteCTA,publicItemHTML,searchCatalog,afterCall,openPublic} from './growth.js';
+import {initGrowth,growthAfterBoot,growthLink,inviteCTA,publicItemHTML,searchCatalog,afterCall,openPublic} from './growth.js';
 import {vipBadge,verifiedBadge,previewURL,posterAttrs} from './ui.js';
 import {saveAction} from './ui.js';
 import {createAccountSessionManager} from './accounts.js';
-import {emailAuthView} from './email-auth.js';
 import {activeAccount,accountEpoch,setActiveAccount} from './account-context.js';
 import {accountURL,accountFetch,draftKey} from './account-context.js';
 import {peopleCount,lastSeenText} from './ui.js';
@@ -33,6 +32,7 @@ import {jumboSize} from './emoji-data.js';
 import { $,esc,icon,button,avatar,tone,time,toast,api,upload,modal,guard,asSheet } from './ui.js';
 import {imageType} from './media-compress.js';
 import { applyTheme, settingsPage, setNight } from './settings.js';
+import {renderAuth} from './auth-screen.js';
 import {navTabs,navSettingsDialog} from './nav-tabs.js';
 import {applyChatWallpaper,wallpaperPicker,pulseBackdrop} from './wallpapers.js';
 import {popover,closePopover,popoverOpen,menuItem,longPress,swipeBack,dayKey,dayLabel,listTime,ticks,tickSVG,mobile} from './chat-ui.js';
@@ -57,7 +57,7 @@ import {exportDialog} from './chat-export.js';
 import {SEALED_TYPE,hydrateSealed,sealedURL} from './sealed-media.js';
 import {openMediaViewer,closeMediaViewer} from './media-viewer.js';
 import {canSeal,openDraft,historyKey,prepareHistory} from './e2e.js';
-import {qrLoginDialog,approveDevice,passkeyLogin,passkeysSupported} from './passwordless.js';
+import {approveDevice} from './passwordless.js';
 import {botsPage} from './bots.js';
 import {initPasscode} from './passcode.js';
 import {translateMessage,translationHTML,translationOf,looksForeign,readersDialog,setupQuoteSelection,selectedQuote,waveformOf,waveHTML,bindWaves,quoteLabel} from './message-tools.js';
@@ -115,10 +115,7 @@ const inTopic=m=>!state.topic||(m.topic_id||m.topic||'general')===state.topic;
 const savedAvatar=()=>`<span class="avatar saved-avatar" aria-hidden="true">${icon('bookmark')}</span>`;
 const chatAvatar=c=>c?.kind==='saved'?savedAvatar():avatar(c?.title,c?.avatar||chatPeer(c)?.avatar);
 export async function saveSettings(){await api('/me','PATCH',{settings:state.settings});applyTheme(state.settings);syncHalloween(state,saveSettings);syncNewYear(state,saveSettings);}
-function auth(){applyTheme({theme:'Emerald'});app.innerHTML='<main class="auth"><div class="auth-art"><div class="brand"><img class="auth-logo" src="/brand/icon-192-1f66c49421df.png" alt="" width="40" height="40">Cipherion</div><h1>Общение, которое <em>ощущается живым</em></h1><p>Чаты, группы, звонки и AI-помощник — всё в одном спокойном и понятном пространстве.</p><ul class="auth-features"><li><span>💬</span>Личные чаты, группы и каналы</li><li><span>📞</span>Аудио- и видеозвонки</li><li><span>✨</span>AI-помощник прямо в переписке</li></ul><a class="auth-more" href="/welcome">Что такое Cipherion? →</a></div><div class="auth-side"><div id="auth-mount"></div><div class="auth-quick"><button class="secondary" id="auth-qr">'+icon('qr')+' Войти по QR-коду</button>'+(passkeysSupported()?'<button class="secondary" id="auth-passkey">'+icon('key')+' Войти с ключом доступа</button>':'')+'</div></div></main>';{const done=async r=>{await accountManager.refresh();await accountManager.switchTo(r.user.id);};$('#auth-qr').onclick=()=>qrLoginDialog(done);if($('#auth-passkey'))$('#auth-passkey').onclick=guard(()=>passkeyLogin(done));}{const mount=$('#auth-mount'),done=async r=>{await accountManager.refresh();await accountManager.switchTo(r.user.id);},showAuth=()=>emailAuthView(mount,{complete:done});
- // A call link shows only the guest form; a broken link falls back to the usual sign-in.
- if(new URLSearchParams(location.hash.slice(1)).get('guest-call'))authGrowth(mount,{done}).then(ok=>{if(!ok)showAuth();}).catch(showAuth);
- else{showAuth();authGrowth(mount,{done}).catch(()=>{});}}}
+function auth(){renderAuth({accountManager});}
 const backgroundEvents=new Map();
 function resetAccount(){
  state.events?.close();for(const ev of backgroundEvents.values())ev.close();backgroundEvents.clear();

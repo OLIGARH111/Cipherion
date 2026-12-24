@@ -162,17 +162,43 @@ function message(row, viewer, extras) {
   if(row.e2e)result.grant=extras?.grant?extras.grant(row.id):e2e.grants(viewer,[row.id]).get(row.id)||null;
   return result;
 }
-function chatView(c, user) {
-  const members = all('SELECT m.*,u.username,u.name,u.avatar FROM members m JOIN users u ON u.id=m.user_id WHERE chat_id=?', c.id);
+function chatView(c, user, batch) {
+  const members = batch?.members.get(c.id) || all('SELECT m.*,u.username,u.name,u.avatar FROM members m JOIN users u ON u.id=m.user_id WHERE chat_id=?', c.id);
   const mine = members.find(m => m.user_id === user), cleared = mine?.cleared_at || 0;
-  const last = one('SELECT * FROM messages WHERE chat_id=? AND created>? AND deleted=0 ORDER BY created DESC,id DESC LIMIT 1', c.id, cleared);
-  return { ...c, invite_key:undefined, canPost:allowed(mine,c,'text'),canEdit:allowed(mine,c,'edit'),canDelete:allowed(mine,c,'delete'),canPin:allowed(mine,c,'pin'),canShare:canShare(c,mine), muted:!!one('SELECT 1 FROM chat_mutes WHERE user_id=? AND chat_id=? AND (until_at=-1 OR until_at>?)',user,c.id,now()), title: c.kind === 'direct' ? members.find(m => m.user_id !== user)?.name || 'Личный чат' : c.kind === 'saved' ? 'Избранное' : c.title, cleared_at: cleared, draft: chatTools.draft(user, c.id),
+  const last = batch ? (batch.last.get(c.id) || null) : one('SELECT * FROM messages WHERE chat_id=? AND created>? AND deleted=0 ORDER BY created DESC,id DESC LIMIT 1', c.id, cleared);
+  const visibleLast = last && last.created > cleared ? last : (batch && last ? one('SELECT * FROM messages WHERE chat_id=? AND created>? AND deleted=0 ORDER BY created DESC,id DESC LIMIT 1', c.id, cleared) : last);
+  return { ...c, invite_key:undefined, canPost:allowed(mine,c,'text'),canEdit:allowed(mine,c,'edit'),canDelete:allowed(mine,c,'delete'),canPin:allowed(mine,c,'pin'),canShare:canShare(c,mine), muted: batch ? batch.muted.has(c.id) : !!one('SELECT 1 FROM chat_mutes WHERE user_id=? AND chat_id=? AND (until_at=-1 OR until_at>?)',user,c.id,now()), title: c.kind === 'direct' ? members.find(m => m.user_id !== user)?.name || 'Личный чат' : c.kind === 'saved' ? 'Избранное' : c.title, cleared_at: cleared, draft: batch ? (batch.drafts.get(c.id) || null) : chatTools.draft(user, c.id),
     // In a channel only the owner and administrators see who is subscribed; a subscriber sees the staff and themselves.
     member_count: members.filter(m => m.role !== 'banned').length,
-    members: members.filter(m => m.role !== 'banned' && (c.kind !== 'channel' || ['owner','admin'].includes(mine?.role) || m.user_id === user || ['owner','admin'].includes(m.role))).map(m => ({ ...m, ...publicUser(one('SELECT * FROM users WHERE id=?',m.user_id),user), read_at:m.user_id===user||privacy.canRead(m.user_id,c.kind)?m.read_at:0 })),
-    last: last ? message(last, user) : null,
-    unread: one('SELECT COUNT(*) AS n FROM messages WHERE chat_id=? AND user_id!=? AND created>? AND deleted=0', c.id, user, Math.max(mine.read_at, cleared)).n,
-    mentions: chatFeatures.mentionCount(c.id, user), slowWait: chatFeatures.slowWait(c, mine, user), staff: ['owner','admin'].includes(mine?.role), hasBot: members.some(m => bots.isBot(m.user_id)), verified: c.kind !== 'direct' && official.isVerifiedChat(c.id), botMenu: c.kind === 'direct' ? (members.map(m => m.user_id !== user && bots.menuOf(m.user_id) ? { bot: m.user_id, text: bots.menuOf(m.user_id).text } : null).find(Boolean) || null) : null, ...antispam.view(c, mine, user) };
+    members: members.filter(m => m.role !== 'banned' && (c.kind !== 'channel' || ['owner','admin'].includes(mine?.role) || m.user_id === user || ['owner','admin'].includes(m.role))).map(m => ({ ...m, ...publicUser(batch?.users.get(m.user_id) || one('SELECT * FROM users WHERE id=?',m.user_id),user), read_at:m.user_id===user||privacy.canRead(m.user_id,c.kind)?m.read_at:0 })),
+    last: visibleLast ? message(visibleLast, user, batch?.extras) : null,
+    unread: batch ? (batch.unread.get(c.id) || 0) : one('SELECT COUNT(*) AS n FROM messages WHERE chat_id=? AND user_id!=? AND created>? AND deleted=0', c.id, user, Math.max(mine.read_at, cleared)).n,
+    mentions: batch ? (batch.mentions.get(c.id) || 0) : chatFeatures.mentionCount(c.id, user), slowWait: chatFeatures.slowWait(c, mine, user), staff: ['owner','admin'].includes(mine?.role), hasBot: members.some(m => bots.isBot(m.user_id)), verified: c.kind !== 'direct' && official.isVerifiedChat(c.id), botMenu: c.kind === 'direct' ? (members.map(m => m.user_id !== user && bots.menuOf(m.user_id) ? { bot: m.user_id, text: bots.menuOf(m.user_id).text } : null).find(Boolean) || null) : null, ...antispam.view(c, mine, user) };
+}
+// The chat list used to run a handful of queries per row. One pass over members, last messages,
+// unread counts, mutes, drafts and mentions keeps opening the list to a few indexed reads.
+function chatListBatch(chats, user) {
+  const ids = chats.map(c => c.id);
+  const members = new Map(ids.map(id => [id, []])), users = new Map(), last = new Map(), unread = new Map(), mentions = new Map(), drafts = new Map(), muted = new Set();
+  if (!ids.length) return { members, users, last, unread, mentions, drafts, muted, extras: messageExtras([], user) };
+  for (let i = 0; i < ids.length; i += 400) {
+    const part = ids.slice(i, i + 400), marks = part.map(() => '?').join(',');
+    const memberRows = all(`SELECT m.*,u.username,u.name,u.avatar FROM members m JOIN users u ON u.id=m.user_id WHERE m.chat_id IN (${marks})`, ...part);
+    for (const row of memberRows) members.get(row.chat_id)?.push(row);
+    const userIds = [...new Set(memberRows.map(row => row.user_id))];
+    for (let u = 0; u < userIds.length; u += 400) {
+      const slice = userIds.slice(u, u + 400);
+      for (const row of all(`SELECT * FROM users WHERE id IN (${slice.map(() => '?').join(',')})`, ...slice)) users.set(row.id, row);
+    }
+    for (const row of all(`SELECT * FROM (SELECT m.*, ROW_NUMBER() OVER (PARTITION BY chat_id ORDER BY created DESC, id DESC) AS rn FROM messages m WHERE deleted=0 AND chat_id IN (${marks})) WHERE rn=1`, ...part)) {
+      const { rn, ...messageRow } = row; last.set(messageRow.chat_id, messageRow);
+    }
+    for (const row of all(`SELECT chat_id, body, updated FROM drafts WHERE user_id=? AND chat_id IN (${marks})`, user, ...part)) drafts.set(row.chat_id, { body: row.body, updated: row.updated });
+    for (const row of all(`SELECT chat_id FROM chat_mutes WHERE user_id=? AND chat_id IN (${marks}) AND (until_at=-1 OR until_at>?)`, user, ...part, now())) muted.add(row.chat_id);
+    for (const row of all(`SELECT m.chat_id, COUNT(*) n FROM mentions m JOIN messages x ON x.id=m.message_id WHERE m.user_id=? AND m.seen=0 AND x.deleted=0 AND m.chat_id IN (${marks}) GROUP BY m.chat_id`, user, ...part)) mentions.set(row.chat_id, row.n);
+    for (const row of all(`SELECT m.chat_id, COUNT(*) n FROM messages m JOIN members mb ON mb.chat_id=m.chat_id AND mb.user_id=? WHERE m.chat_id IN (${marks}) AND m.user_id!=? AND m.deleted=0 AND m.created>MAX(mb.read_at, mb.cleared_at) GROUP BY m.chat_id`, user, ...part, user)) unread.set(row.chat_id, row.n);
+  }
+  return { members, users, last, unread, mentions, drafts, muted, extras: messageExtras([...last.values()], user) };
 }
 async function body(req, limit = 1024 * 1024) {
   const chunks = []; let size = 0;
@@ -296,7 +322,7 @@ const server = http.createServer(async (req, res) => {
   if (miniAppPage && /\.woff2(\?|$)/.test(req.url)) res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Content-Security-Policy', miniAppPage
     ? "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
-    : "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+    : "default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
   traffic.track(res, req.url.split('?')[0]);
   // Background work (push, bot updates, ghost and expiring messages) comes from changes, so only writes
   // speed the jobs up. Reads such as the stories refresh of an open tab must not keep them fast forever.
@@ -330,7 +356,7 @@ const server = http.createServer(async (req, res) => {
       const filePath = versioned ? versioned[2] : path;
       // The joined bundle.js / bundle.css live in memory. An older version asks for today's bundle,
       // which is complete on its own, revalidated as usual.
-      if (versioned && /^\/bundle\.(js|css)$/.test(filePath)) {
+      if (versioned && /^\/(bundle\.(js|css)|boot\.js|auth\.js)$/.test(filePath)) {
         const shell = await appShell.get(), asset = shell.assets.get(filePath.slice(1));
         if (!asset) fail(404, 'Не найдено');
         return staticFiles.send(req, res, asset, { type: mime[extname(filePath)], cacheControl: versioned[1] === shell.version ? 'public, max-age=31536000, immutable' : 'no-cache' });
@@ -496,7 +522,9 @@ const server = http.createServer(async (req, res) => {
       // &light=1 leaves out the member list: after a new message only the last message, unread count and
       // order change, and the member list (with every profile) is the bulk of a group's row.
       const only = url.searchParams.get('chat'), light = !!only && url.searchParams.get('light') === '1';
-      return json(all("SELECT c.*,m.hidden AS member_hidden,m.cleared_at AS member_cleared FROM chats c JOIN members m ON c.id=m.chat_id WHERE m.user_id=? AND m.role!='banned'" + (only ? ' AND c.id=?' : ''), ...(only ? [user.id, only] : [user.id])).filter(c => chatTools.visible(c.id, {hidden:c.member_hidden, cleared_at:c.member_cleared})).map(({member_hidden, member_cleared, ...c}) => { const view = chatView(c, user.id); if (light) delete view.members; return view; }).sort((a,b) => (b.last?.created || b.created) - (a.last?.created || a.created))); }
+      const rows = all("SELECT c.*,m.hidden AS member_hidden,m.cleared_at AS member_cleared FROM chats c JOIN members m ON c.id=m.chat_id WHERE m.user_id=? AND m.role!='banned'" + (only ? ' AND c.id=?' : ''), ...(only ? [user.id, only] : [user.id])).filter(c => chatTools.visible(c.id, {hidden:c.member_hidden, cleared_at:c.member_cleared})).map(({member_hidden, member_cleared, ...c}) => c);
+      const batch = chatListBatch(rows, user.id);
+      return json(rows.map(c => { const view = chatView(c, user.id, batch); if (light) delete view.members; return view; }).sort((a,b) => (b.last?.created || b.created) - (a.last?.created || a.created))); }
     if (path === '/api/chats' && req.method === 'POST') {
       if (b.kind === 'saved') return json(chatView(chatTools.ensureSaved(user.id), user.id), 201);
       const kind = ['group','channel'].includes(b.kind) ? b.kind : 'direct';

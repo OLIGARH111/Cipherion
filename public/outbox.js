@@ -90,7 +90,8 @@ export function createOutbox(user,onChange,encrypt=null,protect=null){
    if(!navigator.onLine){item.error='Нет подключения. Отправим при восстановлении связи.';item.transient=true;}
    memory.set(item.id,item);notify({type:'pending',item});
    if(file&&item.payload.kind==='photo')void preparePhoto(file).catch(()=>{});
-   return save(item).then(()=>{online();return item;}).catch(()=>{item.error='Не удалось сохранить сообщение на устройстве. Повторите отправку.';notify({type:'pending',item});return item;});
+   online();
+   return save(item).then(()=>item).catch(()=>{item.error='Не удалось сохранить сообщение на устройстве. Повторите отправку.';notify({type:'pending',item});return item;});
   },
   remove:async(id)=>{await ready;await saving.get(id)?.catch(()=>{});await transaction('readwrite',s=>s.delete(id));memory.delete(id);saving.delete(id);}
  };

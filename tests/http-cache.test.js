@@ -140,21 +140,29 @@ test('hashed icons and sticker art open from the saved copy, also offline',async
  r=await sw.fetchEvent(icon);assert.equal(r.value.body,'icon v1');await r.settled();
 });
 
-test('the page links one bundled script and one stylesheet, cached forever',async()=>{
+test('the page links one small boot script, cached forever with the split bundles',async()=>{
  const page=await raw('/');assert.equal(page.status,200);assert.equal(page.headers['cache-control'],'no-cache');
- const html=page.body.toString();const version=html.match(/src="\/v\/([a-f0-9]{12})\/bundle\.js"/)?.[1];
- assert.ok(version,'the bundle must be linked through /v/<version>/');
- assert.equal((html.match(/<script /g)||[]).length,1,'one script for the whole app');
- assert.equal((html.match(/rel="stylesheet"/g)||[]).length,1,'one stylesheet for the whole app');
- assert.match(html,new RegExp(`<link rel="stylesheet" href="/v/${version}/bundle.css">`));
+ const html=page.body.toString();const version=html.match(/src="\/v\/([a-f0-9]{12})\/boot\.js"/)?.[1];
+ assert.ok(version,'the boot script must be linked through /v/<version>/');
+ assert.equal((html.match(/<script /g)||[]).length,1,'one boot script for the whole app');
+ assert.equal((html.match(/rel="stylesheet"/g)||[]).length,0,'styles are loaded by boot.js so a stalled path can slice them');
  assert.ok(!html.includes('modulepreload'));
  assert.equal((await raw('/index.html')).headers.etag,page.headers.etag);
+ const boot=await raw(`/v/${version}/boot.js`);assert.equal(boot.status,200);assert.ok(boot.body.length<12000,'boot.js must stay small enough for a 16 KB stall');
  const js=await raw(`/v/${version}/bundle.js`,{'Accept-Encoding':'br'});assert.equal(js.status,200);
  assert.equal(js.headers['cache-control'],'public, max-age=31536000, immutable');assert.match(js.headers['content-type'],/text\/javascript/);assert.equal(js.headers['content-encoding'],'br');
  const code=brotliDecompressSync(js.body).toString();
  assert.ok(code.includes('cipherion-active-account'),'bundle carries the app code, with Russian text kept readable');
  assert.ok(code.includes('Не удалось подключиться'));
- assert.ok(!/(^|[;}])\s*import\s*[{"'*]/m.test(code)&&!/\bimport\(["']\.\//.test(code),'no module is loaded separately');
+ assert.ok(code.includes(`import("/v/${version}/liquid-glass-vendor.js")`),'glass vendor stays on a versioned URL after blob load');
+ assert.ok(!code.includes('import.meta.url'),'blob-loaded bundle must not resolve modules against import.meta.url');
+ const auth=await raw(`/v/${version}/auth.js`,{'Accept-Encoding':'br'});assert.equal(auth.status,200);
+ const authCode=brotliDecompressSync(auth.body);
+ assert.ok(authCode.length<js.body.length,'registration bundle must be smaller than the messenger');
+ assert.ok(authCode.toString().includes('Общение, которое'));
+ const slice=await raw(`/v/${version}/bundle.js`,{Range:'bytes=0-16383'});
+ assert.equal(slice.status,206);assert.equal(slice.body.length,16384);assert.match(slice.headers['content-range'],/^bytes 0-16383\//);
+ assert.equal(slice.headers['content-encoding'],undefined);
  const css=(await raw(`/v/${version}/bundle.css`)).body.toString();
  const sheets=[...(await readFile('public/index.html','utf8')).matchAll(/href="\/([\w.-]+\.css)"/g)].map(m=>m[1]);
  // Stylesheets keep the page order, so the cascade is unchanged.

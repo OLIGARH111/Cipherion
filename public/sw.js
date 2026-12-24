@@ -10,13 +10,38 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
 })()));
 const textOf=r=>{try{return r.clone().text().catch(()=>'');}catch{return Promise.resolve('');}};
 const versionsIn=text=>new Set([...String(text).matchAll(/\/v\/([a-f0-9]{12})\//g)].map(m=>m[1]));
-const assetsIn=text=>[...new Set([...String(text).matchAll(/(?:href|src)="(\/v\/[a-f0-9]{12}\/[\w.-]+\.(?:js|css))"/g)].map(m=>m[1]))];
+const assetsIn=text=>{
+  const found=[...String(text).matchAll(/(?:href|src)="(\/v\/[a-f0-9]{12}\/[\w.-]+\.(?:js|css))"/g)].map(m=>m[1]);
+  const boot=String(text).match(/\/v\/([a-f0-9]{12})\/boot\.js/);
+  if(boot)found.push(`/v/${boot[1]}/bundle.js`,`/v/${boot[1]}/bundle.css`,`/v/${boot[1]}/auth.js`);
+  return [...new Set(found)];
+};
+const CHUNK=16384;
+async function fetchAsset(request){
+  const url=typeof request==='string'?request:request.url;
+  const probe=await fetch(url,{credentials:'same-origin',headers:{Range:'bytes=0-'+(CHUNK-1)}});
+  if(probe.status!==206)return probe;
+  const total=Number((probe.headers.get('Content-Range')||'').split('/')[1])||0;
+  const first=new Uint8Array(await probe.arrayBuffer());
+  if(!total||total<=first.length)return new Response(first,{status:200,headers:probe.headers});
+  const parts=[first];
+  for(let start=first.length;start<total;start+=CHUNK){
+    const end=Math.min(total,start+CHUNK)-1;
+    const slice=await fetch(url,{credentials:'same-origin',headers:{Range:'bytes='+start+'-'+end}});
+    if(slice.status===200)return slice;
+    if(slice.status!==206)return fetch(request);
+    parts.push(new Uint8Array(await slice.arrayBuffer()));
+  }
+  const size=parts.reduce((n,p)=>n+p.length,0),body=new Uint8Array(size);let at=0;for(const p of parts){body.set(p,at);at+=p.length;}
+  const headers=new Headers(probe.headers);headers.delete('Content-Range');headers.delete('Content-Encoding');headers.set('Content-Length',String(body.length));
+  return new Response(body,{status:200,headers});
+}
 const immutable=response=>response.ok&&response.type==='basic'&&/immutable/.test(response.headers?.get('Cache-Control')||'');
 // Scripts and styles under /v/<version>/ never change, so a saved copy opens instantly with no
 // network at all. Only files of the current and the previous page version are kept.
 async function versionedAsset(request){
   const cache=await caches.open(ASSETS),hit=await cache.match(request);if(hit)return hit;
-  const response=await fetch(request);
+  const response=await fetchAsset(request);
   if(immutable(response))cache.put(request,response.clone()).catch(()=>{});
   return response;
 }
@@ -33,7 +58,7 @@ async function precache(page){
   const cache=await caches.open(ASSETS);
   for(const path of assetsIn(page)){
     if(await cache.match(path))continue;
-    const response=await fetch(path,{credentials:'same-origin'});
+    const response=await fetchAsset(path);
     if(!immutable(response))return false;
     await cache.put(path,response);
   }
