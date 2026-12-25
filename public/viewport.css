@@ -1,5 +1,14 @@
 /* One viewport owner. Scroll chat history/pages, never the entire app shell. */
 html, body { width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; }
+html { background: var(--bg); }
+/* iOS 26 with viewport-fit=cover keeps the layout viewport short by the top inset
+   until the document is at least as tall as the screen. A taller fixed #app is
+   still clipped at that short edge, which leaves a strip under the tab bar.
+   Stretching html lets iOS grant the full viewport; min() keeps an already
+   full page from growing past the large viewport. */
+html {
+  min-height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px)));
+}
 #app {
   position: fixed;
   top: var(--viewport-top, 0px);

@@ -4,9 +4,11 @@ const root = document.documentElement;
 const viewport = window.visualViewport;
 let frame, probe;
 const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
-// iOS 26 home-screen apps stop the page above the home indicator (100lvh still measures the
-// whole screen). The system already keeps that strip free, so the app must not add the
-// bottom safe-area inset a second time.
+// iOS 26 can report innerHeight/visualViewport short by the top safe-area inset, which
+// leaves a strip under the tab bar. viewport.css stretches html so the system can grant
+// the full screen; this file still sizes #app to the visual viewport after that.
+// If the page is still short (home-screen apps that already end above the home
+// indicator), do not add the bottom safe-area inset a second time.
 function largeViewport() {
   if (!probe) {
     probe = document.createElement('div');
@@ -34,6 +36,9 @@ viewport?.addEventListener('resize', schedule);
 viewport?.addEventListener('scroll', schedule);
 window.addEventListener('resize', schedule);
 window.addEventListener('pageshow', schedule);
+window.addEventListener('load', schedule);
 document.addEventListener('focusin', schedule);
 document.addEventListener('focusout', schedule);
 update();
+// iOS may grant the full viewport only after html is stretched; remeasure once layout settles.
+requestAnimationFrame(() => { schedule(); setTimeout(schedule, 250); });
