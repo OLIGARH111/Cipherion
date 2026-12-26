@@ -1,0 +1,12 @@
+{$DOMAIN:chat.example.com} {
+	encode gzip
+	request_body {
+		max_size 2GB
+	}
+	reverse_proxy cipherion:3000 {
+		flush_interval -1
+		transport http {
+			read_timeout 90s
+		}
+	}
+}

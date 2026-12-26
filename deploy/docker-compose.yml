@@ -1,0 +1,40 @@
+services:
+  cipherion:
+    build: ..
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3000"
+      DATA_DIR: /app/data
+      TRUST_PROXY: "1"
+      COOKIE_SECURE: "1"
+    volumes:
+      - ./data:/app/data
+    expose:
+      - "3000"
+    # Для групповых звонков через встроенный SFU откройте UDP-диапазон:
+    # ports: ["40000-40100:40000-40100/udp"]
+    # и задайте в .env: SFU_PUBLIC_IP, SFU_PORT_MIN=40000, SFU_PORT_MAX=40100
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [cipherion]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:
