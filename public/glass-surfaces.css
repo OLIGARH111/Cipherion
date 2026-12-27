@@ -59,3 +59,52 @@ body.glass-ui .rail .nav > button[data-tab] {
 body.glass-ui .rail .nav > button[data-tab]:active {
   background-color: color-mix(in srgb, var(--accent) 18%, transparent);
 }
+
+/* Original Cipherion lens: visible at rest, including iPhone Safari/PWA.
+   The current tab remains the real button, not a duplicate control. */
+body.glass-ui:not(.nav-filled) .nav.ci-apple-lens {
+  position: relative;
+  isolation: isolate;
+}
+body.glass-ui:not(.nav-filled) .nav.ci-apple-lens > button[data-tab] {
+  position: relative;
+  z-index: 1;
+}
+body.glass-ui:not(.nav-filled) .nav.ci-apple-lens > button.active {
+  background: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+body.glass-ui:not(.nav-filled) .nav.ci-apple-lens > button::after { opacity: 0; }
+.ci-apple-lens > .lg-lens {
+  position: absolute; z-index: 0; left: 0; top: 0; overflow: hidden;
+  pointer-events: none; border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255,255,255,.78), rgba(255,255,255,.42) 46%, rgba(236,248,242,.55));
+  box-shadow: inset 0 1px 0 #fff, inset 0 -8px 14px rgba(255,255,255,.28),
+    inset 0 0 0 .6px rgba(255,255,255,.65), 0 8px 16px rgba(16,40,30,.12);
+  will-change: transform;
+}
+body:not(.light) .ci-apple-lens > .lg-lens {
+  background: linear-gradient(180deg, rgba(255,255,255,.30), rgba(255,255,255,.12) 48%, rgba(18,36,30,.42));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.5), inset 0 0 0 .6px rgba(255,255,255,.22), 0 8px 16px rgba(0,0,0,.28);
+}
+.ci-apple-lens > .lg-lens[hidden] { display: none; }
+.ci-apple-lens .lg-lens-clone {
+  position: absolute; left: 0; top: 0; -webkit-filter: blur(6px) saturate(1.25);
+  filter: blur(6px) saturate(1.25); opacity: .9; pointer-events: none;
+}
+.ci-apple-lens .lg-clone-tab {
+  position: absolute; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 2px; color: var(--nav-foreground,var(--muted)); font-size: 9px; line-height: 1;
+}
+.ci-apple-lens .lg-clone-tab.active { color: var(--accent); }
+.ci-apple-lens .lg-clone-tab svg { width: 22px; height: 22px; }
+.ci-apple-lens .lg-shine,.ci-apple-lens .lg-rim {
+  position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+}
+.ci-apple-lens .lg-shine {
+  background: linear-gradient(115deg, transparent 18%, rgba(255,255,255,.95) 46%, transparent 64%);
+  mix-blend-mode: screen; opacity: 0;
+}
+.ci-apple-lens .lg-rim { box-shadow: inset 0 0 0 1px rgba(255,255,255,.45); }
