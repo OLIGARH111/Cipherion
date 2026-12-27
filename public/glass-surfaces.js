@@ -44,7 +44,7 @@ export function installGlassNav(app, load = loadGlass) {
       backdrop.alt = '';
       backdrop.setAttribute('aria-hidden', 'true');
       backdrop.decoding = 'async';
-      backdrop.src = new URL('./glass-nav-backdrop.svg', import.meta.url).href;
+      backdrop.src = '/glass-nav-backdrop.svg';
       nav.before(backdrop);
     }
     nav.classList.add('ci-glass-nav');
