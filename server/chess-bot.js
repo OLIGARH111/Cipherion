@@ -30,7 +30,7 @@ export function createChessBot({db,one,all,run,now,bots,ownerId,emit,broadcast,l
 
   let botId=one('SELECT user_id FROM builtin_bots WHERE key=?','chess')?.user_id;
   if(!botId||!one('SELECT 1 FROM bots WHERE user_id=?',botId)){
-    const taken=name=>!!one('SELECT id FROM users WHERE username=?',name);
+    const taken=name=>!!one('SELECT id FROM users WHERE username=?',name)||(()=>{try{return !!one('SELECT 1 FROM user_usernames WHERE username=?',name);}catch{return false;}})();
     const username=[USERNAME,'chess_orbit_bot','chessorbit'].find(name=>!taken(name))||'chess_orbit_'+Math.random().toString(36).slice(2,8);
     botId=bots.createOwned(ownerId,{username,name:NAME,description:DESCRIPTION,builtin:true});
     run('INSERT INTO builtin_bots(key,user_id) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET user_id=excluded.user_id','chess',botId);

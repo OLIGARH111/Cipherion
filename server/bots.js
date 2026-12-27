@@ -5,6 +5,7 @@
 // because the bot has to read the messages it is sent.
 import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
 import {safeFetch,checkURL} from './safe-fetch.js';
+import {usernameTaken,claimPrimary,releaseUsername} from './usernames.js';
 
 const digest=text=>createHash('sha256').update(String(text)).digest('hex');
 // Address of a mini app: a public https page, or one of the apps bundled with Cipherion (/miniapps/…),
@@ -63,7 +64,9 @@ export function createBots({db,one,all,run,fail,now,id,clean,rate,family,privacy
   // databases keep username NOT NULL: there it gets a unique placeholder nobody can type or sign in with.
   function retire(botId){
     const nullable=!all('PRAGMA table_info(users)').find(c=>c.name==='username')?.notnull;
+    const previous=one('SELECT username FROM users WHERE id=?',botId)?.username;
     run("UPDATE users SET username=?,name='Удалённый бот',bio='' WHERE id=?",nullable?null:'deleted:'+botId,botId);
+    try{if(previous)releaseUsername(run,previous);run('DELETE FROM user_usernames WHERE user_id=?',botId);}catch{}
   }
   function issueToken(botId){const token=botId.slice(0,8)+':'+randomBytes(24).toString('base64url');run('UPDATE bots SET token_hash=? WHERE user_id=?',digest(token),botId);return token;}
   function botByToken(token){
@@ -206,10 +209,11 @@ export function createBots({db,one,all,run,fail,now,id,clean,rate,family,privacy
       const username=String(b.username||'').trim().toLowerCase().replace(/^@/,''),name=clean(b.name,64);
       if(!BOT_USERNAME.test(username))fail(400,'Username бота: 5–32 латинские буквы, цифры или _, в конце «bot»');
       if(!name)fail(400,'Введите имя бота');
-      if(one('SELECT id FROM users WHERE username=?',username)||slugTaken(username))fail(409,'Этот username уже занят');
+      if(usernameTaken(one,username)||one('SELECT id FROM users WHERE username=?',username)||slugTaken(username))fail(409,'Этот username уже занят');
       const botId=id();
       db.exec('BEGIN');try{
         run("INSERT INTO users(id,username,name,password,bio,created) VALUES(?,?,?,'bot:!',?,?)",botId,username,name,clean(b.description,500),now());
+        claimPrimary(run,botId,username,now());
         run('INSERT INTO bots(user_id,owner_id,token_hash,description,created) VALUES(?,?,?,?,?)',botId,user.id,digest(randomBytes(16)),clean(b.description,500),now());
         db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}
       ids.add(botId);privacy.event(user.id,'bot_created');
@@ -264,10 +268,11 @@ export function createBots({db,one,all,run,fail,now,id,clean,rate,family,privacy
   // Built-in bots of Cipherion itself (Chess Orbit) may have a username without the «bot» ending.
   function createOwned(owner,{username,name,description='',builtin=false}){
     if(!(builtin?/^[a-z0-9_]{3,32}$/:BOT_USERNAME).test(username))fail(400,'Некорректный username бота');
-    if(one('SELECT id FROM users WHERE username=?',username)||slugTaken(username))fail(409,'Этот username уже занят');
+    if(usernameTaken(one,username)||one('SELECT id FROM users WHERE username=?',username)||slugTaken(username))fail(409,'Этот username уже занят');
     const botId=id();
     db.exec('BEGIN');try{
       run("INSERT INTO users(id,username,name,password,bio,created) VALUES(?,?,?,'bot:!',?,?)",botId,username,clean(name,64),clean(description,500),now());
+      claimPrimary(run,botId,username,now());
       run('INSERT INTO bots(user_id,owner_id,token_hash,description,created) VALUES(?,?,?,?,?)',botId,owner,digest(randomBytes(16)),clean(description,500),now());
       db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}
     ids.add(botId);return botId;

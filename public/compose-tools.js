@@ -44,7 +44,7 @@ export function setupComposeTools({getChat,me}){
     const before=input.value.slice(0,input.selectionStart),match=/(^|\s)@([a-zA-Z0-9_]{0,32})$/.exec(before);
     if(!match){closeList();return;}
     const query=match[2].toLowerCase();range=[input.selectionStart-match[2].length-1,input.selectionStart];
-    options=chat.members.filter(m=>m.user_id!==me()&&m.username&&m.role!=='banned'&&(String(m.username).toLowerCase().startsWith(query)||String(m.name||'').toLowerCase().includes(query))).slice(0,8);
+    options=chat.members.filter(m=>m.user_id!==me()&&m.role!=='banned'&&((m.usernames||[m.username]).filter(Boolean).some(n=>String(n).toLowerCase().startsWith(query))||String(m.name||'').toLowerCase().includes(query))).slice(0,8);
     active=0;renderList();
   });
   input.addEventListener('keydown',e=>{

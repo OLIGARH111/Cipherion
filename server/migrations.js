@@ -3,7 +3,7 @@ import {existsSync, mkdirSync, chmodSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
 
-export const schemaVersion = 1;
+export const schemaVersion = 2;
 // This registry covers new RC migrations. Legacy module initialization remains intact.
 export async function backupBeforeMigration(directory) {
   const source=resolve(directory,'cipherion.sqlite');
@@ -24,14 +24,8 @@ export async function backupBeforeMigration(directory) {
     return file;
   }finally{db.close();}
 }
-export function migrate(db) {
-  db.exec('CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY,name TEXT NOT NULL,applied_at INTEGER NOT NULL)');
-  const version=db.prepare('SELECT COALESCE(MAX(version),0) AS version FROM schema_migrations').get().version;
-  if(version>schemaVersion)throw new Error('Database schema is newer than this application');
-  if(version>=1)return;
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    db.exec(`CREATE TABLE message_requests(user_id TEXT NOT NULL REFERENCES users(id),client_id TEXT NOT NULL,message_id TEXT NOT NULL REFERENCES messages(id),fingerprint TEXT NOT NULL,PRIMARY KEY(user_id,client_id));
+function applyReleaseFoundation(db){
+  db.exec(`CREATE TABLE message_requests(user_id TEXT NOT NULL REFERENCES users(id),client_id TEXT NOT NULL,message_id TEXT NOT NULL REFERENCES messages(id),fingerprint TEXT NOT NULL,PRIMARY KEY(user_id,client_id));
       CREATE INDEX IF NOT EXISTS members_user_chat ON members(user_id,chat_id);
       CREATE INDEX IF NOT EXISTS sessions_user_expires ON sessions(user_id,expires);
       CREATE INDEX IF NOT EXISTS messages_media ON messages(media_id) WHERE media_id IS NOT NULL;
@@ -40,7 +34,47 @@ export function migrate(db) {
       CREATE INDEX IF NOT EXISTS vip_grants_owner ON vip_grants(user_id,revoked,expires);
       CREATE INDEX IF NOT EXISTS push_devices_owner ON push_devices(user_id);
       CREATE TABLE IF NOT EXISTS admin_audit(id TEXT PRIMARY KEY,actor TEXT NOT NULL REFERENCES users(id),action TEXT NOT NULL,created INTEGER NOT NULL);`);
-    db.prepare('INSERT INTO schema_migrations VALUES(?,?,?)').run(1,'release-foundation',Date.now());
+}
+function applyUsernamesAndPinnedChannel(db){
+  db.exec(`CREATE TABLE IF NOT EXISTS user_usernames(
+      username TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id),
+      position INTEGER NOT NULL DEFAULT 0,
+      hidden INTEGER NOT NULL DEFAULT 0,
+      created INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS user_usernames_owner ON user_usernames(user_id,position);
+    CREATE TABLE IF NOT EXISTS username_transfers(
+      id TEXT PRIMARY KEY,
+      username TEXT NOT NULL,
+      from_user TEXT NOT NULL REFERENCES users(id),
+      to_user TEXT NOT NULL REFERENCES users(id),
+      status TEXT NOT NULL DEFAULT 'pending',
+      created INTEGER NOT NULL,
+      expires INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS username_transfers_from ON username_transfers(from_user,status);
+    CREATE INDEX IF NOT EXISTS username_transfers_to ON username_transfers(to_user,status);`);
+  const details=db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='profile_details'").get();
+  if(details&&!db.prepare('PRAGMA table_info(profile_details)').all().some(c=>c.name==='pinned_channel'))
+    db.exec("ALTER TABLE profile_details ADD COLUMN pinned_channel TEXT DEFAULT ''");
+  const users=db.prepare("SELECT id,username,created FROM users WHERE username IS NOT NULL AND username NOT LIKE 'deleted:%'").all();
+  const insert=db.prepare('INSERT OR IGNORE INTO user_usernames(username,user_id,position,hidden,created) VALUES(?,?,0,0,?)');
+  for(const user of users){
+    const name=String(user.username||'').trim().toLowerCase();
+    if(!/^[a-z0-9_]{3,32}$/.test(name))continue;
+    insert.run(name,user.id,user.created||Date.now());
+  }
+}
+export function migrate(db) {
+  db.exec('CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY,name TEXT NOT NULL,applied_at INTEGER NOT NULL)');
+  const version=db.prepare('SELECT COALESCE(MAX(version),0) AS version FROM schema_migrations').get().version;
+  if(version>schemaVersion)throw new Error('Database schema is newer than this application');
+  if(version>=schemaVersion)return;
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if(version<1){applyReleaseFoundation(db);db.prepare('INSERT INTO schema_migrations VALUES(?,?,?)').run(1,'release-foundation',Date.now());}
+    if(version<2){applyUsernamesAndPinnedChannel(db);db.prepare('INSERT INTO schema_migrations VALUES(?,?,?)').run(2,'usernames-and-pinned-channel',Date.now());}
     db.exec('COMMIT');
   }catch(error){db.exec('ROLLBACK');throw error;}
 }

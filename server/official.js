@@ -1,6 +1,7 @@
 // Official Cipherion account: a system bot that cannot sign in and sends
 // service notices and update announcements. Also keeps the list of verified accounts.
 import {memberPermissions} from './permissions.js';
+import {usernameTaken,claimPrimary,findUserByUsername} from './usernames.js';
 
 export const OFFICIAL_NAME='Cipherion';
 export const OFFICIAL_USERNAME='cipherion';
@@ -16,15 +17,18 @@ export function createOfficial({db,one,all,run,fail,now,id,broadcast,isAdmin,emi
     botId=id();
     // The empty password can never match a login attempt, so nobody can sign in as the bot.
     // Older databases require a username, so pick a free one instead of leaving it empty.
-    const taken=name=>!!one('SELECT id FROM users WHERE username=?',name);
+    const taken=name=>usernameTaken(one,name)||!!one('SELECT id FROM users WHERE username=?',name);
     let username=[OFFICIAL_USERNAME,'cipherion_official','cipherion_bot'].find(name=>!taken(name));
     while(!username||taken(username))username='cipherion_'+id().replace(/[^a-z0-9]/gi,'').toLowerCase().slice(0,12);
     run('INSERT INTO users(id,username,name,password,bio,created) VALUES(?,?,?,?,?,?)',botId,username,OFFICIAL_NAME,'','Официальный аккаунт Cipherion: системные уведомления и обновления',now());
+    claimPrimary(run,botId,username,now());
     run('INSERT INTO official_account(singleton,user_id) VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET user_id=excluded.user_id',botId);
   }
   // Take the main username back as soon as it becomes free.
-  if(one('SELECT username FROM users WHERE id=?',botId)?.username!==OFFICIAL_USERNAME&&!one('SELECT id FROM users WHERE username=?',OFFICIAL_USERNAME))
+  if(one('SELECT username FROM users WHERE id=?',botId)?.username!==OFFICIAL_USERNAME&&!usernameTaken(one,OFFICIAL_USERNAME)&&!one('SELECT id FROM users WHERE username=?',OFFICIAL_USERNAME)){
     run('UPDATE users SET username=? WHERE id=?',OFFICIAL_USERNAME,botId);
+    try{run('DELETE FROM user_usernames WHERE user_id=?',botId);claimPrimary(run,botId,OFFICIAL_USERNAME,now());}catch{}
+  }
   run('INSERT OR IGNORE INTO verified_accounts VALUES(?,?)',botId,now());
   // The site owner is verified as well.
   run('INSERT OR IGNORE INTO verified_accounts SELECT user_id,? FROM site_owner WHERE singleton=1 AND user_id IS NOT NULL',now());
@@ -83,7 +87,7 @@ export function createOfficial({db,one,all,run,fail,now,id,broadcast,isAdmin,emi
         json({ok:true,verified:on});return true;
       }
       const raw=String(b.user||'').trim(),name=raw.replace(/^@/,'').toLowerCase();
-      const target=one('SELECT id,username FROM users WHERE id=? OR username=?',raw,name);if(!target)fail(404,'Пользователь не найден');
+      const target=one('SELECT id,username FROM users WHERE id=?',raw)||(()=>{const u=findUserByUsername(one,name);return u?{id:u.id,username:u.username}:null;})();if(!target)fail(404,'Пользователь не найден');
       if(on)run('INSERT OR IGNORE INTO verified_accounts VALUES(?,?)',target.id,now());
       else{if(isBot(target.id))fail(400,'Официальный аккаунт всегда подтверждён');run('DELETE FROM verified_accounts WHERE user_id=?',target.id);}
       audit?.(user.id,(on?'verify':'unverify')+' @'+(target.username||target.id));
