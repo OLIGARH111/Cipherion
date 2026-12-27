@@ -493,9 +493,19 @@ const server = http.createServer(async (req, res) => {
       const q = clean(url.searchParams.get('q'), 80).toLowerCase();
       return json(q ? all('SELECT u.* FROM users u LEFT JOIN private_profiles p ON p.user_id=u.id WHERE u.id!=? AND (u.username IS NULL OR u.username NOT LIKE \'deleted:%\') AND (instr(lower(u.username),?)>0 OR instr(lower(u.name),?)>0 OR p.phone=? OR EXISTS(SELECT 1 FROM user_usernames n WHERE n.user_id=u.id AND instr(n.username,?)>0)) LIMIT 30', user.id, q, q,q,q).filter(u=>!q.startsWith('+')||privacy.permits(u.id,user.id,'phoneDiscovery')).filter(u=>{try{family.contact(user.id,u.id);return true;}catch{return false;}}).map(u=>publicUser(u,user.id)) : []);
     }
-    if (path === '/api/sessions' && req.method === 'GET') return json(all('SELECT id,agent,created,active FROM sessions WHERE user_id=? AND expires>?', user.id, now()).map(s => ({ ...s, current: s.id === user.session.id })));
+    const SESSION_TERMINATION_DELAY = 24 * 60 * 60 * 1000;
+    if (path === '/api/sessions' && req.method === 'GET') {
+      const terminateAfter = Number(user.session.created || 0) + SESSION_TERMINATION_DELAY;
+      return json(all('SELECT id,agent,created,active FROM sessions WHERE user_id=? AND expires>?', user.id, now()).map(s => ({ ...s, current: s.id === user.session.id, ...(s.id === user.session.id ? { terminateAfter } : {}) })));
+    }
     if (path === '/api/sessions' && req.method === 'DELETE') {
       const doomed = all('SELECT id FROM sessions WHERE user_id=? AND id!=? AND (?=\'all\' OR id=?)', user.id, user.session.id, b.id, b.id);
+      if (!doomed.length) return json({ ok: true });
+      const waitMs = SESSION_TERMINATION_DELAY - (now() - Number(user.session.created || 0));
+      if (waitMs > 0) {
+        const hours = Math.ceil(waitMs / 3_600_000);
+        fail(403, `Завершать другие сеансы можно только через 24 часа после входа на этом устройстве (осталось ${hours} ч).`);
+      }
       for (const s of doomed) { run('DELETE FROM push_account_devices WHERE session_id=?',s.id); run('DELETE FROM sessions WHERE id=?', s.id); for (const stream of streams.get(user.id) || []) if (stream.sessionId === s.id) stream.end(); }
       return json({ ok: true });
     }
