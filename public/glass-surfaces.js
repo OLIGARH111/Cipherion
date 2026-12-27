@@ -11,15 +11,16 @@ const canMount = () => typeof ResizeObserver === 'function' && typeof MutationOb
 const available = () => glassEnabled() && glowAllowed() && canMount();
 
 let watching = false;
-export function installGlassNav(app) {
+export function installGlassNav(app, load = loadGlass) {
   if (watching || !canMount()) return;
   watching = true;
   let mounted, previous, queued = false;
   const unmount = () => {
     if (!mounted) return;
-    const {nav, lib} = mounted;
+    const {nav, lib, backdrop} = mounted;
     lib.glass.remove(nav);
     nav.classList.remove('ci-glass-nav');
+    backdrop?.remove();
     mounted = null;
   };
   const shouldMount = nav => nav?.isConnected && available()
@@ -30,18 +31,30 @@ export function installGlassNav(app) {
     if (nav !== mounted?.nav || !shouldMount(nav)) unmount();
     if (mounted || !shouldMount(nav) || previous === nav) return;
     previous = nav;
-    const lib = await loadGlass();
+    const lib = await load();
     if (previous === nav) previous = null;
-    if (!lib || mounted || !shouldMount(nav)) return;
-    // Keep the real page visible through the bar, including on browsers
-    // where the library uses native backdrop blur instead of refraction.
+    if (!lib || mounted || !shouldMount(nav) || app.querySelector('.rail > .nav') !== nav) return;
+    // Safari, Firefox and Android with WebGL get a small decorative image to refract,
+    // never a DOM clone of the workspace or of the user's messages.
+    const picture = lib.config.engine !== 'live' || /Android/.test(navigator.userAgent);
+    let backdrop;
+    if (picture) {
+      backdrop = document.createElement('img');
+      backdrop.className = 'ci-glass-backdrop';
+      backdrop.alt = '';
+      backdrop.setAttribute('aria-hidden', 'true');
+      backdrop.decoding = 'async';
+      backdrop.src = '/glass-nav-backdrop.svg';
+      nav.before(backdrop);
+    }
     nav.classList.add('ci-glass-nav');
     try {
-      lib.glass(nav, {type: 'tabs', tint: 'var(--ci-nav-tint)', fixedLabels: true, drop: {kind: 'loupe'}});
-      mounted = {nav, lib};
+      lib.glass(nav, {type: 'tabs', source: backdrop, drop: {kind: 'loupe'}});
+      mounted = {nav, lib, backdrop};
     } catch {
       lib.glass.remove(nav);
       nav.classList.remove('ci-glass-nav');
+      backdrop?.remove();
     }
   };
   const schedule = () => {
