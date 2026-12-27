@@ -1,5 +1,5 @@
 import {t as tr,tx} from './i18n.js';
-import {vipBadge} from './ui.js';
+import {vipBadge,verifiedBadge} from './ui.js';
 import {publicCommunityDialog} from './growth.js';
 import {peopleCount} from './ui.js';
 import {saveAction} from './ui.js';
@@ -49,7 +49,7 @@ export async function groupPanel(chat,state,refresh){
     modal(chat.title,`<div class="tgp cpanel">
       <header class="tgp-hero cp-hero">${canInfo?tr('<button type="button" class="cp-edit" id="cp-edit">Изм.</button>'):''}
         <button type="button" class="tgp-avatar cp-avatar" id="cp-avatar" aria-label="${canInfo?tr('Изменить фото'):tr('Фото')}">${avatar(chat.title,chat.avatar,'large')}${canInfo?`<span class="cp-camera" aria-hidden="true">${icon('image')}</span>`:''}</button>
-        <h2 class="tgp-name"><span>${esc(chat.title)}</span>${channel?tx`<span class="cp-kind" title="Канал">${icon('channel')}</span>`:''}</h2>
+        <h2 class="tgp-name"><span>${esc(chat.title)}</span>${verifiedBadge({verified:chat.verified===true,chat:chat.kind})}${channel?tx`<span class="cp-kind" title="Канал">${icon('channel')}</span>`:''}</h2>
         <p class="tgp-sub">${esc(peopleCount(count,channel))}</p>
         <div class="tgp-actions">${round('data-cp="live"',channel?'mic':'phone',channel?tr('трансляция'):tr('звонок'))}${round('data-cp="mute"',muted?'mute':'bell',muted?tr('включить'):tr('звук'))}${round('data-cp="chat"','chat',channel?tr('канал'):tr('чат'))}${round('id="cp-more-toggle" aria-expanded="false"','more',tr('ещё'))}</div>
         <div class="tgp-more" id="cp-more" hidden>${more.map(([k,ic,t])=>`<button type="button" class="pe-link ${['delete','leave'].includes(k)?'danger':''}" data-cp-more="${k}"><i>${icon(ic)}</i><span><b>${t}</b></span></button>`).join('')}</div>
