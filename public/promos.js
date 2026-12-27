@@ -1,28 +1,61 @@
 import {t as tr,tx} from './i18n.js';
 import {$,esc,api,modal,guard,toast,verifiedBadge} from './ui.js';
-export function giftVIP(){
- const dialog=modal(tr('Подарить VIP'),tx`
+const giftPath='/admin/vip/gift';
+export async function giftVIP(){
+ const gifts=await api(giftPath);
+ giftEditor(gifts);
+}
+function giftEditor(gifts,selected=null){
+ const label=g=>g.username?'@'+g.username:g.name;
+ const history=gifts.map((g,i)=>tx`<section class="stack">
+   <b>${esc(label(g))} · ${g.days===null?tr('Бессрочно'):tx`${g.days} дн.`}</b>
+   <small>${new Date(g.starts).toLocaleString('ru')} · ${g.revoked?tr('Отменён'):g.expires===null?tr('Бессрочно'):tx`До ${new Date(g.expires).toLocaleString('ru')}`}</small>
+   ${g.revoked?'':tx`<div class="row"><button class="secondary" data-edit-gift="${i}">Изменить срок</button><button class="secondary" data-cancel-gift="${i}">Отменить подарок</button></div>`}
+ </section>`).join('');
+
+ const dialog=modal(selected?tr('Изменить срок VIP'):tr('Подарить VIP'),tx`
    <form id="vip-gift" class="stack">
      <label class="field">Получатель<input name="username" placeholder="@username" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="33" required></label>
      <label class="field">Срок в днях<input name="days" type="number" value="30" min="1" max="36500" required></label>
      <label><input name="lifetime" type="checkbox"> Бессрочно</label>
-     <p class="note">VIP активируется сразу. Получатель увидит подарок в личном чате с вами.</p>
-     <button class="primary" type="submit">🎁 Подарить VIP</button>
-   </form>`);
+     <p class="note">${selected?tr('Новый срок считается от первоначальной выдачи с учётом предыдущих подписок.'):tr('VIP активируется сразу. Получатель увидит подарок в личном чате с вами.')}</p>
+     <button class="primary" type="submit">${selected?tr('Сохранить срок'):tr('🎁 Подарить VIP')}</button>
+   </form>
+   ${selected?tr('<button class="secondary" id="gift-back">Назад</button>'):history?tx`<h3>Отправленные подарки</h3><div class="stack">${history}</div>`:''}`);
+ dialog.querySelectorAll('[data-edit-gift]').forEach(btn=>btn.onclick=()=>giftEditor(gifts,gifts[btn.dataset.editGift]));
+ dialog.querySelectorAll('[data-cancel-gift]').forEach(btn=>btn.onclick=guard(async()=>{
+   const g=gifts[btn.dataset.cancelGift];
+   if(btn.disabled||!confirm(tx`Отменить подарок VIP для ${label(g)} от ${new Date(g.starts).toLocaleString('ru')}?`))return;
+   btn.disabled=true;
+   try{
+     await api(giftPath,'DELETE',{id:g.id});
+     toast(tr('Подарок отменён'));
+     if(btn.isConnected&&dialog.open)await giftVIP();
+   }finally{btn.disabled=false;}
+ }));
  const form=$('#vip-gift'),fields=form.elements,submit=form.querySelector('button');
  fields.lifetime.onchange=()=>{fields.days.disabled=fields.lifetime.checked;};
+ if(selected){
+   fields.username.value=label(selected);
+   fields.username.disabled=true;
+   fields.days.value=selected.days??30;
+   fields.lifetime.checked=selected.days===null;
+   fields.lifetime.onchange();
+   $('#gift-back').onclick=()=>giftEditor(gifts);
+ }
  form.onsubmit=guard(async event=>{
    event.preventDefault();
    if(submit.disabled)return;
    const username=fields.username.value.trim().replace(/^@/,'').toLowerCase();
-   if(!/^[a-z0-9_]{3,32}$/.test(username))return toast(tr('Введите @username получателя'));
+   if(!selected&&!/^[a-z0-9_]{3,32}$/.test(username))return toast(tr('Введите @username получателя'));
    const lifetime=fields.lifetime.checked,days=fields.days.valueAsNumber;
    const duration=lifetime?tr('навсегда'):tx`на ${days} дн.`;
-   if(!confirm(tx`Подарить VIP @${username} ${duration}?`))return;
+   if(!confirm(selected?tx`Изменить срок VIP для ${label(selected)} — ${duration}?`:tx`Подарить VIP @${username} ${duration}?`))return;
    submit.disabled=true;
    try{
-     await api('/admin/vip/gift','POST',{username,lifetime,days:lifetime?null:days});
-     if(form.isConnected){dialog.close();toast(tx`🎁 VIP подарен @${username}`);}
+     await api(giftPath,selected?'PATCH':'POST',{id:selected?.id,username,lifetime,days:lifetime?null:days});
+     toast(selected?tr('Срок изменён'):tx`🎁 VIP подарен @${username}`);
+     if(form.isConnected&&dialog.open)await giftVIP();
    }finally{submit.disabled=false;}
  });
 }

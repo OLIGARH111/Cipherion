@@ -12,16 +12,16 @@ function setup(t){
     INSERT INTO users VALUES('a','serafim_mironov','Owner'),('b','friend','Friend');
     CREATE TABLE chats(id TEXT PRIMARY KEY,kind TEXT,title TEXT,permissions TEXT,created INTEGER);
     CREATE TABLE members(chat_id TEXT,user_id TEXT,role TEXT);
-    CREATE TABLE messages(id TEXT PRIMARY KEY,chat_id TEXT,user_id TEXT,kind TEXT,body TEXT,created INTEGER);`);
+    CREATE TABLE messages(id TEXT PRIMARY KEY,chat_id TEXT,user_id TEXT,kind TEXT,body TEXT,edited INTEGER,deleted INTEGER DEFAULT 0,created INTEGER);`);
   const one=(s,...p)=>db.prepare(s).get(...p),events=[];
   const deps={db,one,all:(s,...p)=>db.prepare(s).all(...p),run:(s,...p)=>db.prepare(s).run(...p),
     now:()=>1000,id:randomUUID,rate(){},fail(code,msg){throw Object.assign(new Error(msg),{code});}};
   const {isAdmin}=createAdmin(deps);
   const vip=createVip({...deps,isAdmin,broadcast:(...args)=>events.push(args),directPermissions:{},
     checkRecipient(){if(one('SELECT 1 FROM blocked_accounts'))deps.fail(403,'blocked');}});
-  async function post(b={},uid='a',path='/api/admin/vip/gift'){
+  async function post(b={},uid='a',path='/api/admin/vip/gift',method='POST'){
     let result;
-    await vip.route({path,req:{method:'POST'},user:one('SELECT * FROM users WHERE id=?',uid),
+    await vip.route({path,req:{method},user:one('SELECT * FROM users WHERE id=?',uid),
       b:{username:'@Friend',days:30,...b},json:v=>{result=v;}});
     return result;
   }
@@ -67,4 +67,39 @@ test('a failed message insert rolls back the gift, audit and direct chat',async 
   for(const table of ['vip_grants','vip_audit','chats','members','messages'])
     assert.equal(one('SELECT count(*) n FROM '+table).n,0);
   assert.deepEqual(events,[]);
+});
+
+test('editing or cancelling one gift preserves later gifts and referral days',async t=>{
+  const {post,one,vip}=setup(t);
+  const request=(method,b,uid='a')=>post(b,uid,undefined,method);
+  await post({days:10});
+  await post({days:5});
+  vip.grant('b','b',3,'referral');
+  const [second,first]=await request('GET');
+  const end=()=>one('SELECT MAX(expires) n FROM vip_grants WHERE revoked=0').n;
+  for(const method of ['GET','PATCH','DELETE'])await assert.rejects(request(method,{id:first.id},'b'),{code:403});
+  await request('PATCH',{id:first.id,days:2});
+  assert.equal(end(),1000+10*86400000);
+  assert.match(one('SELECT body FROM messages ORDER BY created LIMIT 1').body,/на 2 дн/);
+  await request('DELETE',{id:first.id});
+  assert.equal(end(),1000+8*86400000);
+  assert.match(one('SELECT body FROM messages ORDER BY created LIMIT 1').body,/отменён/);
+  await assert.rejects(request('PATCH',{id:first.id,days:5}),{code:409});
+  await request('DELETE',{id:second.id});
+  assert.equal(end(),1000+3*86400000);
+  assert.equal(vip.active('b'),true);
+});
+
+test('lifetime can be changed back to days and cancelled after message removal',async t=>{
+  const {db,post,vip}=setup(t);
+  const change=(method,b)=>post(b,'a',undefined,method);
+  await post({lifetime:true});
+  const [{id}]=await change('GET');
+  await change('PATCH',{id,days:90});
+  assert.equal((await change('GET'))[0].expires,1000+90*86400000);
+  await change('PATCH',{id,lifetime:true});
+  assert.equal((await change('GET'))[0].expires,null);
+  db.exec('DELETE FROM messages');
+  await change('DELETE',{id});
+  assert.equal(vip.active('b'),false);
 });

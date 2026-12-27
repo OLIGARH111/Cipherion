@@ -19,7 +19,7 @@ async function png(cookie){const bytes=await readFile('public/apple-touch-icon.p
 test('VIP badge next to the name accepts any emoji or accessible sticker; emoji status is gone',async()=>{
  const a=await account('badge_a'),b=await account('badge_b');
  assert.equal((await request('/profile',a.cookie,'PATCH',{badge:'🦊'})).status,403);
- await request('/admin/vip/grant',admin,'POST',{user:a.data.user.id,days:30});
+ assert.equal((await request('/admin/vip/gift',admin,'POST',{username:'badge_a',days:30})).status,200);
  assert.equal((await request('/profile',a.cookie,'PATCH',{badge:'🦊'})).data.badge,'🦊');
  assert.equal((await request('/profile',a.cookie,'PATCH',{badge:'abc'})).status,400);
  assert.equal((await request('/profile',a.cookie,'PATCH',{badge:'<img>'})).status,400);
