@@ -6,7 +6,8 @@ import {saveAction} from './ui.js';
 import {profileStudio,profileVisual,profileEffect,profileBackground} from './profile-studio.js';
 import {renderCustom,renderToken} from './stickers.js';
 import {pickBadge,setBadge} from './badge-picker.js';
-import {$,esc,avatar,api,upload,modal,guard,toast,lastSeenText,vipBadge} from './ui.js';
+import {$,esc,avatar,api,upload,modal,guard,toast,lastSeenText,vipBadge,peopleCount} from './ui.js';
+import {openPublic} from './growth.js';
 import {showStories,storyArchive,storyBackground,newStory} from './stories.js';
 import {profileMusicHTML,bindProfileMusic} from './music.js';
 import {prepareAvatar,pickImage,pickImages,preparePhoto} from './media-compress.js';
@@ -54,7 +55,8 @@ export async function extendedProfile(user){const p=await api('/profile?user='+e
  const muted=!!(p.chat&&context?.state.settings.muted?.includes(p.chat));
  const groups={media:[],files:[],voice:[],links:[]};for(const m of p.media||[])for(const [k,kinds]of Object.entries(mediaKinds))if(kinds.includes(m.kind)&&(k==='links'?/https?:\/\//.test(m.body||''):m.media_id))groups[k].push(m);
  const tabs=[['media',tr('Медиа')],['files',tr('Файлы')],['voice',tr('Голосовые')],['links',tr('Ссылки')]].filter(([k])=>groups[k].length);if(p.shared?.length)tabs.push(['groups',tr('Группы')]);if(stories.length||p.own)tabs.unshift(['posts',tr('Публикации')]);
- const rows=[[p.username?'@'+p.username:'',tr('имя пользователя')],[p.phone,tr('телефон')],[p.email,'email'],[a.description||p.bio,tr('о себе')],[p.birthday?new Date(p.birthday+'T00:00').toLocaleDateString('ru',{day:'numeric',month:'long',year:'numeric'}):'',tr('день рождения')],[p.pinned,tr('закреплено')]].filter(([v])=>v);
+ const extraNames=(p.usernames||[]).filter(n=>!n.primary&&(p.own||!n.hidden)).map(n=>'@'+n.username);
+ const rows=[[p.username?'@'+p.username:'',tr('имя пользователя')],extraNames.length?[extraNames.join('   '),tr('другие имена')]:['',''],[p.phone,tr('телефон')],[p.email,'email'],[a.description||p.bio,tr('о себе')],[p.birthday?new Date(p.birthday+'T00:00').toLocaleDateString('ru',{day:'numeric',month:'long',year:'numeric'}):'',tr('день рождения')],[p.pinned,tr('закреплено')]].filter(([v])=>v);
  const round=(id,ic,label,extra='')=>`<button type="button" class="tgp-action" ${id} aria-label="${label}" title="${label}" ${extra}><i>${icon(ic)}</i><small>${label}</small></button>`;
  const actions=p.own?round('id="profile-edit-all"','edit',tr('Изменить'))+round('id="tgp-set-badge"','star',tr('Значок'))+round('id="tgp-appearance"','palette',tr('Оформление'))+round('id="profile-story-archive"','history',tr('Архив'))
   :(p.official?'':round('data-profile-action="call"','phone',tr('Звонок'))+round('data-profile-action="video"','video',tr('Видео')))+round('data-profile-action="mute"',muted?'mute':'bell',muted?tr('Включить'):tr('Звук'))+round('data-profile-action="search"','search',tr('Поиск'))+round('id="tgp-more-toggle"','more',tr('Ещё'),'aria-expanded="false"');
@@ -64,12 +66,13 @@ export async function extendedProfile(user){const p=await api('/profile?user='+e
  modal(p.own?tr('Ваш профиль'):tr('Профиль'),tx`<div class="tgp painted ${a.buttonStyle==='solid'?'solid-buttons':''}" style="--profile-accent:${esc(a.accent||'#83d9b5')}">
  <header class="tgp-hero ${cover?'has-cover':''} frame-${esc(a.frame||'None')}">${photo?`<div class="tgp-photo" aria-hidden="true"><img src="${photo}" alt=""></div>`:''}${cover?`<img class="tgp-cover" src="${accountURL('/api/media/'+encodeURIComponent(cover))}" alt="">`:''}${heroPattern(a)}
   <button type="button" class="tgp-avatar ${stories.length?'has-stories':''}" aria-label="Фото профиля">${vid}</button>
-  <h2 class="tgp-name"><span class="${a.nameStyle==='gradient'?'gradient-name':''}" style="${a.nameColor?`--name-color:${esc(a.nameColor)};`:''}">${esc(full)}</span>${p.own&&p.vip?tx`<button type="button" class="tgp-badge" id="tgp-badge" aria-label="Изменить значок у имени">${vipBadge({...p,vipBadge:badge})}</button>`:vipBadge({...p,vipBadge:badge})}</h2>
+  <h2 class="tgp-name"><span class="${a.nameStyle==='gradient'?'gradient-name':''}" style="${a.nameColor?`--name-color:${esc(a.nameColor)};`:''}">${esc(full)}</span>${vipBadge({...p,vipBadge:badge})}</h2>
   <p class="tgp-sub ${p.online?'online':''}">${esc(p.own?tr('в сети'):p.official?tr('официальный аккаунт'):lastSeenText(p))}</p>${statusText?`<p class="tgp-status-text">${esc(statusText)}</p>`:''}
   <div class="tgp-actions">${actions}</div>
   ${p.own?'':`<div class="tgp-more" id="tgp-more" hidden>${[['write','chat',tr('Написать')],['share','arrow',tr('Поделиться профилем')],['contact','plus',tr('Добавить в контакты')],['block','lock',tr('Заблокировать')],['report','info',tr('Пожаловаться')]].map(([k,ic,t])=>`<button type="button" class="pe-link ${k==='block'||k==='report'?'danger':''}" data-profile-action="${k}"><i>${icon(ic)}</i><span><b>${t}</b></span></button>`).join('')}</div>`}
  </header>
  ${rows.length||a.links?.length?`<section class="tgp-card">${rows.map(([v,k])=>`<div class="tgp-field"><small>${k}</small><p>${esc(v)}</p></div>`).join('')}${(a.links||[]).length?tx`<div class="tgp-field"><small>ссылки</small>${a.links.map(l=>`<p><a href="${esc(l)}" target="_blank" rel="noopener noreferrer">${esc(l.replace(/^https?:\/\//,''))}</a></p>`).join('')}</div>`:''}</section>`:''}
+ ${p.pinnedChannel?channelCardHTML(p.pinnedChannel):''}
  ${await profileMusicHTML(p.id,p.own)}
  ${tabs.length?`<nav class="tgp-tabs" role="tablist">${tabs.map(([k,t],i)=>`<button type="button" role="tab" data-tgp-tab="${k}" class="${i?'':'active'}" aria-selected="${!i}">${t}</button>`).join('')}</nav><div class="tgp-pane" id="tgp-pane"></div>`:`<p class="tgp-empty">${p.own?tr('Здесь появятся ваши истории и подборки'):tr('Здесь появятся общие фото, файлы, ссылки и группы')}</p>`}
  </div>`,true);
@@ -91,8 +94,9 @@ export async function extendedProfile(user){const p=await api('/profile?user='+e
  const showTab=k=>{document.querySelectorAll('[data-tgp-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tgpTab===k);b.setAttribute('aria-selected',b.dataset.tgpTab===k);});const pane=$('#tgp-pane');if(!pane)return;if(k==='posts'){bindStoryGrid(pane,stories,p.own);return;}pane.innerHTML=k==='groups'?`<div class="tgp-list">${p.shared.map(c=>`<button type="button" class="tgp-row" data-shared-chat="${c.id}">${avatar(c.title,'','small')}<span><b>${esc(c.title)}</b><small>${c.kind==='channel'?tr('канал'):tr('группа')}</small></span></button>`).join('')}</div>`:mediaTab(k,groups[k]);pane.querySelectorAll('[data-shared-chat]').forEach(b=>b.onclick=guard(async()=>{$('#modal').close();await context.openChat(b.dataset.sharedChat);}));};
  document.querySelectorAll('[data-tgp-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.tgpTab));if(tabs.length)showTab(tabs[0][0]);
  bindProfileMusic($('.tgp'),p.id,p.own,()=>extendedProfile(user));
+ const channelCard=$('#tgp-channel');if(channelCard)channelCard.onclick=guard(async()=>{const ch=p.pinnedChannel;$('#modal').close();if(ch.member||context?.state.chats?.some(c=>c.id===ch.id)){await context.openChat(ch.id);return;}if(ch.slug){await openPublic(ch.slug);return;}toast(tr('Канал недоступен'));});
  profileEffect(a,p.id,context?.state.settings);const gallery=()=>{const photos=[p.avatar,...(a.gallery||[])].filter(Boolean);if(!photos.length){if(stories.length)showStories(stories,0);return;}let index=0;modal(tr('Фото профиля'),tr('<img id="full-avatar" style="width:100%;object-fit:contain;max-height:70dvh"><div class="row"><button class="secondary" id="prev-avatar">Назад</button><button class="secondary" id="next-avatar">Далее</button></div>'),true);const draw=()=>{$('#full-avatar').src=accountURL('/api/media/'+encodeURIComponent(photos[index]));};$('#prev-avatar').onclick=()=>{index=(index+photos.length-1)%photos.length;draw();};$('#next-avatar').onclick=()=>{index=(index+1)%photos.length;draw();};draw();};$('.tgp-avatar').onclick=()=>photo?setExpanded(true):gallery();if($('.tgp-photo'))$('.tgp-photo').onclick=gallery;
- if(p.own){const choose=guard(async()=>{if(!p.vip){toast(tr('Значок у имени доступен с Cipherion VIP'));await editExtendedProfile();return;}if(await setBadge(badge)!==null)await extendedProfile(user);});if($('#tgp-badge'))$('#tgp-badge').onclick=choose;$('#tgp-set-badge').onclick=choose;$('#profile-edit-all').onclick=guard(editProfile);$('#tgp-appearance').onclick=guard(editExtendedProfile);$('#profile-story-archive').onclick=guard(storyArchive);return;}
+ if(p.own){const choose=guard(async()=>{if(!p.vip){toast(tr('Значок у имени доступен с Cipherion VIP'));await editExtendedProfile();return;}if(await setBadge(badge)!==null)await extendedProfile(user);});$('#tgp-set-badge').onclick=choose;$('#profile-edit-all').onclick=guard(editProfile);$('#tgp-appearance').onclick=guard(editExtendedProfile);$('#profile-story-archive').onclick=guard(storyArchive);return;}
  $('#tgp-more-toggle').onclick=()=>{const more=$('#tgp-more');more.hidden=!more.hidden;$('#tgp-more-toggle').setAttribute('aria-expanded',!more.hidden);};
  async function chat(){const c=await api('/chats','POST',{users:[user]});await context.refresh();return c;}
  document.querySelectorAll('[data-profile-action]').forEach(b=>b.onclick=guard(async()=>{const action=b.dataset.profileAction;if(action==='share'){await navigator.clipboard.writeText(location.origin+'/#profile='+user);toast(tr('Ссылка скопирована'));}else if(action==='contact'){await api('/contacts','POST',{target:user});toast(tr('Контакт добавлен'));}else if(action==='block'){if(confirm(tr('Заблокировать пользователя?'))){await api('/blocks','POST',{target:user});$('#modal').close();toast(tr('Пользователь заблокирован'));}}else if(action==='report'){modal(tr('Пожаловаться'),tr('<form id="report-user"><label class="field">Причина<textarea name="reason" required maxlength="2000"></textarea></label><button class="primary">Отправить жалобу</button></form>'));$('#report-user').onsubmit=guard(async e=>{e.preventDefault();await api('/reports','POST',{target:user,...Object.fromEntries(new FormData(e.currentTarget))});$('#modal').close();toast(tr('Жалоба сохранена для администратора'));});}else{const c=await chat();if(action==='mute'){const muted=context.state.settings.muted||[];context.state.settings.muted=muted.includes(c.id)?muted.filter(x=>x!==c.id):[...muted,c.id];await context.save();toast(context.state.settings.muted.includes(c.id)?tr('Уведомления выключены'):tr('Уведомления включены'));}else{$('#modal').close();await context.openChat(c.id);if(action==='call'||action==='video')await context.call(c,action==='video');if(action==='search')searchChat(c.id);}}}));
@@ -111,6 +115,8 @@ export async function editProfile(){
   <section class="pe-group"><h4>Имя</h4>${field('name',tr('Имя'),p.name,'maxlength="80" required autocomplete="given-name"')}${field('surname',tr('Фамилия'),p.surname,'maxlength="80" autocomplete="family-name"')}<p class="pe-hint">Так вас увидят в чатах и звонках.</p></section>
   <section class="pe-group"><h4>О себе</h4><label class="pe-row pe-area"><textarea name="bio" maxlength="${bioMax}" rows="3" placeholder="Пара слов о себе">${esc(p.bio)}</textarea></label><p class="pe-hint"><span id="pe-bio-count"></span> · например: дизайнер из Казани ✨</p></section>
   <section class="pe-group"><h4>Имя пользователя</h4><label class="pe-row pe-username"><span>@</span><input name="username" maxlength="32" value="${esc(p.username)}" placeholder="username" autocapitalize="off" autocomplete="off" spellcheck="false" pattern="[a-zA-Z0-9_]{5,32}" title="От 5 до 32 латинских букв, цифр или _"></label><p class="pe-hint">Латиница, цифры и _, от 5 символов. По нему вас смогут найти.</p></section>
+  <section class="pe-group" id="pe-usernames"><h4>${tr('Другие имена')}</h4><div id="pe-username-list"></div><p class="pe-hint">${tr('Можно перенести имена с другого вашего аккаунта. После подтверждения исходный аккаунт будет удалён.')}</p><button type="button" class="pe-link" id="pe-username-transfer"><i>${icon('plus')}</i><span><b>${tr('Перенести имя с другого аккаунта')}</b><small>${tr('Нужно подтверждение исходного аккаунта')}</small></span>${icon('chevron')}</button></section>
+  <section class="pe-group" id="pe-channel"><h4>${tr('Канал в профиле')}</h4><div id="pe-channel-current"></div><p class="pe-hint">${tr('Закрепите канал, которым вы владеете или администрируете. Его увидят в профиле.')}</p></section>
   ${p.vip?tx`<section class="pe-group profile-badge-options"><h4>VIP-значок</h4><div class="badge-options">${VIP_BADGES.map(([symbol,label])=>`<label title="${label}"><input type="radio" name="badge" value="${symbol}" ${(p.profile.badge||'✦')===symbol?'checked':''}><span>${symbol==='✦'?'<b class="vip-badge vip-text">VIP</b>':symbol}<small>${label}</small></span></label>`).join('')}<label title="Свой" class="badge-custom" ${VIP_BADGES.some(([symbol])=>symbol===(p.profile.badge||'✦'))?'hidden':''}><input type="radio" name="badge" value="${esc(p.profile.badge||'')}" ${VIP_BADGES.some(([symbol])=>symbol===(p.profile.badge||'✦'))?'':'checked'}><span>${vipBadge({vip:true,vipBadge:p.profile.badge})}<small>Свой</small></span></label><button type="button" class="badge-more" id="profile-badge-any"><span>${icon('plus')}</span><small>Любой</small></button></div><p class="pe-hint">Виден рядом с именем в чатах и профиле. «Любой» — все эмодзи, эмодзи из паков и стикеры.</p></section>`:''}
   <section class="pe-group"><h4>Дополнительно</h4><label class="pe-row"><span>День рождения</span><input name="birthday" type="date" value="${esc(p.birthday)}"></label><label class="pe-row pe-area"><textarea name="pinned" maxlength="1000" rows="2" placeholder="Закреплённая информация: ссылка, график, контакты">${esc(p.pinned)}</textarea></label></section>
   <section class="pe-group"><h4>Как вас видят</h4><div id="edit-profile-preview"></div></section>
@@ -156,6 +162,76 @@ export async function editProfile(){
  $('#profile-appearance').onclick=guard(async()=>{if(dirty){toast(tr('Сохраните изменения профиля перед настройкой оформления.'));return;}await editExtendedProfile();});
  if($('#profile-badge-any'))$('#profile-badge-any').onclick=guard(async()=>{const box=document.querySelector('.badge-custom'),input=box.querySelector('input'),current=new FormData(form).get('badge')||'✦';const value=await pickBadge(current);if(value===null)return;const preset=[...form.querySelectorAll('[name="badge"]')].find(r=>r.value===value);if(preset&&preset!==input){preset.checked=true;box.hidden=true;}else{input.value=value;box.querySelector('span').innerHTML=vipBadge({vip:true,vipBadge:value})+tr('<small>Свой</small>');box.hidden=false;input.checked=true;}dirty=true;draw();});
  $('#profile-email').onclick=guard(async()=>{if(dirty){toast(tr('Сначала сохраните изменения профиля.'));return;}await context?.state.accounts.show();});
+ drawUsernameManager(p);
+ drawChannelPicker(p);
+}
+
+function channelCardHTML(ch){
+ const preview=ch.latest?.body||tr('Публикаций пока нет');
+ return `<button type="button" class="tgp-channel" id="tgp-channel">${avatar(ch.title,ch.avatar)}<span><small>${tr('канал')}</small><b>${esc(ch.title)}</b><em>${esc(peopleCount(ch.subscribers||0,true))}</em><i>${esc(preview)}</i></span></button>`;
+}
+
+function drawUsernameManager(p){
+ const box=$('#pe-username-list');if(!box)return;
+ const names=p.usernames||[];
+ box.innerHTML=names.map((n,i)=>`<div class="pe-uname" data-uname="${esc(n.username)}"><span><b>@${esc(n.username)}</b><small>${n.primary?tr('основное'):n.hidden?tr('скрыто'):tr('дополнительное')}</small></span><span class="pe-uname-actions">${i?`<button type="button" class="pe-text-button" data-uname-up="${esc(n.username)}" aria-label="${tr('Выше')}">↑</button>`:''}${i<names.length-1?`<button type="button" class="pe-text-button" data-uname-down="${esc(n.username)}" aria-label="${tr('Ниже')}">↓</button>`:''}${n.primary?'':`<button type="button" class="pe-text-button" data-uname-primary="${esc(n.username)}">${tr('Сделать основным')}</button><button type="button" class="pe-text-button" data-uname-hide="${esc(n.username)}">${n.hidden?tr('Показать'):tr('Скрыть')}</button>`}</span></div>`).join('')||`<p class="pe-hint">${tr('Дополнительных имён пока нет')}</p>`;
+ const incoming=p.usernameTransfers?.incoming||[],outgoing=p.usernameTransfers?.outgoing||[];
+ if(incoming.length||outgoing.length)box.innerHTML+=incoming.map(t=>`<div class="pe-uname pe-uname-pending"><span><b>@${esc(t.username)}</b><small>${tr('Запрос на перенос на другой аккаунт')}</small></span><span class="pe-uname-actions"><button type="button" class="pe-text-button" data-transfer-confirm="${esc(t.id)}">${tr('Подтвердить')}</button><button type="button" class="pe-text-button danger" data-transfer-reject="${esc(t.id)}">${tr('Отклонить')}</button></span></div>`).join('')+outgoing.map(t=>`<div class="pe-uname pe-uname-pending"><span><b>@${esc(t.username)}</b><small>${tr('Ожидает подтверждения исходного аккаунта')}</small></span><span class="pe-uname-actions"><button type="button" class="pe-text-button" data-transfer-cancel="${esc(t.id)}">${tr('Отменить')}</button>${context?.state.accounts?`<button type="button" class="pe-text-button" data-transfer-confirm-as="${esc(t.from_user)}" data-transfer-id="${esc(t.id)}">${tr('Подтвердить с исходного аккаунта')}</button>`:''}</span></div>`).join('');
+ const reload=async()=>{const fresh=await api('/profile');drawUsernameManager(fresh);};
+ const move=async(name,dir)=>{const order=names.map(n=>n.username),at=order.indexOf(name),to=at+dir;if(to<0||to>=order.length)return;[order[at],order[to]]=[order[to],order[at]];await api('/usernames','PATCH',{order,primary:order[0]});await reload();toast(tr('Порядок имён обновлён'));};
+ box.querySelectorAll('[data-uname-up]').forEach(b=>b.onclick=guard(()=>move(b.dataset.unameUp,-1)));
+ box.querySelectorAll('[data-uname-down]').forEach(b=>b.onclick=guard(()=>move(b.dataset.unameDown,1)));
+ box.querySelectorAll('[data-uname-primary]').forEach(b=>b.onclick=guard(async()=>{await api('/usernames','PATCH',{primary:b.dataset.unamePrimary});await reload();toast(tr('Основное имя обновлено'));}));
+ box.querySelectorAll('[data-uname-hide]').forEach(b=>b.onclick=guard(async()=>{const row=names.find(n=>n.username===b.dataset.unameHide);await api('/usernames','PATCH',{hidden:{[b.dataset.unameHide]:!row?.hidden}});await reload();}));
+  box.querySelectorAll('[data-transfer-confirm]').forEach(b=>b.onclick=guard(()=>confirmUsernameTransfer(b.dataset.transferConfirm)));
+ box.querySelectorAll('[data-transfer-reject]').forEach(b=>b.onclick=guard(async()=>{await api('/usernames/transfer/reject','POST',{id:b.dataset.transferReject});await reload();}));
+ box.querySelectorAll('[data-transfer-cancel]').forEach(b=>b.onclick=guard(async()=>{await api('/usernames/transfer/cancel','POST',{id:b.dataset.transferCancel});await reload();}));
+ box.querySelectorAll('[data-transfer-confirm-as]').forEach(b=>b.onclick=guard(()=>confirmUsernameTransfer(b.dataset.transferId,b.dataset.transferConfirmAs)));
+ const transfer=$('#pe-username-transfer');if(transfer)transfer.onclick=()=>transferUsernameDialog(reload);
+}
+
+function transferUsernameDialog(reload){
+ modal(tr('Перенести имя'),tx`<form id="uname-transfer" class="stack"><label class="field">${tr('Имя с другого вашего аккаунта')}<input name="username" required maxlength="32" placeholder="username" autocapitalize="off" autocomplete="off" spellcheck="false"></label><p class="note">${tr('Оба аккаунта должны принадлежать вам. После подтверждения на исходном аккаунте все его имена перейдут сюда, а исходный аккаунт будет удалён.')}</p><button class="primary">${tr('Запросить перенос')}</button></form>`);
+ $('#uname-transfer').onsubmit=guard(async e=>{e.preventDefault();const username=new FormData(e.currentTarget).get('username');await api('/usernames/transfer','POST',{username});$('#modal').close();await editProfile();toast(tr('Запрос отправлен. Подтвердите его на исходном аккаунте.'));});
+}
+
+function confirmUsernameTransfer(id,sourceAccount){
+ modal(tr('Удалить исходный аккаунт?'),tx`<div class="stack">
+  <p>${tr('Все имена исходного аккаунта перейдут на этот аккаунт.')}</p>
+  <p class="note">${tr('Исходный аккаунт и его данные — чаты, сообщения и профиль — будут удалены навсегда. Это действие нельзя отменить.')}</p>
+  <label class="setting-row"><span>${tr('Я понимаю, что исходный аккаунт будет удалён безвозвратно')}</span><input type="checkbox" id="transfer-delete-confirm"></label>
+  <button type="button" class="primary danger" id="transfer-delete-go" disabled>${tr('Перенести имена и удалить аккаунт')}</button>
+  <button type="button" class="secondary" id="transfer-delete-cancel">${tr('Отмена')}</button>
+ </div>`);
+ const box=$('#transfer-delete-confirm'),go=$('#transfer-delete-go');
+ box.onchange=()=>{go.disabled=!box.checked;};
+ $('#transfer-delete-cancel').onclick=()=>$('#modal').close();
+ go.onclick=guard(async()=>{
+  if(!box.checked)return;
+  const result=await api('/usernames/transfer/confirm','POST',{id,confirm:true},undefined,sourceAccount);
+  $('#modal').close();
+  toast(tr('Имена перенесены, исходный аккаунт удалён'));
+  const gone=result.deleted;
+  if(gone&&context?.state.accounts){
+   try{await context.state.accounts.refresh();}catch{}
+   if(context.state.user?.id===gone){
+    const next=result.target;
+    if(next&&context.state.accounts.switchTo)await context.state.accounts.switchTo(next);
+    else location.reload();
+    return;
+   }
+  }
+  if(context?.state.user)await editProfile();
+ });
+}
+
+function drawChannelPicker(p){
+ const box=$('#pe-channel-current');if(!box)return;
+ const current=p.pinnedChannel,list=p.pinableChannels||[];
+ box.innerHTML=`${current?`<div class="pe-uname"><span><b>${esc(current.title)}</b><small>${esc(peopleCount(current.subscribers||0,true))}</small></span><button type="button" class="pe-text-button danger" id="pe-channel-remove">${tr('Убрать')}</button></div>`:`<p class="pe-hint">${tr('Канал не закреплён')}</p>`}<div class="pe-channel-list">${list.map(c=>`<button type="button" class="pe-link ${current?.id===c.id?'active':''}" data-pin-channel="${esc(c.id)}">${avatar(c.title,c.avatar,'small')}<span><b>${esc(c.title)}</b><small>${esc(peopleCount(c.subscribers||0,true))} · ${c.role==='owner'?tr('владелец'):tr('администратор')}</small></span>${icon('chevron')}</button>`).join('')||`<p class="pe-hint">${tr('Нет каналов, которые можно закрепить')}</p>`}</div>`;
+ const save=async id=>{await api('/profile/details','PATCH',{pinnedChannel:id||''});toast(id?tr('Канал закреплён в профиле'):tr('Канал убран из профиля'));await editProfile();};
+ box.querySelectorAll('[data-pin-channel]').forEach(b=>b.onclick=guard(()=>save(b.dataset.pinChannel)));
+ $('#pe-channel-remove')?.addEventListener('click',guard(()=>save('')));
 }
 
 function pick(accept,callback){const input=document.createElement('input');input.type='file';input.accept=accept;input.onchange=guard(async()=>{if(input.files[0])await callback(input.files[0]);});input.click();}

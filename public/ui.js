@@ -41,10 +41,57 @@ if(typeof MutationObserver==='function'&&typeof document!=='undefined'){
 }
 // Adaptive emoji: any sticker drawn as a one-colour shape (with its inner details kept) in the current text colour.
 export function adaptiveEmoji(id,extra=''){const src=accountURL('/api/stickers/'+encodeURIComponent(id)+'/file?poster=1');return tx`<span class="adaptive-emoji ${extra}" role="img" aria-label="Адаптивный эмодзи" style="--ae:url('${esc(src)}')"></span>`;}
-// Blue check for official and verified accounts, shown before the VIP mark.
-export function verifiedBadge(user){if(user?.verified!==true)return '';const label=user.official?tr('Официальный аккаунт Cipherion'):user.chat==='channel'?tr('Подтверждённый канал'):user.chat==='group'?tr('Подтверждённая группа'):user.bot?tr('Подтверждённый бот'):tr('Подтверждённый аккаунт');return `<span class="verified-badge" title="${label}" aria-label="${label}" role="img"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="vb-seal" d="M12 1.6l2.6 1.9 3.2-.1 1 3.1 2.6 1.9-1 3.1 1 3.1-2.6 1.9-1 3.1-3.2-.1L12 22.4l-2.6-1.9-3.2.1-1-3.1-2.6-1.9 1-3.1-1-3.1 2.6-1.9 1-3.1 3.2.1z"/><path class="vb-tick" d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;}
+// Blue scalloped seal for official and verified accounts, shown before the VIP mark.
+const VERIFIED_SEAL='M9.92 4.22Q12.00 0.55 14.08 4.22Q17.72 2.08 17.69 6.31Q21.92 6.28 19.78 9.92Q23.45 12.00 19.78 14.08Q21.92 17.72 17.69 17.69Q17.72 21.92 14.08 19.78Q12.00 23.45 9.92 19.78Q6.28 21.92 6.31 17.69Q2.08 17.73 4.22 14.08Q0.55 12.00 4.22 9.92Q2.08 6.27 6.31 6.31Q6.27 2.08 9.92 4.22Z';
+const verifiedSealSVG=()=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path class="vb-seal" d="${VERIFIED_SEAL}"/><path class="vb-tick" d="M7.15 12.2 10.3 15.35 16.9 8.55" fill="none" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+export function verifiedBadge(user){if(user?.verified!==true)return '';const label=user.official?tr('Официальный аккаунт Cipherion'):user.chat==='channel'?tr('Подтверждённый канал'):user.chat==='group'?tr('Подтверждённая группа'):user.bot?tr('Подтверждённый бот'):tr('Подтверждённый аккаунт');const kind=user.chat==='channel'||user.chat==='group'?user.chat:user.bot?'bot':'account';return `<span class="verified-badge" data-badge-info="verified" data-badge-kind="${kind}" title="${label}" aria-label="${label}" role="button" tabindex="0">${verifiedSealSVG()}</span>`;}
 export function vipBadge(user){return verifiedBadge(user)+vipOnly(user);}
-function vipOnly(user){if(user?.vip!==true)return '';const value=vipBadgeValue(user.vipBadge||user.profile?.badge);const custom=isCustomBadge(value),id=custom?value.slice(4,-1):'';const content=!custom?esc(vipBadgeText(value)):value.startsWith(':ae[')?adaptiveEmoji(id,'badge-emoji'):`<img class="custom-emoji badge-emoji" src="${esc(accountURL('/api/stickers/'+id+'/file?poster=1'))}" data-motion="${esc(accountURL('/api/stickers/'+id+'/file'))}" data-poster="${esc(accountURL('/api/stickers/'+id+'/file?poster=1'))}" alt="">`;return `<span class="vip-mark vip-badge${value==='✦'?' vip-text':''}${custom?' vip-custom':''}" title="Cipherion VIP" aria-label="Cipherion VIP">${content}</span>`;}
+function vipOnly(user){if(user?.vip!==true)return '';const value=vipBadgeValue(user.vipBadge||user.profile?.badge);const custom=isCustomBadge(value),id=custom?value.slice(4,-1):'';const content=!custom?esc(vipBadgeText(value)):value.startsWith(':ae[')?adaptiveEmoji(id,'badge-emoji'):`<img class="custom-emoji badge-emoji" src="${esc(accountURL('/api/stickers/'+id+'/file?poster=1'))}" data-motion="${esc(accountURL('/api/stickers/'+id+'/file'))}" data-poster="${esc(accountURL('/api/stickers/'+id+'/file?poster=1'))}" alt="">`;return `<span class="vip-mark vip-badge${value==='✦'?' vip-text':''}${custom?' vip-custom':''}" data-badge-info="vip" title="Cipherion VIP" aria-label="Cipherion VIP" role="button" tabindex="0">${content}</span>`;}
+const BADGE_PICKER='.badge-options,.ess-badges,.ess-preview,.studio-badge-now,.ess-cell,.badge-custom';
+let vipPageOpener=null,badgePopupsBound=false;
+export function setVipPageOpener(fn){vipPageOpener=typeof fn==='function'?fn:null;}
+function badgeFromEvent(event){const node=event.target?.nodeType===1?event.target:event.target?.parentElement;const el=node?.closest?.('[data-badge-info]');if(!el||el.closest(BADGE_PICKER))return null;return el;}
+function swallowBadgeEvent(event,prevent=false){if(!badgeFromEvent(event))return;if(prevent)event.preventDefault();event.stopPropagation();event.stopImmediatePropagation?.();}
+function verifiedExplain(kind){return kind==='channel'?tr('Cipherion подтвердил, что этот канал подлинный.'):kind==='group'?tr('Cipherion подтвердил, что эта группа подлинная.'):kind==='bot'?tr('Cipherion подтвердил, что этот бот подлинный.'):tr('Cipherion подтвердил, что этот аккаунт подлинный.');}
+export function closeBadgePopup(){const el=document.querySelector('dialog.badge-popup');if(!el)return;if(el.open)el.close();else el.remove();}
+export function openBadgePopup(badge){
+  if(typeof document==='undefined'||!badge)return;
+  closeBadgePopup();
+  const vip=badge.dataset.badgeInfo==='vip';
+  const dialog=document.createElement('dialog');
+  dialog.className='badge-popup glass';
+  dialog.setAttribute('aria-labelledby','badge-popup-title');
+  const title=vip?tr('Этот значок доступен в VIP-подписке'):tr('Подтверждённый аккаунт');
+  const body=vip?'':`<p>${esc(verifiedExplain(badge.dataset.badgeKind))}</p>`;
+  const vipBtn=vip&&vipPageOpener?`<button type="button" class="primary" data-badge-vip>${esc(tr('Открыть VIP'))}</button>`:'';
+  dialog.innerHTML=`<div class="badge-popup-card">${vip?'<div class="badge-popup-vip" aria-hidden="true">✦</div>':`<div class="badge-popup-seal">${verifiedSealSVG()}</div>`}<h2 id="badge-popup-title">${esc(title)}</h2>${body}<div class="badge-popup-actions">${vipBtn}<button type="button" class="${vipBtn?'secondary':'primary'}" data-badge-close>${esc(tr('Закрыть'))}</button></div></div>`;
+  document.body.append(dialog);
+  const finish=()=>{dialog.remove();};
+  dialog.addEventListener('close',finish,{once:true});
+  dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
+  dialog.querySelector('[data-badge-close]').onclick=()=>dialog.close();
+  const openVip=dialog.querySelector('[data-badge-vip]');
+  if(openVip)openVip.onclick=()=>{dialog.close();vipPageOpener?.();};
+  if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
+  dialog.querySelector('[data-badge-close]')?.focus?.();
+}
+export function installBadgePopups(){
+  if(badgePopupsBound||typeof document==='undefined')return;
+  badgePopupsBound=true;
+  const openFrom=event=>{const badge=badgeFromEvent(event);if(!badge)return;swallowBadgeEvent(event,true);openBadgePopup(badge);};
+  document.addEventListener('pointerdown',event=>swallowBadgeEvent(event),true);
+  document.addEventListener('mousedown',event=>swallowBadgeEvent(event),true);
+  document.addEventListener('click',openFrom,true);
+  document.addEventListener('keydown',event=>{
+    if(event.key!=='Enter'&&event.key!==' ')return;
+    const badge=badgeFromEvent(event);if(!badge)return;
+    swallowBadgeEvent(event,true);openBadgePopup(badge);
+  },true);
+}
+if(typeof document!=='undefined'){
+  if(document.body)installBadgePopups();
+  else document.addEventListener('DOMContentLoaded',installBadgePopups,{once:true});
+}
 export const $ = (q, root = document) => root.querySelector(q);
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 const paths = {

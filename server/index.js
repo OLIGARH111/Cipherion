@@ -12,6 +12,7 @@ import {createUpdates} from './updates.js';
 import {vipBadgeValue} from '../public/vip-badges.js';
 import {createProfiles} from './profiles.js';
 import {createMusic} from './music.js';
+import {createUsernames,findUserByUsername,usernameTaken} from './usernames.js';
 import {createPolls} from './polls.js';
 import {createStories} from './stories.js';
 import {createStickers} from './stickers.js';
@@ -171,7 +172,7 @@ function chatView(c, user, batch) {
   return { ...c, invite_key:undefined, canPost:allowed(mine,c,'text'),canEdit:allowed(mine,c,'edit'),canDelete:allowed(mine,c,'delete'),canPin:allowed(mine,c,'pin'),canShare:canShare(c,mine), muted: batch ? batch.muted.has(c.id) : !!one('SELECT 1 FROM chat_mutes WHERE user_id=? AND chat_id=? AND (until_at=-1 OR until_at>?)',user,c.id,now()), title: c.kind === 'direct' ? members.find(m => m.user_id !== user)?.name || 'Личный чат' : c.kind === 'saved' ? 'Избранное' : c.title, cleared_at: cleared, draft: batch ? (batch.drafts.get(c.id) || null) : chatTools.draft(user, c.id),
     // In a channel only the owner and administrators see who is subscribed; a subscriber sees the staff and themselves.
     member_count: members.filter(m => m.role !== 'banned').length,
-    members: members.filter(m => m.role !== 'banned' && (c.kind !== 'channel' || ['owner','admin'].includes(mine?.role) || m.user_id === user || ['owner','admin'].includes(m.role))).map(m => ({ ...m, ...publicUser(batch?.users.get(m.user_id) || one('SELECT * FROM users WHERE id=?',m.user_id),user), read_at:m.user_id===user||privacy.canRead(m.user_id,c.kind)?m.read_at:0 })),
+    members: members.filter(m => m.role !== 'banned' && (c.kind !== 'channel' || ['owner','admin'].includes(mine?.role) || m.user_id === user || ['owner','admin'].includes(m.role))).map(m => ({ ...m, ...publicUser(batch?.users.get(m.user_id) || one('SELECT * FROM users WHERE id=?',m.user_id),user), usernames: usernames.list(m.user_id, m.user_id===user).map(n=>n.username), read_at:m.user_id===user||privacy.canRead(m.user_id,c.kind)?m.read_at:0 })),
     last: visibleLast ? message(visibleLast, user, batch?.extras) : null,
     unread: batch ? (batch.unread.get(c.id) || 0) : one('SELECT COUNT(*) AS n FROM messages WHERE chat_id=? AND user_id!=? AND created>? AND deleted=0', c.id, user, Math.max(mine.read_at, cleared)).n,
     mentions: batch ? (batch.mentions.get(c.id) || 0) : chatFeatures.mentionCount(c.id, user), slowWait: chatFeatures.slowWait(c, mine, user), staff: ['owner','admin'].includes(mine?.role), hasBot: members.some(m => bots.isBot(m.user_id)), verified: c.kind !== 'direct' && official.isVerifiedChat(c.id), botMenu: c.kind === 'direct' ? (members.map(m => m.user_id !== user && bots.menuOf(m.user_id) ? { bot: m.user_id, text: bots.menuOf(m.user_id).text } : null).find(Boolean) || null) : null, ...antispam.view(c, mine, user) };
@@ -244,7 +245,8 @@ const family=createFamily({db,one,all,run,fail,now,emit});
 const vip=createVip({db,one,all,run,fail,now,id,rate,isAdmin:adminAccess.isAdmin});
 const stickers=createStickers({beforeSend:(chat,uid)=>antispam.check(chat,one('SELECT * FROM members WHERE chat_id=? AND user_id=?',chat.id,uid),uid,''),sealSticker:(chat,user,raw)=>e2e.accept(chat,user,raw),db,one,all,run,fail,now,id,data,storage,rate,membership,requirePermission,privacy,family,broadcast,isAdmin:adminAccess.isAdmin});
 const social=createSocial({db,one,all,run,fail,now,id,membership,requirePermission,family,vip,broadcast,privacy,stickers,emit});
-const profiles=createProfiles({db,one,all,run,fail,now,id,rate,privacy,family,vip,emit,social,stickers,isAdmin:adminAccess.isAdmin});
+const usernames=createUsernames({db,one,all,run,fail,now,id,rate,privacy,family,emit,streams});
+const profiles=createProfiles({db,one,all,run,fail,now,id,rate,privacy,family,vip,emit,social,stickers,isAdmin:adminAccess.isAdmin,usernames});
 const music=createMusic({db,one,all,run,fail,now,id,rate,privacy,family,emit});
 const ai=createAI({db,one,all,run,fail,now,id,rate,membership,family,vip,data,storage});
 const polls=createPolls({db,one,all,run,fail,now,id,rate,membership,requirePermission,family,privacy,broadcast,emit});
@@ -400,18 +402,19 @@ const server = http.createServer(async (req, res) => {
     if(await growth.route({path,req,res,b,user,json,url,origin:expectedOrigin}))return;
     if (path === '/api/auth' && req.method === 'POST') {
       if(b.register&&emailAuth.ready())fail(410,'Создайте аккаунт через подтверждение email');
-      accounts.assertCapacity(req,one('SELECT id FROM users WHERE username=?',String(b.username||'').trim().toLowerCase())?.id);
+      accounts.assertCapacity(req,findUserByUsername(one,b.username)?.id);
       rate('auth:' + req.socket.remoteAddress, 20, 900_000);
       const username = String(b.username ?? '').trim().toLowerCase(); const password = String(b.password || '');
       if (!/^[a-z0-9_]{3,32}$/.test(username) || password.length < 10 || password.length > 256) fail(400, 'Username: 3–32 латинских символа. Пароль: 10–256 символов.');
       if (b.register && username.length < 5) fail(400, 'Username: от 5 до 32 латинских букв, цифр или _');
       rate('auth-account:'+createHash('sha256').update(username).digest('hex'),10,900_000);
-      let account = one('SELECT * FROM users WHERE username=?', username); let familyCode;
+      let account = findUserByUsername(one, username); let familyCode;
       if (b.register) {
-        if (account || one('SELECT chat_id FROM public_chats WHERE slug=?', username)) fail(409, 'Этот username уже занят');
+        if (account || usernameTaken(one, username) || one('SELECT chat_id FROM public_chats WHERE slug=?', username)) fail(409, 'Этот username уже занят');
         const salt = randomBytes(16).toString('hex'); const hash = scryptSync(password, salt, 64).toString('hex');
         run('INSERT INTO users(id,username,name,password,created) VALUES(?,?,?,?,?)', id(), username, clean(b.name, 80) || username, salt + ':' + hash, now());
         account = one('SELECT * FROM users WHERE username=?', username);
+        usernames.remember(account.id, username, {primary:true});
         if(b.child){try{familyCode=family.register(account.id,b.birth);}catch(error){run('DELETE FROM users WHERE id=?',account.id);throw error;}}
         growth.registered(req,res,account.id);
       } else {
@@ -428,7 +431,7 @@ const server = http.createServer(async (req, res) => {
     if(await communities.route({path,req,b,user,json}))return;
     if(await family.route({path,req,b,user,json}))return;
     // A child may finish the profile and manage parent linking before a parent is attached.
-    const setup=['/api/profile/details','/api/vip'].includes(path)||path==='/api/media'&&req.method==='POST'||path.startsWith('/api/family');
+    const setup=['/api/profile/details','/api/vip'].includes(path)||path==='/api/media'&&req.method==='POST'||path.startsWith('/api/family')||path.startsWith('/api/usernames');
     if(!setup&&!['/api/me','/api/logout','/api/sessions','/api/events'].includes(path)&&!(path==='/api/call-action'&&['leave','reject'].includes(b.action)))family.assertUse(user.id);
     if(await delivery.route({path,req,b,user,json,url}))return;
     if(path==='/api/rtc-config'&&req.method==='GET')return json(await rtcConfigurationAsync(user.id));
@@ -446,6 +449,7 @@ const server = http.createServer(async (req, res) => {
     if(await stickers.route({path,req,res,b,user,json,url}))return;
     if(await profiles.route({path,req,b,user,json,url}))return;
     if(await music.route({path,req,b,user,json,url}))return;
+    if(await usernames.route({path,req,b,user,json}))return;
     if(await social.route({path,req,b,user,json,url}))return;
     if(await ai.route({path,req,res,b,user,json}))return;
     if(await e2e.route({path,req,b,user,url,json}))return;
@@ -479,7 +483,7 @@ const server = http.createServer(async (req, res) => {
     if (path === '/api/resolve' && req.method === 'GET') {
       const name = String(url.searchParams.get('username') || '').replace(/^@/, '').trim().toLowerCase();
       if (!/^[a-z0-9_]{3,32}$/.test(name)) fail(400, 'Некорректный username');
-      const u = one("SELECT * FROM users WHERE username=? AND username NOT LIKE 'deleted:%'", name);
+      const u = findUserByUsername(one, name);
       if (u && !privacy.blocked(u.id, user.id)) return json({ type: 'user', id: u.id, bot: bots.isBot(u.id) || official.isBot(u.id), self: u.id === user.id });
       const pub = one('SELECT p.slug,c.kind FROM public_chats p JOIN chats c ON c.id=p.chat_id WHERE p.slug=?', name);
       if (pub) return json({ type: 'public', slug: pub.slug, kind: pub.kind });
@@ -487,7 +491,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (path === '/api/users' && req.method === 'GET') {
       const q = clean(url.searchParams.get('q'), 80).toLowerCase();
-      return json(q ? all('SELECT u.* FROM users u LEFT JOIN private_profiles p ON p.user_id=u.id WHERE u.id!=? AND (username IS NULL OR username NOT LIKE \'deleted:%\') AND (instr(lower(username),?)>0 OR instr(lower(name),?)>0 OR p.phone=?) LIMIT 30', user.id, q, q,q).filter(u=>!q.startsWith('+')||privacy.permits(u.id,user.id,'phoneDiscovery')).filter(u=>{try{family.contact(user.id,u.id);return true;}catch{return false;}}).map(u=>publicUser(u,user.id)) : []);
+      return json(q ? all('SELECT u.* FROM users u LEFT JOIN private_profiles p ON p.user_id=u.id WHERE u.id!=? AND (u.username IS NULL OR u.username NOT LIKE \'deleted:%\') AND (instr(lower(u.username),?)>0 OR instr(lower(u.name),?)>0 OR p.phone=? OR EXISTS(SELECT 1 FROM user_usernames n WHERE n.user_id=u.id AND instr(n.username,?)>0)) LIMIT 30', user.id, q, q,q,q).filter(u=>!q.startsWith('+')||privacy.permits(u.id,user.id,'phoneDiscovery')).filter(u=>{try{family.contact(user.id,u.id);return true;}catch{return false;}}).map(u=>publicUser(u,user.id)) : []);
     }
     if (path === '/api/sessions' && req.method === 'GET') return json(all('SELECT id,agent,created,active FROM sessions WHERE user_id=? AND expires>?', user.id, now()).map(s => ({ ...s, current: s.id === user.session.id })));
     if (path === '/api/sessions' && req.method === 'DELETE') {

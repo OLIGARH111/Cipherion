@@ -3,6 +3,7 @@
 // Everything here is opt-in for the owner of the data: a channel is public only when its owner says so,
 // achievements are shown only to their owner, and an invite link reveals just the inviter's name.
 import {randomBytes,scryptSync} from 'node:crypto';
+import {findUserByUsername,usernameTaken,claimPrimary} from './usernames.js';
 
 export const INVITE_COOKIE='cipherion_invite';
 // Rewards for friends who joined by your link and became active.
@@ -58,7 +59,7 @@ export function createGrowth({db,one,all,run,fail,now,id,clean,rate,accounts,vip
   // An invite link may also carry the username, so a printed @name still works as a link.
   function inviterByCode(value){
     const key=String(value||'').trim().toLowerCase().slice(0,40);if(!key)return null;
-    const owner=one('SELECT u.* FROM invite_codes i JOIN users u ON u.id=i.user_id WHERE i.code=?',key)||one('SELECT * FROM users WHERE username=?',key);
+    const owner=one('SELECT u.* FROM invite_codes i JOIN users u ON u.id=i.user_id WHERE i.code=?',key)||findUserByUsername(one,key);
     return usable(owner)?owner:null;
   }
   const findDirect=(a,b)=>one("SELECT c.id FROM chats c JOIN members x ON x.chat_id=c.id JOIN members y ON y.chat_id=c.id WHERE c.kind='direct' AND x.user_id=? AND y.user_id=?",a,b)?.id||null;
@@ -177,7 +178,7 @@ export function createGrowth({db,one,all,run,fail,now,id,clean,rate,accounts,vip
     if(!SLUG.test(slug))fail(400,'Username: 5–32 латинские буквы, цифры или _, начиная с буквы');
     if(RESERVED.has(slug))fail(409,'Этот username зарезервирован');
     const taken=one('SELECT chat_id FROM public_chats WHERE slug=?',slug);if(taken&&taken.chat_id!==chatId)fail(409,'Этот username уже занят');
-    if(one('SELECT id FROM users WHERE username=?',slug))fail(409,'Этот username уже занят');
+    if(usernameTaken(one,slug))fail(409,'Этот username уже занят');
     return slug;
   }
   function setPublic(user,chatId,b){
@@ -230,10 +231,11 @@ export function createGrowth({db,one,all,run,fail,now,id,clean,rate,accounts,vip
     const username=String(b.username??'').trim().toLowerCase(),password=String(b.password||'');
     if(!/^[a-z0-9_]{5,32}$/.test(username))fail(400,'Username: от 5 до 32 латинских букв, цифр или _');
     if(password.length<10||password.length>256)fail(400,'Пароль: 10–256 символов');
-    if(one('SELECT id FROM users WHERE username=?',username))fail(409,'Этот username уже занят');
+    if(usernameTaken(one,username)||one('SELECT chat_id FROM public_chats WHERE slug=?',username))fail(409,'Этот username уже занят');
     const salt=randomBytes(16).toString('hex'),hash=scryptSync(password,salt,64).toString('hex');
     const name=clean(b.name,80)||user.name;
     run("UPDATE users SET username=?,password=?,name=?,bio='' WHERE id=?",username,salt+':'+hash,name,user.id);
+    claimPrimary(run,user.id,username,now());
     run('DELETE FROM guest_accounts WHERE user_id=?',user.id);
     const host=one('SELECT * FROM users WHERE id=?',guest.host_id);
     if(host&&!one('SELECT user_id FROM referrals WHERE user_id=?',user.id))attach(user.id,host,'call');
