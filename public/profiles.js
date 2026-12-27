@@ -9,6 +9,7 @@ import {pickBadge,setBadge} from './badge-picker.js';
 import {$,esc,avatar,api,upload,modal,guard,toast,lastSeenText,vipBadge,peopleCount} from './ui.js';
 import {openPublic} from './growth.js';
 import {showStories,storyArchive,storyBackground,newStory} from './stories.js';
+import {profileMusicHTML,bindProfileMusic} from './music.js';
 import {prepareAvatar,pickImage,pickImages,preparePhoto} from './media-compress.js';
 let context;
 export function configureProfiles(c){context=c;}
@@ -72,6 +73,7 @@ export async function extendedProfile(user){const p=await api('/profile?user='+e
  </header>
  ${rows.length||a.links?.length?`<section class="tgp-card">${rows.map(([v,k])=>`<div class="tgp-field"><small>${k}</small><p>${esc(v)}</p></div>`).join('')}${(a.links||[]).length?tx`<div class="tgp-field"><small>ссылки</small>${a.links.map(l=>`<p><a href="${esc(l)}" target="_blank" rel="noopener noreferrer">${esc(l.replace(/^https?:\/\//,''))}</a></p>`).join('')}</div>`:''}</section>`:''}
  ${p.pinnedChannel?channelCardHTML(p.pinnedChannel):''}
+ ${await profileMusicHTML(p.id,p.own)}
  ${tabs.length?`<nav class="tgp-tabs" role="tablist">${tabs.map(([k,t],i)=>`<button type="button" role="tab" data-tgp-tab="${k}" class="${i?'':'active'}" aria-selected="${!i}">${t}</button>`).join('')}</nav><div class="tgp-pane" id="tgp-pane"></div>`:`<p class="tgp-empty">${p.own?tr('Здесь появятся ваши истории и подборки'):tr('Здесь появятся общие фото, файлы, ссылки и группы')}</p>`}
  </div>`,true);
  const dialog=$('#modal'),gestures=new AbortController();dialog.classList.add('tgp-modal');dialog.addEventListener('close',()=>{dialog.classList.remove('tgp-modal');dialog.style.removeProperty('--tgp-bg');gestures.abort();},{once:true});
@@ -91,6 +93,7 @@ export async function extendedProfile(user){const p=await api('/profile?user='+e
  dialog.addEventListener('scroll',()=>{if(expanded&&dialog.scrollTop>140)setExpanded(false);},{...opts,passive:true});
  const showTab=k=>{document.querySelectorAll('[data-tgp-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tgpTab===k);b.setAttribute('aria-selected',b.dataset.tgpTab===k);});const pane=$('#tgp-pane');if(!pane)return;if(k==='posts'){bindStoryGrid(pane,stories,p.own);return;}pane.innerHTML=k==='groups'?`<div class="tgp-list">${p.shared.map(c=>`<button type="button" class="tgp-row" data-shared-chat="${c.id}">${avatar(c.title,'','small')}<span><b>${esc(c.title)}</b><small>${c.kind==='channel'?tr('канал'):tr('группа')}</small></span></button>`).join('')}</div>`:mediaTab(k,groups[k]);pane.querySelectorAll('[data-shared-chat]').forEach(b=>b.onclick=guard(async()=>{$('#modal').close();await context.openChat(b.dataset.sharedChat);}));};
  document.querySelectorAll('[data-tgp-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.tgpTab));if(tabs.length)showTab(tabs[0][0]);
+ bindProfileMusic($('.tgp'),p.id,p.own,()=>extendedProfile(user));
  const channelCard=$('#tgp-channel');if(channelCard)channelCard.onclick=guard(async()=>{const ch=p.pinnedChannel;$('#modal').close();if(ch.member||context?.state.chats?.some(c=>c.id===ch.id)){await context.openChat(ch.id);return;}if(ch.slug){await openPublic(ch.slug);return;}toast(tr('Канал недоступен'));});
  profileEffect(a,p.id,context?.state.settings);const gallery=()=>{const photos=[p.avatar,...(a.gallery||[])].filter(Boolean);if(!photos.length){if(stories.length)showStories(stories,0);return;}let index=0;modal(tr('Фото профиля'),tr('<img id="full-avatar" style="width:100%;object-fit:contain;max-height:70dvh"><div class="row"><button class="secondary" id="prev-avatar">Назад</button><button class="secondary" id="next-avatar">Далее</button></div>'),true);const draw=()=>{$('#full-avatar').src=accountURL('/api/media/'+encodeURIComponent(photos[index]));};$('#prev-avatar').onclick=()=>{index=(index+photos.length-1)%photos.length;draw();};$('#next-avatar').onclick=()=>{index=(index+1)%photos.length;draw();};draw();};$('.tgp-avatar').onclick=()=>photo?setExpanded(true):gallery();if($('.tgp-photo'))$('.tgp-photo').onclick=gallery;
  if(p.own){const choose=guard(async()=>{if(!p.vip){toast(tr('Значок у имени доступен с Cipherion VIP'));await editExtendedProfile();return;}if(await setBadge(badge)!==null)await extendedProfile(user);});$('#tgp-set-badge').onclick=choose;$('#profile-edit-all').onclick=guard(editProfile);$('#tgp-appearance').onclick=guard(editExtendedProfile);$('#profile-story-archive').onclick=guard(storyArchive);return;}

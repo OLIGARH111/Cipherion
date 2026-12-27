@@ -26,7 +26,7 @@ export function sealedURL(mediaId,meta){
     const key=await crypto.subtle.importKey('raw',unb64(meta.k),'AES-GCM',false,['decrypt']);
     const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(meta.iv),additionalData:AAD},key,await response.arrayBuffer());
     // Only types the page may render inline keep their type; anything else downloads.
-    const safe=/^(image\/(png|jpeg|webp|gif)|audio\/(webm|ogg|mpeg|mp4|wav)|video\/(webm|mp4|ogg|quicktime))$/.test(meta.m)?meta.m:'application/octet-stream';
+    const safe=/^(image\/(png|jpeg|webp|gif)|audio\/(webm|ogg|mpeg|mp4|wav|aac|flac|x-m4a|x-wav)|video\/(webm|mp4|ogg|quicktime))$/.test(meta.m)?meta.m:'application/octet-stream';
     return URL.createObjectURL(new Blob([plain],{type:safe}));
   })().catch(error=>{urls.delete(mediaId);throw error;}));
   if(urls.size>200){const [first,value]=urls.entries().next().value;urls.delete(first);value.then(u=>URL.revokeObjectURL(u)).catch(()=>{});}

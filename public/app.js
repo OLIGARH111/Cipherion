@@ -66,6 +66,7 @@ import {folderTabsHTML,bindFolderTabs,folderChats,folderMenuDialog} from './fold
 import {botKeyboard,bindBotButtons} from './bot-buttons.js';
 import {openMiniApp} from './miniapp.js';
 import {sendTransfer,historyPage} from './key-transfer.js';
+import {isMusicMessage,musicNoteHTML,bindMusicNotes,mountMiniPlayer,addMessageToProfile,musicPreview} from './music.js';
 
 export const state={user:null,settings:{},chats:[],chat:null,messages:[],tab:'chat',reply:null,editing:null,events:null,recording:null,mode:'voice'};
 let outbox,synchronizer;
@@ -109,7 +110,7 @@ const refreshNav=settings=>{const nav=$('.nav');if(!nav||!state.user)return;nav.
 window.addEventListener('nav-tabs',e=>refreshNav(e.detail));
 window.addEventListener('open-tab',e=>{if(state.user)guard(()=>navigate(e.detail))();});
 const pageCache=new Map();let childRegistration=false;
-const preview=m=>m?.deleted?tr('Сообщение удалено'):m?.ghost?tr('👻 Призрачное сообщение'):m?.kind==='treat'?tr('🍬 Сладость или гадость?'):m?.kind==='location'?(m.live_until>Date.now()?tr('📍 Геопозиция в реальном времени'):tr('📍 Геопозиция')):m?.poll?.checklist?'☑️ '+(m.body||tr('Чек-лист')):m?.kind==='sticker'?tr('Стикер')+(m.sticker?.label?' · '+m.sticker.label:''):plainText(String(m?.body||'')).replace(/:ce\[[a-zA-Z0-9-]+\]/g,'✨') || mediaLabel[m?.kind] || tr('Начните разговор');
+const preview=m=>m?.deleted?tr('Сообщение удалено'):m?.ghost?tr('👻 Призрачное сообщение'):m?.kind==='treat'?tr('🍬 Сладость или гадость?'):m?.kind==='location'?(m.live_until>Date.now()?tr('📍 Геопозиция в реальном времени'):tr('📍 Геопозиция')):m?.poll?.checklist?'☑️ '+(m.body||tr('Чек-лист')):m?.kind==='sticker'?tr('Стикер')+(m.sticker?.label?' · '+m.sticker.label:''):musicPreview(m)||plainText(String(m?.body||'')).replace(/:ce\[[a-zA-Z0-9-]+\]/g,'✨') || mediaLabel[m?.kind] || tr('Начните разговор');
 const selected=()=>state.chats.find(c=>c.id===state.chat);
 // In a forum group only the open topic's messages are shown; «Общее» holds those without a topic.
 const inTopic=m=>!state.topic||(m.topic_id||m.topic||'general')===state.topic;
@@ -132,7 +133,7 @@ async function connectBackgroundAccounts(){const ticket=accountEpoch(),list=awai
 const calm=()=>!!globalThis.matchMedia?.('(prefers-reduced-motion:reduce)')?.matches||document.body.classList.contains('no-motion');
 function shell(){const me=avatar(state.user.name,state.user.avatar);app.innerHTML=tx`<main class="shell"><aside class="rail"><div class="brand"><img src="/brand/icon-192-1f66c49421df.png" alt="Cipherion"></div><nav class="nav" aria-label="Основная навигация">${navButtons(state.settings)}</nav><button class="account" id="main-menu" title="Профиль и меню" aria-label="Профиль и меню" aria-haspopup="menu" aria-expanded="false">${me}</button></aside><aside class="side" aria-label="Чаты"><div class="side-header"><div class="row between"><div><h1>Cipherion<span style="color:var(--accent)">.</span></h1><p class="count-label">Ваши разговоры, в одном месте</p></div><div class="side-actions">${button('search',tr('Поиск'),'id="open-search" aria-expanded="false" aria-controls="side-search"')}${button('edit',tr('Новый чат'),'id="new-chat"')}</div></div><div id="stories-strip" class="stories-strip" aria-label="Истории"></div><div class="search side-search" id="side-search" hidden>${icon('search')}<input id="chat-search" type="search" placeholder="Поиск" aria-label="Поиск по чатам, людям и сообщениям" autocomplete="off" enterkeyhint="search"><button type="button" class="search-cancel" id="close-search">Отмена</button></div></div><div id="folder-bar"></div><div class="chat-list"></div><div class="side-foot" role="status"><span class="dot"></span><span id="connection">Подключение…</span></div></aside><section class="workspace"></section></main>`;
   bindNav();
-  installGlassNav(app);
+  installGlassNav(app);mountMiniPlayer();
   // Hold any menu item (right-click on a computer) to choose and reorder the sections.
   {const nav=$('.nav'),open=()=>{if(!$('#modal').open)guard(()=>navSettingsDialog(state,saveSettings))();};longPress(nav,'[data-tab]',open,500);nav.addEventListener('contextmenu',e=>{if(e.target.closest('[data-tab]')){e.preventDefault();open();}});}
   document.querySelectorAll('.account').forEach(el=>el.onclick=()=>mainMenu(el));$('#new-chat').onclick=()=>newChat();$('#chat-search').oninput=searchInput;
@@ -168,7 +169,7 @@ function mainMenu(anchor=$('#main-menu')){
     if(what==='profile')await asSheet(()=>extendedProfile(u.id));else if(what==='saved')await openSaved();else if(what==='tab')await navigate(b.dataset.goto);else if(what==='accounts')await accountManager.show();else if(what==='bots')await botsPage(state.openBotChat);else await newChat(what);}));
 }
 async function toggleNight(){const s=state.settings,light=document.body.classList.contains('light'),previous={...s};setNight(s,light);try{await saveSettings();}catch(error){state.settings=previous;applyTheme(previous);throw error;}}
-function empty(){const w=$('.workspace');if(!w)return;w.innerHTML=tx`<div class="empty"><div class="empty-symbol">${icon('chat')}</div><span class="eyebrow">БЫТЬ НА СВЯЗИ — ПРОСТО</span><h2>Хорошие разговоры<br>начинаются с «привет»</h2><p>Выберите чат или найдите человека по username, чтобы написать первым.</p><button class="primary" id="start-chat">${icon('plus')} Новый разговор</button>${state.user?.guest?'':inviteCTA(tr('Позвать друзей в Cipherion'))}<small>${icon('shield')} Ваше пространство. Ваш круг общения.</small></div>`;$('#start-chat').onclick=()=>newChat();}
+function empty(){const w=$('.workspace');if(!w)return;w.innerHTML=tx`<div class="empty"><div class="empty-symbol">${icon('chat')}</div><span class="eyebrow">БЫТЬ НА СВЯЗИ — ПРОСТО</span><h2>Хорошие разговоры<br>начинаются с «привет»</h2><p>Выберите чат или найдите человека по username, чтобы написать первым.</p><button class="primary" id="start-chat">${icon('plus')} Новый разговор</button>${state.user?.guest?'':inviteCTA(tr('Позвать друзей в Cipherion'))}<small>${icon('shield')} Ваше пространство. Ваш круг общения.</small></div>`;$('#start-chat').onclick=()=>newChat();mountMiniPlayer();}
 function closeChat(){
   if(state.recording){toast(tr('Завершите или отмените запись'));return;}
   const shellEl=$('.shell');if(!shellEl||!state.chat)return;closePopover();
@@ -176,7 +177,7 @@ function closeChat(){
 }
 function leaveChat(shellEl){
   flushDrafts();state.chat=null;state.topic=null;state.topicChat=null;state.reply=null;state.editing=null;state.stashedDraft=null;state.selection=null;state.find=null;pageCache.delete('chat');
-  shellEl.classList.remove('show-chat');renderChats();
+  shellEl.classList.remove('show-chat');renderChats();mountMiniPlayer();
   setTimeout(()=>{if(!state.chat&&state.tab==='chat')empty();},mobile()&&!calm()?260:0);
 }
 function chatVipBadge(c){return c?.kind==='direct'?vipBadge(c.members.find(m=>m.user_id!==state.user.id)):verifiedBadge({verified:c?.verified===true,chat:c?.kind});}
@@ -310,7 +311,7 @@ export async function openChat(chatId,fresh=false){
   $('.shell').classList.add('show-chat');$('.shell').classList.remove('show-page');renderChats();
   const people=c.members.filter(m=>m.user_id!==state.user.id),official=c.kind==='direct'&&!!people[0]?.official;
   $('.workspace').innerHTML=tx`<section class="conversation"><header class="conversation-header pill-head">${button('back',tr('Назад к списку чатов'),'class="icon-button mobile-back" id="chat-back"')}<div class="conversation-peer">${chatAvatar(c)}<div class="conversation-title" role="button" tabindex="0" aria-label="Информация: ${esc(c.title)}"><h3>${esc(c.title)} ${chatVipBadge(c)}</h3><small id="chat-status">${chatStatus(c)}</small></div></div><div class="header-actions">${button('search',tr('Поиск по чату (Ctrl+F)'),'id="chat-find"')}${!['channel','saved'].includes(c.kind)&&!official?button('phone',tr('Аудиозвонок'),'id="audio-call"')+button('video',tr('Видеозвонок'),'id="video-call"'):''}${button('kebab',tr('Действия чата'),'id="chat-menu" aria-haspopup="menu"')}</div><div class="selection-bar" hidden></div></header><div id="chat-find-bar"></div><div id="pinned-bar"></div><div class="messages-wrap"><div class="messages" aria-label="Переписка" role="log"></div><button type="button" class="scroll-down" id="scroll-down" tabindex="-1" aria-hidden="true" aria-label="К последним сообщениям">${icon('down')}<span class="badge" hidden></span></button></div><div class="composer-wrap"><div class="composer-inner"><div id="attach-tray"></div><div id="reply-area"></div><div id="record-area"></div><form class="composer" id="composer">${button('plus',tr('Прикрепить'),'type="button" id="attach" aria-haspopup="menu" aria-expanded="false"')}<div class="composer-field"><textarea id="draft" rows="1" maxlength="4000" placeholder="Сообщение" aria-label="Сообщение" enterkeyhint="send"></textarea><span class="composer-ai-slot"><button type="button" id="composer-ai" class="icon-button" title="AI-помощник" aria-label="Улучшить текст с AI">${icon('sparkles')}</button></span>${button('emoji',tr('Эмодзи, стикеры и GIF'),'type="button" id="emoji" aria-expanded="false"')}</div>${button(recordIcon(),recordTitle(),'type="button" id="record"')}<button class="icon-button send" type="submit" title="Отправить" aria-label="Отправить">${icon('send')}</button></form></div></div></section>`;
-  applyChatWallpaper(state,chatId);mountClearGlass($('.conversation'));
+  applyChatWallpaper(state,chatId);mountClearGlass($('.conversation'));mountMiniPlayer();
   $('#chat-back').classList.add('mobile-back');$('#emoji').classList.add('emoji-btn');
   $('#chat-back').onclick=()=>closeChat();
   const info=guard(async()=>{const phone=pillHeadMode();if(c.kind==='saved'){if(phone){await asSheet(async()=>modal(c.title,''));chatMenu($('#modal'));}return;}await asSheet(()=>c.kind==='direct'?extendedProfile(people[0]?.user_id||state.user.id):groupPanel(c,state,refresh));if(phone&&$('#modal').open)chatMenu($('#modal'));});
@@ -421,6 +422,7 @@ function messageHTML(m,{first,last,kind,others}){
       else if(m.kind==='round')content+=`<div class="sealed-media"><video class="round" data-sealed="${id}" controls playsinline preload="metadata" disablepictureinpicture></video></div>`;
       else if(m.kind==='video')content+=tx`<div class="media media-video sealed-media" data-view="${esc(m.id)}" role="button" tabindex="0" aria-label="Открыть видео"><video data-sealed="${id}" muted playsinline preload="metadata" disablepictureinpicture></video><span class="play-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg></span></div>`;
       else if(m.kind==='voice')content+=`<div class="sealed-media voice-note">${waveHTML(m)}<audio data-sealed="${id}" controls preload="metadata"${locked?' controlslist="nodownload"':''}></audio><button class="chip audio-speed">1×</button></div>`;
+      else if(isMusicMessage(m))content+=musicNoteHTML(m,locked);
       else if(locked)content+=tx`<div class="file file-locked"><span class="file-icon">${icon('file')}</span><span>${esc(f.n)}<br><small>${(f.s/1024/1024).toFixed(2)} МБ · сохранение запрещено</small></span>${icon('lock')}</div>`;
       else content+=tx`<a class="file sealed-media" data-sealed="${id}" href="#" download="${esc(f.n)}"><span class="file-icon">${icon('file')}</span><span>${esc(f.n)}<br><small>${(f.s/1024/1024).toFixed(2)} МБ · ${icon('lock')} зашифровано</small></span>${icon('download')}</a>`;
     }
@@ -429,6 +431,7 @@ function messageHTML(m,{first,last,kind,others}){
       else if(m.kind==='round'){visual=true;content+=tx`<div class="round-note" role="button" tabindex="0" data-round="${source}" aria-label="Воспроизвести видео-кружок"><video class="round" src="${source}#t=0.001" ${posterAttrs(m.media)} muted loop playsinline webkit-playsinline disablepictureinpicture></video><span class="round-duration"></span><span class="round-muted" aria-hidden="true">${icon('speakeroff')}</span></div>`;}
       else if(m.kind==='video'){visual=true;content+=tx`<div class="media media-video" data-view="${esc(m.id)}" role="button" tabindex="0" aria-label="Открыть видео"><video src="${source}#t=0.1" ${posterAttrs(m.media)} muted playsinline disablepictureinpicture></video><span class="play-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg></span></div>`;}
       else if(m.kind==='voice')content+=`${waveHTML(m)}<audio src="${source}" controls preload="metadata"${locked?' controlslist="nodownload"':''}></audio><button class="chip audio-speed">1×</button>`;
+      else if(isMusicMessage(m))content+=musicNoteHTML(m,locked);
       else if(locked)content+=tx`<div class="file file-locked" title="Сохранение запрещено защитой контента"><span class="file-icon">${icon('file')}</span><span>${esc(m.media.name)}<br><small>${(m.media.size/1024/1024).toFixed(2)} МБ · сохранение запрещено</small></span>${icon('lock')}</div>`;
       else content+=tx`<a class="file" href="${source}" download="${esc(m.media.name)}"><span class="file-icon">${icon('file')}</span><span>${esc(m.media.name)}<br><small>${(m.media.size/1024/1024).toFixed(2)} МБ</small></span>${icon('download')}</a>`;
     }
@@ -480,7 +483,7 @@ function renderMessages(scroll){
   box.querySelectorAll('.cancel-send').forEach(el=>el.onclick=guard(async()=>{const id=el.dataset.clientId;await outbox.remove(id);const keep=m=>!(m.pending&&m.clientMessageId===id);for(const [chat,list] of messagesByChat)messagesByChat.set(chat,list.filter(keep));state.messages=state.messages.filter(keep);renderMessages();}));
   if(scroll||nearBottom)box.scrollTop=box.scrollHeight;else box.scrollTop=previous;
   bindPolls(box,state,loadMessages);bindHalloween(box,loadMessages);bindStickerEffects(box,state.messages,state.settings);
-  hydrateSealed(box,state.messages);bindLocations(box);bindBotButtons(box);bindWaves(box,state.messages);mentions?.watch();
+  hydrateSealed(box,state.messages);bindLocations(box);bindBotButtons(box);bindWaves(box,state.messages);bindMusicNotes(box,state.messages,state.chat);mountMiniPlayer();mentions?.watch();
   box.querySelectorAll('[data-translate]').forEach(el=>el.onclick=guard(async e=>{e.stopPropagation();const m=state.messages.find(x=>x.id===el.dataset.translate);if(m)await translateMessage(m,state,()=>renderMessages(false));}));
   bindChecklists(box,state,(m,poll)=>{m.poll=poll;acceptMessages(m.chat_id,[{...m,poll}]);});
   box.querySelectorAll('[data-comments]').forEach(el=>el.onclick=guard(async()=>{const m=state.messages.find(x=>x.id===el.dataset.comments);if(!m)return;await openComments(m,selected(),richText(m.body||'',{emoji:emojiHTML}));}));
@@ -569,6 +572,7 @@ function messageMenu(messageId,at={}){
   if(m.body&&m.kind!=='sticker'&&!locked)items.push(['copy','copy',tr('Копировать текст')]);
   if(m.kind==='sticker'&&m.sticker)items.push(['sticker-favorite','star',tr('Стикер в избранное')],['sticker-pack','image',tr('Открыть набор стикеров')]);
   if(!locked)items.push(['forward','forward',tr('Переслать')]);
+  if(isMusicMessage(m)&&!locked)items.push(['save-music','music',tr('Добавить в профиль')]);
   if(!channel||c.canPin)items.push(['pin','pin',m.pinned?tr('Открепить'):tr('Закрепить')]);
   if(channel?c.canEdit:own)items.push(['edit','edit',tr('Изменить')]);
   if(!channel||c.canDelete)items.push(['delete','trash',tr('Удалить')]);
@@ -598,6 +602,7 @@ async function messageAction(action,m){
   else if(action==='delete'){if(confirm(tr('Удалить сообщение для всех участников?'))){await api('/messages/'+m.id,'DELETE',{});await loadMessages(false);}}
   else if(action==='pin'){await api('/messages/'+m.id,'PATCH',{pinned:!m.pinned});await loadMessages(false);await loadPins(state.chat);toast(m.pinned?tr('Сообщение откреплено'):tr('Сообщение закреплено'));}
   else if(action==='forward')forwardMessages([m]);
+  else if(action==='save-music')await addMessageToProfile(m);
   else if(action==='sticker-favorite'){await api('/stickers/favorites','POST',{id:m.sticker?.id||m.body});toast(tr('Добавлено в избранные стикеры'));}
   else if(action==='sticker-pack'){if(m.sticker?.pack_id)await stickerPanel(state,saveSettings,async()=>{},{pack:m.sticker.pack_id});else await showStickerPreview(state,{...m.sticker,id:m.sticker?.id||m.body},{fromChat:true});}
 }
@@ -800,10 +805,12 @@ async function navigate(tab){
     if(tab==='chat'&&state.chat)shell.classList.add('show-chat');
     if(tab==='chat'||previous==='chat')renderChats();
     if(tab==='chat'&&state.chat)await loadMessages(false);
+    mountMiniPlayer();
     return;
   }
   if(tab==='chat'){renderChats();empty();return;}
   if(previous==='chat')renderChats();
+  mountMiniPlayer();
   if(tab==='ai'||tab==='phone'){
     const pending=document.createElement('section');
     pending.className='panel-page tab-pending';
@@ -826,8 +833,8 @@ async function navigate(tab){
     };
     return load();
   }
-  if(tab==='settings'){settingsPage(state,saveSettings,()=>guard(()=>accountManager.logout())());return;}
-  $('.workspace').innerHTML=tx`<section class="panel-page"><header><span class="eyebrow">ВАШ КРУГ ОБЩЕНИЯ</span><h1>${tab==='people'?tr('Контакты'):tr('Каналы')}</h1><p>${tab==='people'?tr('Найдите своих людей.'):tr('Объединяйте людей вокруг ваших идей.')}</p></header><button class="primary" id="new-contact">${icon('plus')}${tab==='people'?tr('Найти человека'):tr('Создать канал')}</button><div id="contacts">${state.chats.filter(c=>tab==='people'?c.kind==='direct':c.kind==='channel').map(c=>`<button class="chat-item" data-open="${c.id}">${avatar(c.title,c.avatar)}<strong>${esc(c.title)} ${chatVipBadge(c)}</strong></button>`).join('')}</div></section>`;$('#new-contact').onclick=()=>newChat(tab==='people'?'direct':'channel');document.querySelectorAll('[data-open]').forEach(el=>el.onclick=guard(()=>openChat(el.dataset.open)));
+  if(tab==='settings'){settingsPage(state,saveSettings,()=>guard(()=>accountManager.logout())());mountMiniPlayer();return;}
+  $('.workspace').innerHTML=tx`<section class="panel-page"><header><span class="eyebrow">ВАШ КРУГ ОБЩЕНИЯ</span><h1>${tab==='people'?tr('Контакты'):tr('Каналы')}</h1><p>${tab==='people'?tr('Найдите своих людей.'):tr('Объединяйте людей вокруг ваших идей.')}</p></header><button class="primary" id="new-contact">${icon('plus')}${tab==='people'?tr('Найти человека'):tr('Создать канал')}</button><div id="contacts">${state.chats.filter(c=>tab==='people'?c.kind==='direct':c.kind==='channel').map(c=>`<button class="chat-item" data-open="${c.id}">${avatar(c.title,c.avatar)}<strong>${esc(c.title)} ${chatVipBadge(c)}</strong></button>`).join('')}</div></section>`;$('#new-contact').onclick=()=>newChat(tab==='people'?'direct':'channel');document.querySelectorAll('[data-open]').forEach(el=>el.onclick=guard(()=>openChat(el.dataset.open)));mountMiniPlayer();
 }
 async function callsPage(pending){
   const history=await api('/calls');if(state.tab!=='phone'||!pending.isConnected)return;
