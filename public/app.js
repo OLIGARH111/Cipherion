@@ -453,9 +453,12 @@ function messageHTML(m,{first,last,kind,others}){
   const footer=`<span class="message-footer${mediaOnly?' overlay':''}">${m.pinned?tx`<span class="footer-pin" aria-label="Закреплено">${icon('pin')}</span>`:''}${m.e2eState==='ok'?tx`<span class="footer-e2e" title="Сквозное шифрование" aria-label="Зашифровано">${icon('lock')}</span>`:''}${m.expires_at&&!m.deleted?tx`<span class="footer-timer" title="Удалится ${esc(new Date(m.expires_at).toLocaleString('ru'))}" aria-label="Сообщение с таймером">${icon('timer')}</span>`:''}${m.effect&&!m.pending?tx`<button type="button" class="fx-replay" data-fx-replay="${esc(m.effect)}" aria-label="Повторить эффект" title="Повторить эффект">✨</button>`:''}${m.edited&&m.kind!=='location'?tr('<span class="edited">изменено</span>'):''}<time datetime="${new Date(m.created).toISOString()}">${time(m.created)}</time>${status}</span>`;
   const reactions=!m.deleted&&m.reactions?.length?`<div class="message-reactions">${m.reactions.map(r=>tx`<button type="button" class="reaction${r.emoji===m.myReaction?' mine':''}" data-react="${esc(r.emoji)}" data-message="${m.id}" aria-label="Реакция ${esc(r.emoji)}: ${r.count}">${renderCustom(r.emoji)}<span>${r.count}</span></button>`).join('')}${footer}</div>`:'';
   if(m.deleted)content=tx`<div class="body deleted">${icon('trash')}<span>Сообщение удалено</span>${footer}</div>`;
+  else if(m.kind==='vip_gift'){
+    content+=`<div class="body"><div style="text-align:center;padding:12px 8px;overflow-wrap:anywhere"><div aria-hidden="true" style="font-size:52px;line-height:1.25">🎁</div><strong>Cipherion VIP</strong><div>${esc(m.body)}</div></div>${!reactions&&!tail.length?footer:''}</div>`;
+  }
   else if(jumbo)content+=`<div class="jumbo-emoji jumbo-${jumbo}">${renderCustom(m.body.trim())}</div>`;
   else if(m.kind!=='sticker'&&m.kind!=='location'&&!m.poll?.checklist){card=hasText&&!m.pending&&state.settings.linkPreviews!==false&&m.kind==='text'?linkCard(firstURL(m.body)):'';content+=hasText||!visual?`<div class="body">${richText(m.body,{emoji:emojiHTML})}${!reactions&&!tail.length&&!card&&hasText?footer:''}</div>`:'';content+=card;}
-  if(hasText&&!m.pending){const t=translationHTML(m);if(t)tail.unshift(t);else if(!own&&state.settings.ai?.enabled&&state.settings.translateChip!==false&&looksForeign(m.body,state))tail.unshift(tx`<button type="button" class="chip translate-chip" data-translate="${esc(m.id)}">${icon('language')} Перевести</button>`);}
+  if(hasText&&!m.pending&&m.kind!=='vip_gift'){const t=translationHTML(m);if(t)tail.unshift(t);else if(!own&&state.settings.ai?.enabled&&state.settings.translateChip!==false&&looksForeign(m.body,state))tail.unshift(tx`<button type="button" class="chip translate-chip" data-translate="${esc(m.id)}">${icon('language')} Перевести</button>`);}
   content+=tail.join('');
   if(!m.deleted){if(reactions)content+=reactions;else if(!hasText||tail.length||card)content+=footer;}
   content+=botKeyboard(m);
@@ -571,10 +574,10 @@ function messageMenu(messageId,at={}){
   const locked=restricted(c);
   if(m.body&&m.kind!=='sticker'&&!locked)items.push(['copy','copy',tr('Копировать текст')]);
   if(m.kind==='sticker'&&m.sticker)items.push(['sticker-favorite','star',tr('Стикер в избранное')],['sticker-pack','image',tr('Открыть набор стикеров')]);
-  if(!locked)items.push(['forward','forward',tr('Переслать')]);
+  if(!locked&&m.kind!=='vip_gift')items.push(['forward','forward',tr('Переслать')]);
   if(isMusicMessage(m)&&!locked)items.push(['save-music','music',tr('Добавить в профиль')]);
   if(!channel||c.canPin)items.push(['pin','pin',m.pinned?tr('Открепить'):tr('Закрепить')]);
-  if(channel?c.canEdit:own)items.push(['edit','edit',tr('Изменить')]);
+  if(m.kind!=='vip_gift'&&(channel?c.canEdit:own))items.push(['edit','edit',tr('Изменить')]);
   if(!channel||c.canDelete)items.push(['delete','trash',tr('Удалить')]);
   const article=[...document.querySelectorAll('.messages .message')].find(a=>a.dataset.id===m.id);
   const quote=post?selectedQuote(article):'';if(quote)items.unshift(['quote','quote',tr('Ответить с цитатой')]);
@@ -614,6 +617,7 @@ function shareIntoChat(text){
   document.querySelectorAll('[data-forward]').forEach(btn=>btn.onclick=guard(async()=>{if(btn.disabled)return;btn.disabled=true;const target=btn.dataset.forward==='saved'?(await api('/chats/saved','POST',{})).id:btn.dataset.forward;if(btn.dataset.forward==='saved')scheduleChatRefresh();$('#modal').close();await openChat(target);const input=$('#draft');if(input){input.value=input.value?input.value+'\n'+text:text;input.dispatchEvent(new Event('input'));input.focus();}}));
 }
 function forwardMessages(list){
+  if(list.some(m=>m.kind==='vip_gift'))return toast(tr('Подарок VIP нельзя пересылать'));
   if(!list.length)return;
   modal(list.length>1?tx`Переслать ${list.length} сообщ.`:tr('Переслать'),tx`<div class="search">${icon('search')}<input id="forward-search" type="search" placeholder="Поиск чата" aria-label="Поиск чата"></div><div class="forward-list">${state.chats.some(c=>c.kind==='saved')?'':tx`<button class="forward-item" data-forward="saved">${savedAvatar()}<span>Избранное</span></button>`}${[...state.chats].sort((a,b)=>Number(b.kind==='saved')-Number(a.kind==='saved')).filter(c=>c.kind!=='channel'||c.canPost).map(c=>`<button class="forward-item" data-forward="${c.id}">${chatAvatar(c)}<span>${esc(c.title)}</span></button>`).join('')}</div>`);
   $('#forward-search').oninput=e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('[data-forward]').forEach(b=>b.hidden=!b.textContent.toLowerCase().includes(q));};
@@ -900,6 +904,9 @@ function connectEvents(){state.events?.close();const events=new EventSource(acco
   let droppedAt=0;listen('ready',()=>{window.dispatchEvent(new CustomEvent('miniapp-resync'));const brief=droppedAt&&Date.now()-droppedAt<15000;droppedAt=0;if(brief)catchingUp++;const pulled=synchronizer?.pull().catch(()=>{});if(brief)Promise.resolve(pulled).finally(()=>catchingUp--);outbox?.flush();calls?.reconnect().catch(()=>{});setConnection(true);if(brief)return;refresh().catch(()=>{});if(state.chat)loadMessages(false).catch(()=>{});});events.onerror=()=>{if(!droppedAt)droppedAt=Date.now();setConnection(false);};
   listen('message',e=>{const data=JSON.parse(e.data);void (async()=>{
     const message=data.message?await openSealed(state.user.id,data.message):await api('/messages/'+encodeURIComponent(data.id));
+    if(message.kind==='vip_gift'&&message.user_id!==state.user.id){
+      api('/vip').then(v=>{if(ticket===accountEpoch())state.user.vip=v.active;}).catch(()=>{});
+    }
     acceptMessages(message.chat_id,[message]);synchronizer?.write([message]).catch(()=>{});scheduleChatRefresh(message.chat_id);
     if(message.user_id!==state.user.id){
       // Reading also marks the message delivered, so the open chat sends one request, not two.

@@ -1,8 +1,31 @@
 import {t as tr,tx} from './i18n.js';
 import {$,esc,api,modal,guard,toast,verifiedBadge} from './ui.js';
-export async function promoAdmin(){const codes=await api('/admin/vip/promos');modal(tr('VIP → Промокоды'),tx`<button class="primary" id="promo-create">Создать промокод</button><div class="table-scroll"><table><thead><tr><th>Код / название</th><th>Использовано / осталось</th><th>Срок</th><th>Действия</th></tr></thead><tbody>${codes.map((p,i)=>tx`<tr><td><b>${esc(p.code)}</b><br>${esc(p.name||'')} ${p.enabled?'':tr('· Выключен')}</td><td>${p.redemptions.length} / ${p.remaining}</td><td>${p.ends?new Date(p.ends).toLocaleString('ru'):tr('Без окончания')}</td><td><button class="chip" data-promo-edit="${i}">Изменить</button><button class="chip" data-promo-copy="${i}">Копировать</button><button class="chip" data-promo-toggle="${i}">${p.enabled?tr('Выключить'):tr('Включить')}</button><button class="chip" data-promo-users="${i}">Активировали</button><button class="chip danger" data-promo-delete="${i}">Удалить</button></td></tr>`).join('')}</tbody></table></div><button class="secondary" id="promo-audit">Журнал администратора</button><button class="secondary" id="profile-reports">Жалобы пользователей</button>`,true);$('#promo-create').onclick=()=>editPromo();for(const action of ['edit','copy','toggle','users','delete'])document.querySelectorAll(`[data-promo-${action}]`).forEach(button=>button.onclick=guard(async()=>{const p=codes[Number(button.getAttribute('data-promo-'+action))];if(action==='edit')editPromo(p);if(action==='copy'){await navigator.clipboard.writeText(p.code);toast(tr('Код скопирован'));}if(action==='toggle'){await api('/admin/vip/promo','PATCH',{code:p.code,enabled:!p.enabled});await promoAdmin();}if(action==='delete'&&confirm(tr('Удалить промокод? История активаций и выданный VIP сохранятся.'))){await api('/admin/vip/promo','DELETE',{code:p.code});await promoAdmin();}if(action==='users')modal(tr('Активировали ')+p.code,p.redemptions.map(r=>`<p>@${esc(r.username)} · ${r.created?new Date(r.created).toLocaleString('ru'):tr('До обновления')}</p>`).join('')||tr('<p>Ещё нет активаций</p>'));}));$('#promo-audit').onclick=guard(async()=>{const data=await api('/admin/vip');modal(tr('Журнал администратора'),data.audit.map(a=>`<p>${new Date(a.created).toLocaleString('ru')} · ${esc(a.action)} · ${esc(a.target)}<br><small>${esc(a.actor)}</small></p>`).join(''));});$('#profile-reports').onclick=guard(async()=>{const rows=await api('/admin/reports');modal(tr('Жалобы'),rows.map(r=>tx`<p>${esc(r.target)}: ${esc(r.reason)}<br><small>От ${esc(r.reporter)} · ${new Date(r.created).toLocaleString('ru')}</small></p>`).join('')||tr('<p>Жалоб нет</p>'));});}
-function localTime(n){if(!n)return '';const d=new Date(n);return new Date(n-d.getTimezoneOffset()*60000).toISOString().slice(0,16);}
-function editPromo(p){modal(p?tr('Изменить промокод'):tr('Создать промокод'),tx`<form id="promo-editor" class="stack"><label class="field">Название<input name="name" maxlength="80" value="${esc(p?.name||'')}"></label><label class="field">Код (пусто — случайный защищённый код)<input name="code" maxlength="40" value="${esc(p?.code||'')}" ${p?'readonly':''}></label><label class="field">Срок VIP<select name="days">${[[1,tr('1 день')],[7,tr('7 дней')],[30,tr('30 дней')],[90,tr('3 месяца')],[180,tr('6 месяцев')],[365,tr('1 год')]].map(([v,t])=>`<option value="${v}" ${(p?.days||30)===v?'selected':''}>${t}</option>`).join('')}</select></label><label><input name="lifetime" type="checkbox" ${p?.lifetime?'checked':''}> Навсегда</label><label class="field">Начало действия<input name="starts" type="datetime-local" value="${localTime(p?.starts)}"></label><label class="field">Окончание действия<input name="ends" type="datetime-local" value="${localTime(p?.ends)}"></label><label class="field">Осталось доступных активаций<input name="uses" type="number" min="0" max="10000" value="${p?.remaining??100}" required></label><label class="field">Только для ID аккаунтов (пусто — для всех)<textarea name="allowed">${esc((p?.allowed||[]).join(', '))}</textarea></label><label class="field">Описание<textarea name="description" maxlength="500">${esc(p?.description||'')}</textarea></label><label><input name="enabled" type="checkbox" ${!p||p.enabled?'checked':''}> Активен</label><p class="note">Награда — VIP. Каждый аккаунт может активировать код один раз. Все проверки выполняет сервер.</p><button class="primary">Сохранить</button></form>`);$('#promo-editor').onsubmit=guard(async e=>{e.preventDefault();const form=e.currentTarget,d=Object.fromEntries(new FormData(form));await api('/admin/vip/promo',p?'PATCH':'POST',{...d,days:Number(d.days),uses:Number(d.uses),starts:d.starts?new Date(d.starts).getTime():0,ends:d.ends?new Date(d.ends).getTime():null,lifetime:form.elements.lifetime.checked,enabled:form.elements.enabled.checked,allowed:d.allowed.split(',').map(s=>s.trim()).filter(Boolean)});await promoAdmin();});}
+export function giftVIP(){
+ const dialog=modal(tr('Подарить VIP'),tx`
+   <form id="vip-gift" class="stack">
+     <label class="field">Получатель<input name="username" placeholder="@username" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="33" required></label>
+     <label class="field">Срок в днях<input name="days" type="number" value="30" min="1" max="36500" required></label>
+     <label><input name="lifetime" type="checkbox"> Бессрочно</label>
+     <p class="note">VIP активируется сразу. Получатель увидит подарок в личном чате с вами.</p>
+     <button class="primary" type="submit">🎁 Подарить VIP</button>
+   </form>`);
+ const form=$('#vip-gift'),fields=form.elements,submit=form.querySelector('button');
+ fields.lifetime.onchange=()=>{fields.days.disabled=fields.lifetime.checked;};
+ form.onsubmit=guard(async event=>{
+   event.preventDefault();
+   if(submit.disabled)return;
+   const username=fields.username.value.trim().replace(/^@/,'').toLowerCase();
+   if(!/^[a-z0-9_]{3,32}$/.test(username))return toast(tr('Введите @username получателя'));
+   const lifetime=fields.lifetime.checked,days=fields.days.valueAsNumber;
+   const duration=lifetime?tr('навсегда'):tx`на ${days} дн.`;
+   if(!confirm(tx`Подарить VIP @${username} ${duration}?`))return;
+   submit.disabled=true;
+   try{
+     await api('/admin/vip/gift','POST',{username,lifetime,days:lifetime?null:days});
+     if(form.isConnected){dialog.close();toast(tx`🎁 VIP подарен @${username}`);}
+   }finally{submit.disabled=false;}
+ });
+}
 
 const sizeText=b=>b>=1e9?(b/1e9).toFixed(2)+tr(' ГБ'):b>=1e6?(b/1e6).toFixed(1)+tr(' МБ'):Math.round(b/1e3)+tr(' КБ');
 const dayText=t=>new Date(t).toLocaleDateString('ru',{day:'numeric',month:'long'});
@@ -14,8 +37,8 @@ export function trafficCard(t){
 }
 export async function adminAccessPage(){const access=await api('/admin/access');if(!access.admin){toast(tr('Нет доступа к администрированию'));return;}
  const traffic=await api('/admin/traffic').catch(()=>null);
- modal(tr('Администрирование'),tx`${traffic?trafficCard(traffic):tr('<p class="note">Не удалось загрузить данные о трафике.</p>')}<button class="primary" id="admin-promos">VIP → Промокоды</button><button class="primary" id="admin-block">Блокировка аккаунтов</button><button class="primary" id="admin-verify">Галочки верификации</button>`);
- $('#admin-promos').onclick=guard(promoAdmin);
+ modal(tr('Администрирование'),tx`${traffic?trafficCard(traffic):tr('<p class="note">Не удалось загрузить данные о трафике.</p>')}<button class="primary" id="admin-gift">🎁 Подарить VIP</button><button class="primary" id="admin-block">Блокировка аккаунтов</button><button class="primary" id="admin-verify">Галочки верификации</button>`);
+ $('#admin-gift').onclick=guard(giftVIP);
  $('#admin-block').onclick=guard(()=>blockAdmin());
  $('#admin-verify').onclick=guard(()=>verifyAdmin());
 }
