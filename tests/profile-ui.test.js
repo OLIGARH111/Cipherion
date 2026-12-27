@@ -6,7 +6,7 @@ for(const key of ['window','document','navigator','Event','FormData','HTMLElemen
 dom.window.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new Event('close'));};
 dom.window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
 globalThis.matchMedia=()=>({matches:true});
-const requests=[];let profile={id:'me',name:'Alice',surname:'',bio:'Hello',username:'alice',own:true,vip:true,vipBadge:'✦',profile:{badge:'✦'},savedProfile:{badge:'✦'},shared:[],media:[]};
+const requests=[];let profile={id:'me',name:'Alice',surname:'',bio:'Hello',username:'alice',own:true,vip:true,vipBadge:'✦',profile:{badge:'✦'},savedProfile:{badge:'✦'},shared:[],media:[],usernames:[{username:'alice',primary:true,hidden:false}],pinableChannels:[],usernameTransfers:{incoming:[],outgoing:[]}};
 let rejectSave=false;
 globalThis.fetch=async(url,options={})=>{
  const data=options.body?JSON.parse(options.body):null;requests.push({url,data});let value={};

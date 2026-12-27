@@ -282,7 +282,7 @@ export function createChessOnline({db,one,all,run,now,bots,botId,emit=()=>{},bro
   function players(user,p){
     const q=String(p.q||'').trim().toLowerCase().replace(/^@/,'').slice(0,40);
     let rows;
-    if(q)rows=all("SELECT u.id FROM users u LEFT JOIN bots b ON b.user_id=u.id WHERE b.user_id IS NULL AND u.id!=? AND (u.username IS NULL OR u.username NOT LIKE 'deleted:%') AND (instr(lower(u.username),?)>0 OR instr(lower(u.name),?)>0) ORDER BY (lower(u.username)=?) DESC,u.name LIMIT 30",user,q,q,q);
+    if(q)rows=all("SELECT u.id FROM users u LEFT JOIN bots b ON b.user_id=u.id WHERE b.user_id IS NULL AND u.id!=? AND (u.username IS NULL OR u.username NOT LIKE 'deleted:%') AND (instr(lower(u.username),?)>0 OR instr(lower(u.name),?)>0 OR EXISTS(SELECT 1 FROM user_usernames n WHERE n.user_id=u.id AND instr(n.username,?)>0)) ORDER BY (lower(u.username)=?) DESC,u.name LIMIT 30",user,q,q,q,q);
     else{
       const recent=all("SELECT CASE WHEN white=? THEN black ELSE white END id,MAX(updated) at FROM chess_games WHERE white=? OR black=? GROUP BY 1 ORDER BY at DESC LIMIT 10",user,user,user);
       const top=all("SELECT user_id id FROM chess_ratings WHERE user_id!=? GROUP BY user_id ORDER BY MAX(rating) DESC LIMIT 15",user);

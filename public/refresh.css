@@ -46,6 +46,19 @@
 .pe-row input[type=date]{text-align:right}
 .pe-area textarea{resize:vertical;min-height:52px;line-height:1.4}
 .pe-username>span{color:var(--text);font-size:16px;font-weight:600}
+.pe-uname{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;background:var(--ci-field);border-top:1px solid var(--ci-line)}
+.pe-uname:first-child{border-top:0;border-radius:16px 16px 0 0}
+.pe-uname:last-child{border-radius:0 0 16px 16px}
+.pe-uname span:first-child{display:grid;gap:2px;min-width:0}
+.pe-uname b{font-size:16px}
+.pe-uname small{color:var(--muted);font-size:13px}
+.pe-uname-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}
+.pe-uname-actions .pe-text-button{min-height:36px;padding:6px 8px}
+.pe-channel-list{display:grid;gap:4px;margin-top:8px}
+.pe-channel-list .pe-link.active{outline:2px solid color-mix(in srgb,var(--accent) 55%,transparent)}
+.pe-channel-list .avatar,.pe-channel-list .avatar.small{width:42px;height:42px;flex:none;border-radius:50%;overflow:hidden}
+#pe-usernames .pe-link,#pe-channel .pe-link{margin-top:8px}
+@media (max-width:700px){.pe-uname{flex-wrap:wrap}.pe-uname-actions{width:100%;justify-content:flex-start}}
 .pe-row:focus-within{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--accent) 55%,transparent)}
 .pe-row input:invalid:not(:placeholder-shown){color:var(--ci-danger)}
 .pe-links{padding:4px;border-radius:18px;background:var(--ci-field)}

@@ -41,7 +41,7 @@ export function createChatFeatures({db,one,all,run,fail,now,id,clean,membership,
     const people=activeMembers(chat.id),wanted=new Set();
     if(Array.isArray(b.mentions))for(const uid of b.mentions.slice(0,50))wanted.add(String(uid));
     // Plain text can also be scanned on the server, which covers bots and old clients.
-    for(const m of String(plainBody||'').matchAll(/(^|[^\w@])@([a-zA-Z0-9_]{3,32})/g)){const p=people.find(x=>x.username===m[2].toLowerCase());if(p)wanted.add(p.user_id);}
+    for(const m of String(plainBody||'').matchAll(/(^|[^\w@])@([a-zA-Z0-9_]{3,32})/g)){const name=m[2].toLowerCase();const p=people.find(x=>x.username===name);if(p)wanted.add(p.user_id);else{try{const extra=one('SELECT user_id FROM user_usernames WHERE username=?',name);if(extra&&people.some(x=>x.user_id===extra.user_id))wanted.add(extra.user_id);}catch{}}}
     const mentions=[...wanted].filter(uid=>uid!==userId&&people.some(p=>p.user_id===uid));
     return {topic,mentions,expires:chat.ttl>0?chat.ttl*1000:null};
   }

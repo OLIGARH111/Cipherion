@@ -1,4 +1,5 @@
 import {randomBytes,scryptSync,timingSafeEqual,createHash} from 'node:crypto';
+import {findUserByUsername} from './usernames.js';
 // Password recovery without email: a one-time recovery key shown to the user once.
 // Only a salted scrypt hash is stored; using the key rotates it and ends every session.
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -30,7 +31,7 @@ export function createRecovery({db,one,run,fail,now,rate,accounts,publicUser,sec
       const username=String(b.username??'').trim().toLowerCase(),key=normalizeKey(b.key);
       rate('reset-account:'+createHash('sha256').update(username).digest('hex'),5,900_000);
       if(!validPassword(b.password))fail(400,'Новый пароль: от 10 до 256 символов');
-      const account=one('SELECT * FROM users WHERE username=?',username),stored=account&&one('SELECT hash FROM recovery_keys WHERE user_id=?',account.id);
+      const account=findUserByUsername(one,username),stored=account&&one('SELECT hash FROM recovery_keys WHERE user_id=?',account.id);
       // Hash even for unknown users so timing does not reveal which usernames exist.
       const ok=matches(stored?.hash,key);
       if(!account||!stored||!ok)fail(401,'Неверный username или ключ восстановления');

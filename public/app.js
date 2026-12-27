@@ -919,6 +919,8 @@ async function openNotificationLink(href){
  if(link.get('e2e-transfer')){history.replaceState(null,'',location.pathname+location.search);await sendTransfer(state,link.get('e2e-transfer'),link.get('k'));return;}
  if(link.get('account')&&link.get('account')!==state.user.id){await accountManager.switchTo(link.get('account'));}
  if(await growthLink(link))return;
+ const uname=link.get('username')||(url.hash.startsWith('#@')?decodeURIComponent(url.hash.slice(2)):null);
+ if(uname){history.replaceState(null,'',location.pathname+location.search);await openUsername(uname);return;}
  if(link.get('community')){const cid=link.get('community'),invite=link.get('invite'),c=await api('/communities/'+encodeURIComponent(cid)+'?invite='+encodeURIComponent(invite||''));if(c.subscribed){await refresh();await openChat(cid);return;}modal(c.title,tx`<p>${peopleCount(c.count,c.kind==='channel')}</p><button class="primary" id="join-community">Присоединиться</button>`);$('#join-community').onclick=guard(async()=>{await api('/communities/'+cid+'/join','POST',{invite});$('#modal').close();await refresh();await openChat(cid);});return;}
  const chat=link.get('chat');if(!chat)return;
  await refresh();if(state.tab!=='chat')await navigate('chat');await openChat(chat);

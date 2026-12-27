@@ -1,6 +1,7 @@
 import {createMailer} from './mail.js';
 import {hashPassword,matches} from './recovery.js';
 import {randomInt,createHmac,timingSafeEqual} from 'node:crypto';
+import {usernameTaken,claimPrimary} from './usernames.js';
 export const normalizeEmail=value=>String(value||'').trim().normalize('NFKC').toLowerCase();
 export function createEmailAuth({db,one,all,run,fail,now,id,rate,accounts,publicUser,security,emit,family,env=process.env,onRegister=()=>{}}) {
  const columns=all('PRAGMA table_info(users)');for(const [name,type]of [['email','TEXT'],['normalized_email','TEXT'],['email_verified','INTEGER DEFAULT 0'],['cloud_password','TEXT']])if(!columns.some(c=>c.name===name))db.exec(`ALTER TABLE users ADD COLUMN ${name} ${type}`);
@@ -12,7 +13,7 @@ export function createEmailAuth({db,one,all,run,fail,now,id,rate,accounts,public
  const ready=()=>enabled&&mailer.ready()&&String(env.EMAIL_CODE_SECRET||'').length>=32;
  // Older databases keep username NOT NULL: email accounts then get a random one they can change later.
  const usernameRequired=()=>!!all('PRAGMA table_info(users)').find(c=>c.name==='username')?.notnull;
- function autoUsername(){for(;;){const name='user_'+Array.from({length:8},()=>'abcdefghijklmnopqrstuvwxyz0123456789'[randomInt(0,36)]).join('');if(!one('SELECT 1 FROM users WHERE username=?',name))return name;}}
+ function autoUsername(){for(;;){const name='user_'+Array.from({length:8},()=>'abcdefghijklmnopqrstuvwxyz0123456789'[randomInt(0,36)]).join('');if(!usernameTaken(one,name)&&!one('SELECT 1 FROM users WHERE username=?',name))return name;}}
  const hash=(cid,code)=>createHmac('sha256',env.EMAIL_CODE_SECRET).update(cid+':'+code).digest();
  const neutral='Если аккаунт с таким адресом существует, мы отправили инструкции.';
  // Cloud password: optional extra secret asked after the email code, like in Telegram.
@@ -85,7 +86,7 @@ export function createEmailAuth({db,one,all,run,fail,now,id,rate,accounts,public
    if(!run('UPDATE email_challenges SET used=? WHERE id=? AND used IS NULL AND expires>?',now(),r.id,now()).changes)fail(400,'Код уже использован');
    if(r.purpose==='register'){
     if(one('SELECT id FROM users WHERE normalized_email=?',r.email))fail(409,'Не удалось создать аккаунт. Используйте вход.');
-    const uid=id();run('INSERT INTO users(id,username,name,password,email,normalized_email,email_verified,created,cloud_password) VALUES(?,?,?,?,?, ?,1,?,?)',uid,usernameRequired()?autoUsername():null,payload.firstName,'',r.email,r.email,now(),b.cloudPassword?hashPassword(b.cloudPassword):null);run('INSERT INTO profile_details(user_id,surname,email,email_verified) VALUES(?,?,?,1)',uid,payload.lastName,r.email);account=one('SELECT * FROM users WHERE id=?',uid);if(payload.child)familyCode=family.register(uid,payload.birth);
+    const uid=id(),assigned=usernameRequired()?autoUsername():null;run('INSERT INTO users(id,username,name,password,email,normalized_email,email_verified,created,cloud_password) VALUES(?,?,?,?,?, ?,1,?,?)',uid,assigned,payload.firstName,'',r.email,r.email,now(),b.cloudPassword?hashPassword(b.cloudPassword):null);if(assigned)claimPrimary(run,uid,assigned,now());run('INSERT INTO profile_details(user_id,surname,email,email_verified) VALUES(?,?,?,1)',uid,payload.lastName,r.email);account=one('SELECT * FROM users WHERE id=?',uid);if(payload.child)familyCode=family.register(uid,payload.birth);
    }else if(r.purpose==='change'){
     if(one('SELECT id FROM users WHERE normalized_email=? AND id!=?',r.email,user.id))fail(409,'Этот адрес недоступен');
     run('UPDATE users SET email=?,normalized_email=?,email_verified=1 WHERE id=?',r.email,r.email,user.id);run('INSERT INTO profile_details(user_id,email,email_verified) VALUES(?,?,1) ON CONFLICT(user_id) DO UPDATE SET email=excluded.email,email_verified=1',user.id,r.email);
