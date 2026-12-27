@@ -242,7 +242,14 @@ const IDLE_PERIOD=300_000;
 const privacy=createPrivacy({db,one,all,run,fail,now,id,emit,isOnline:uid=>streams.has(uid),vipInfo:uid=>{const active=vip.active(uid);return {vip:active,vipBadge:active?vipBadgeValue(social.profile(uid).badge):null,verified:official.isVerified(uid),...(official.isBot(uid)?{official:true}:{})};}});
 const security=createSecurity({db,one,all,run,fail,now,privacy,rate});
 const family=createFamily({db,one,all,run,fail,now,emit});
-const vip=createVip({db,one,all,run,fail,now,id,rate,isAdmin:adminAccess.isAdmin});
+const vip=createVip({db,one,all,run,fail,now,id,rate,isAdmin:adminAccess.isAdmin,broadcast,directPermissions:defaults,
+  checkRecipient(sender,target){
+    if(official.isBot(target)||bots.isBot(target)||adminAccess.isBlocked(target))fail(403,'Этому аккаунту нельзя подарить VIP');
+    family.contact(sender,target);
+    privacy.assertContact(sender,target,'messages');
+    if(privacy.blocked(sender,target))fail(403,'Общение с этим пользователем недоступно');
+  }
+});
 const stickers=createStickers({beforeSend:(chat,uid)=>antispam.check(chat,one('SELECT * FROM members WHERE chat_id=? AND user_id=?',chat.id,uid),uid,''),sealSticker:(chat,user,raw)=>e2e.accept(chat,user,raw),db,one,all,run,fail,now,id,data,storage,rate,membership,requirePermission,privacy,family,broadcast,isAdmin:adminAccess.isAdmin});
 const social=createSocial({db,one,all,run,fail,now,id,membership,requirePermission,family,vip,broadcast,privacy,stickers,emit});
 const usernames=createUsernames({db,one,all,run,fail,now,id,rate,privacy,family,emit,streams});
@@ -717,7 +724,7 @@ const server = http.createServer(async (req, res) => {
           }
         }
         else if (b.pinned !== undefined) { requirePermission(m.chat_id,user.id,'pin'); run('UPDATE messages SET pinned=? WHERE id=?',b.pinned?1:0,m.id); audit(m.chat_id,user.id,'pin',m.id); }
-        else { if(one('SELECT kind FROM chats WHERE id=?',m.chat_id).kind==='channel')requirePermission(m.chat_id,user.id,'edit'); if((m.user_id!==user.id && one('SELECT kind FROM chats WHERE id=?',m.chat_id).kind!=='channel') || m.deleted || ['poll','sticker','treat'].includes(m.kind)) fail(403,'Редактирование недоступно'); const sealed=b.e2e===undefined||b.e2e===null?null:e2e.accept(one('SELECT * FROM chats WHERE id=?',m.chat_id),user.id,b.e2e); if(m.e2e&&!sealed)fail(400,'Сообщение зашифровано: обновите приложение, чтобы его изменить'); if(sealed)b.body=''; if(!clean(b.body)&&!sealed) fail(400,'Пустое сообщение'); family.content(m.chat_id,clean(b.body),false);const keys=stickers.tokens(sealed?emojiTokens(b.emoji):clean(b.body),user.id);if(keys.length)family.content(m.chat_id,'',true);stickers.bind(m.id,keys); run('UPDATE messages SET body=?,e2e=?,edited=? WHERE id=?',clean(b.body),sealed,now(),m.id); }
+        else { if(one('SELECT kind FROM chats WHERE id=?',m.chat_id).kind==='channel')requirePermission(m.chat_id,user.id,'edit'); if((m.user_id!==user.id && one('SELECT kind FROM chats WHERE id=?',m.chat_id).kind!=='channel') || m.deleted || ['poll','sticker','treat','vip_gift'].includes(m.kind)) fail(403,'Редактирование недоступно'); const sealed=b.e2e===undefined||b.e2e===null?null:e2e.accept(one('SELECT * FROM chats WHERE id=?',m.chat_id),user.id,b.e2e); if(m.e2e&&!sealed)fail(400,'Сообщение зашифровано: обновите приложение, чтобы его изменить'); if(sealed)b.body=''; if(!clean(b.body)&&!sealed) fail(400,'Пустое сообщение'); family.content(m.chat_id,clean(b.body),false);const keys=stickers.tokens(sealed?emojiTokens(b.emoji):clean(b.body),user.id);if(keys.length)family.content(m.chat_id,'',true);stickers.bind(m.id,keys); run('UPDATE messages SET body=?,e2e=?,edited=? WHERE id=?',clean(b.body),sealed,now(),m.id); }
       } else if (action==='callback' && req.method==='POST') {
         if(typeof b.data!=='string')fail(400,'Нет данных кнопки');return json(await bots.press(m,user,b.data));
       } else if (action==='treat' && req.method==='POST') {
@@ -725,6 +732,7 @@ const server = http.createServer(async (req, res) => {
       } else if (action==='vote' && req.method==='POST') {
         if(!m.poll||m.deleted)fail(400,'Опрос недоступен');polls.vote(m,user.id,b.choices);
       } else if(action==='forward' && req.method==='POST') {
+        if(m.kind==='vip_gift')fail(403,'Подарок VIP нельзя пересылать');
         if(!canShare(source,sourceMember))fail(403,'В этом чате включена защита контента: пересылка запрещена');        if(m.ghost)fail(403,'Призрачные сообщения нельзя пересылать');if(m.kind==='treat')fail(400,'Игру нельзя переслать');
         membership(b.chat,user.id);family.chatAccess(b.chat,user.id);
         const clientId=(b.clientMessageId??b.clientId)==null?null:String(b.clientMessageId??b.clientId);
