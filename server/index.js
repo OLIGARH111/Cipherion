@@ -11,6 +11,7 @@ import {createOfficial,OFFICIAL_NAME} from './official.js';
 import {createUpdates} from './updates.js';
 import {vipBadgeValue} from '../public/vip-badges.js';
 import {createProfiles} from './profiles.js';
+import {createMusic} from './music.js';
 import {createPolls} from './polls.js';
 import {createStories} from './stories.js';
 import {createStickers} from './stickers.js';
@@ -244,6 +245,7 @@ const vip=createVip({db,one,all,run,fail,now,id,rate,isAdmin:adminAccess.isAdmin
 const stickers=createStickers({beforeSend:(chat,uid)=>antispam.check(chat,one('SELECT * FROM members WHERE chat_id=? AND user_id=?',chat.id,uid),uid,''),sealSticker:(chat,user,raw)=>e2e.accept(chat,user,raw),db,one,all,run,fail,now,id,data,storage,rate,membership,requirePermission,privacy,family,broadcast,isAdmin:adminAccess.isAdmin});
 const social=createSocial({db,one,all,run,fail,now,id,membership,requirePermission,family,vip,broadcast,privacy,stickers,emit});
 const profiles=createProfiles({db,one,all,run,fail,now,id,rate,privacy,family,vip,emit,social,stickers,isAdmin:adminAccess.isAdmin});
+const music=createMusic({db,one,all,run,fail,now,id,rate,privacy,family,emit});
 const ai=createAI({db,one,all,run,fail,now,id,rate,membership,family,vip,data,storage});
 const polls=createPolls({db,one,all,run,fail,now,id,rate,membership,requirePermission,family,privacy,broadcast,emit});
 const stories=createStories({db,one,all,run,fail,now,id,rate,privacy,family,vip,emit,broadcast,data,storage});
@@ -443,6 +445,7 @@ const server = http.createServer(async (req, res) => {
     if(await vip.route({path,req,b,user,json}))return;
     if(await stickers.route({path,req,res,b,user,json,url}))return;
     if(await profiles.route({path,req,b,user,json,url}))return;
+    if(await music.route({path,req,b,user,json,url}))return;
     if(await social.route({path,req,b,user,json,url}))return;
     if(await ai.route({path,req,res,b,user,json}))return;
     if(await e2e.route({path,req,b,user,url,json}))return;
@@ -745,6 +748,7 @@ const server = http.createServer(async (req, res) => {
       if(family.child(user.id)&&!JSON.parse(family.child(user.id).rules).media)fail(403,'Вложения отключены родителем');
       const mediaId=id(); let type=clean(req.headers['content-type']||'application/octet-stream',100).split(';')[0];
       let name=clean(decodeURIComponent(req.headers['x-file-name']||'file'),200);
+      if(!type||type==='application/octet-stream'){const ext=name.split('.').pop()?.toLowerCase();type={mp3:'audio/mpeg',m4a:'audio/mp4',aac:'audio/aac',ogg:'audio/ogg',oga:'audio/ogg',opus:'audio/ogg',wav:'audio/wav',flac:'audio/flac',weba:'audio/webm'}[ext]||type;}
       if(uploadsInFlight>=16||(userUploads.get(user.id)||0)>=4)fail(429,'Сервер занят загрузками. Повторите немного позже.');
       const maximum=vip.uploadMB(user.id)*1024*1024;
       if((one('SELECT SUM(size) n FROM media WHERE user_id=?',user.id).n||0)>20*1024*1024*1024)fail(413,'Лимит хранилища аккаунта: 20 ГБ');
@@ -776,9 +780,9 @@ const server = http.createServer(async (req, res) => {
       const mediaId=path.slice('/api/media/'.length);const media=one('SELECT * FROM media WHERE id=?',mediaId);if(!media)fail(404,'Файл не найден');
       const visible=media.user_id===user.id || one("SELECT m.id FROM messages m JOIN members p ON p.chat_id=m.chat_id WHERE m.media_id=? AND m.deleted=0 AND p.user_id=? AND p.role!='banned'",mediaId,user.id) || all('SELECT id FROM users WHERE avatar=?',mediaId).some(u=>privacy.permits(u.id,user.id,'avatar')) || one('SELECT user_id FROM private_profiles WHERE public_avatar=?',mediaId) || one("SELECT c.id FROM chats c JOIN members p ON p.chat_id=c.id WHERE c.avatar=? AND p.user_id=? AND p.role!='banned'",mediaId,user.id);
       const profileVisible=all('SELECT user_id,data FROM profiles').some(p=>{const info=JSON.parse(p.data);if(info.cover!==mediaId&&info.videoAvatar!==mediaId&&info.backgroundImage!==mediaId&&!(info.gallery||[]).includes(mediaId))return false;try{family.contact(user.id,p.user_id);return privacy.permits(p.user_id,user.id,'avatar');}catch{return false;}});
-      if(!visible&&!profileVisible&&!stories.mediaVisible(mediaId,user.id))fail(403,'Нет доступа к файлу');
+      if(!visible&&!profileVisible&&!stories.mediaVisible(mediaId,user.id)&&!music.mediaVisible(mediaId,user.id))fail(403,'Нет доступа к файлу');
       if(family.child(user.id)&&media.user_id!==user.id&&!JSON.parse(family.child(user.id).rules).media)fail(403,'Медиа ограничены семейными настройками');
-      const safe=/^(image\/(png|jpeg|webp|gif)|audio\/(webm|ogg|mpeg|mp4|wav)|video\/(webm|mp4|ogg))$/.test(media.type);
+      const safe=/^(image\/(png|jpeg|webp|gif)|audio\/(webm|ogg|mpeg|mp4|wav|aac|flac|x-m4a|x-wav)|video\/(webm|mp4|ogg))$/.test(media.type);
       const mediaPath=resolve(data,'media',mediaId);const byteLength=media.size;
       // Media bytes never change for an id, so a device keeps its private copy for a year and never asks again.
       // Access is checked on the first download; a copy already on the device cannot be taken back anyway.

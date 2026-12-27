@@ -1,4 +1,4 @@
-export const privacyFields=['email','phone','phoneDiscovery','activity','avatar','bio','birthday','status','links','forward','calls','p2p','groups','messages'];
+export const privacyFields=['email','phone','phoneDiscovery','activity','avatar','bio','birthday','status','links','music','forward','calls','p2p','groups','messages'];
 export function createPrivacy({db,one,all,run,fail,now,id,emit,vipInfo=()=>({}),isOnline=()=>false}) {
   db.exec(`CREATE TABLE IF NOT EXISTS privacy_rules(user_id TEXT PRIMARY KEY REFERENCES users(id),data TEXT NOT NULL,revision INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS contacts(user_id TEXT REFERENCES users(id),target TEXT REFERENCES users(id),PRIMARY KEY(user_id,target));
