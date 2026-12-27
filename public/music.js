@@ -195,14 +195,16 @@ function cycleRate(){player.rate=SPEEDS[(SPEEDS.indexOf(player.rate)+1)%SPEEDS.l
 function seekRatio(ratio){const audio=player.audio;if(!audio?.duration)return;audio.currentTime=Math.max(0,Math.min(1,ratio))*audio.duration;paintProgress();}
 
 export function mountMiniPlayer(){
-  audioEl();
-  let mini=$('#music-mini');
-  if(!mini){
-    mini=document.createElement('div');mini.id='music-mini';mini.setAttribute('role','region');mini.setAttribute('aria-label',tr('Плеер'));
-    document.body.append(mini);
-  }
-  placeMiniPlayer(mini);
-  paintChrome();
+  try{
+    audioEl();
+    let mini=$('#music-mini');
+    if(!mini){
+      mini=document.createElement('div');mini.id='music-mini';mini.setAttribute('role','region');mini.setAttribute('aria-label',tr('Плеер'));
+      document.body.append(mini);
+    }
+    placeMiniPlayer(mini);
+    paintChrome();
+  }catch{}
 }
 function placeMiniPlayer(mini=$('#music-mini')){
   if(!mini)return;
@@ -224,7 +226,7 @@ function placeMiniPlayer(mini=$('#music-mini')){
     }else{
       const box=(workspace||side||document.body).getBoundingClientRect();
       mini.style.left=Math.max(12,box.left+12)+'px';
-      mini.style.right=Math.max(12,innerWidth-box.right+12)+'px';
+      mini.style.right=Math.max(12,(window.innerWidth||document.documentElement.clientWidth||0)-box.right+12)+'px';
       mini.style.top='10px';
     }
   }
