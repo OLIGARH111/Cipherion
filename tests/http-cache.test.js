@@ -86,7 +86,7 @@ async function serviceWorker(network){
  const listeners={},stores=new Map(),messages=[];
  const keyOf=x=>{const u=new URL(typeof x==='string'?x:x.url,'https://c.test');return u.pathname+u.search;};
  const open=async name=>{if(!stores.has(name))stores.set(name,new Map());const store=stores.get(name);return {put:async(key,v)=>{store.set(keyOf(key),v);},match:async key=>store.get(keyOf(key)),keys:async()=>[...store.keys()].map(p=>({url:'https://c.test'+p})),delete:async key=>store.delete(keyOf(key))};};
- const context={self:{location:{origin:'https://c.test'},addEventListener:(n,f)=>listeners[n]=f,clients:{claim:async()=>{},matchAll:async()=>[{postMessage:m=>messages.push(m)}]}},URL,Date,setTimeout,caches:{open,keys:async()=>[...stores.keys()],delete:async n=>stores.delete(n)},fetch:(...a)=>network.fn(...a),Response:{error:()=>({error:true})}};
+ const context={self:{location:{origin:'https://c.test'},addEventListener:(n,f)=>listeners[n]=f,clients:{claim:async()=>{},matchAll:async()=>[{postMessage:m=>messages.push(m)}]}},URL,Date,setTimeout,caches:{open,keys:async()=>[...stores.keys()],delete:async n=>stores.delete(n)},fetch:(...a)=>network.fn(...a),Headers,Response:class extends Response {static error(){return {error:true};}}};
  vm.runInNewContext(await readFile('public/sw.js','utf8'),context);
  const fetchEvent=async request=>{let result;const waits=[];listeners.fetch({request,respondWith:p=>result=p,waitUntil:p=>waits.push(p)});const value=result&&await result;return {value,settled:()=>Promise.all(waits)};};
  return {fetchEvent,stores,messages};
@@ -128,6 +128,49 @@ test('a new version is saved in the background only after all its files are down
  assert.equal(sw.stores.get('cipherion-shell-v2').get('/').body,pageB);
  assert.ok(sw.stores.get('cipherion-assets-v1').has('/v/bbbbbbbbbbbb/bundle.css'));
  assert.equal(JSON.stringify(sw.messages),JSON.stringify([{type:'app-updated'}]));
+ assert.equal((await sw.fetchEvent(nav)).value.body,pageB);
+});
+
+test('range-reassembled assets are cached and a deployed shell replaces the old shell',async()=>{
+ const pageA='<script src="/v/aaaaaaaaaaaa/boot.js"></script>',pageB='<script src="/v/bbbbbbbbbbbb/boot.js"></script>';
+ const full='x'.repeat(40000),short='boot';
+ let page=pageA,corrupt=true;
+ const network={fn:async(url,options={})=>{
+   const path=pathOf(url);
+   if(path==='/')return reply(page);
+   if(path.startsWith('/v/aaaaaaaaaaaa/'))return reply('old asset','public, max-age=31536000, immutable');
+   const body=path.endsWith('boot.js')?short:full;
+   const range=/bytes=(\d+)-(\d+)$/.exec(options.headers?.Range);
+   assert.ok(range);
+   const start=Number(range[1]),end=Math.min(Number(range[2]),body.length-1);
+   const response=new Response(body.slice(start,end+1-(corrupt&&path.endsWith('bundle.js')&&start>0?1:0)),{status:206,headers:{
+     'Cache-Control':'public, max-age=31536000, immutable',
+     'Content-Range':`bytes ${start}-${end}/${body.length}`,
+     'Content-Length':String(end-start+1)
+   }});
+   return response;
+ }};
+ const sw=await serviceWorker(network),nav={method:'GET',mode:'navigate',url:'https://c.test/'};
+ await (await sw.fetchEvent(nav)).settled();
+ assert.equal(sw.stores.get('cipherion-shell-v2').get('/').body,pageA);
+ page=pageB;
+ let attempt=await sw.fetchEvent(nav);assert.equal(attempt.value.body,pageA);await attempt.settled();
+ assert.equal(sw.stores.get('cipherion-shell-v2').get('/').body,pageA,'incomplete slices cannot replace the saved shell');
+ assert.equal(sw.stores.get('cipherion-assets-v1').has('/v/bbbbbbbbbbbb/bundle.js'),false);
+ assert.equal(sw.messages.length,0);
+ corrupt=false;
+ const opened=await sw.fetchEvent(nav);assert.equal(opened.value.body,pageA);await opened.settled();
+ const cache=sw.stores.get('cipherion-assets-v1');
+ for(const file of ['boot.js','bundle.js','bundle.css','auth.js']){
+   const asset=cache.get('/v/bbbbbbbbbbbb/'+file);
+   assert.ok(asset,file+' must be saved even when HTTP uses Range');
+   assert.equal(asset.status,200);
+   assert.equal(asset.headers.get('Content-Range'),null);
+   assert.equal(await asset.clone().text(),file==='boot.js'?short:full);
+ }
+ assert.equal(sw.stores.get('cipherion-shell-v2').get('/').body,pageB);
+ assert.equal(JSON.stringify(sw.messages),JSON.stringify([{type:'app-updated'}]));
+ network.fn=async()=>{throw new TypeError('offline');};
  assert.equal((await sw.fetchEvent(nav)).value.body,pageB);
 });
 
@@ -204,7 +247,7 @@ test('service worker opens versioned files from its cache without the network',a
  const listeners={},stores=new Map();
  const open=async name=>{if(!stores.has(name))stores.set(name,new Map());const store=stores.get(name);return {put:async(k,v)=>{store.set(typeof k==='string'?k:k.url,v);},match:async k=>store.get(typeof k==='string'?k:k.url),keys:async()=>[...store.keys()].map(url=>({url})),delete:async k=>store.delete(k.url)};};
  let calls=0;const network=async()=>{calls++;return {ok:true,status:200,type:'basic',headers:{get:()=>'public, max-age=31536000, immutable'},clone(){return this;},body:'module'};};
- const context={self:{location:{origin:'https://c.test'},addEventListener:(n,f)=>listeners[n]=f,clients:{claim:async()=>{}}},URL,Date,setTimeout,caches:{open,keys:async()=>[],delete:async()=>true},fetch:network,Response:{error:()=>({error:true})}};
+ const context={self:{location:{origin:'https://c.test'},addEventListener:(n,f)=>listeners[n]=f,clients:{claim:async()=>{}}},URL,Date,setTimeout,caches:{open,keys:async()=>[],delete:async()=>true},fetch:network,Headers,Response:class extends Response {static error(){return {error:true};}}};
  vm.runInNewContext(await readFile('public/sw.js','utf8'),context);
  const fetchEvent=async request=>{let result;listeners.fetch({request,respondWith:p=>result=p});return result&&await result;};
  const asset={method:'GET',mode:'cors',url:'https://c.test/v/0123456789ab/ui.js'};
