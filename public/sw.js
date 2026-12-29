@@ -21,22 +21,28 @@ async function fetchAsset(request){
   const url=typeof request==='string'?request:request.url;
   const probe=await fetch(url,{credentials:'same-origin',headers:{Range:'bytes=0-'+(CHUNK-1)}});
   if(probe.status!==206)return probe;
-  const total=Number((probe.headers.get('Content-Range')||'').split('/')[1])||0;
+  const contentRange=response=>/^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get('Content-Range')||'')?.slice(1).map(Number);
+  const range=contentRange(probe);
   const first=new Uint8Array(await probe.arrayBuffer());
-  if(!total||total<=first.length)return new Response(first,{status:200,headers:probe.headers});
-  const parts=[first];
+  if(!range||range[0]!==0||range[1]!==first.length-1||!first.length||range[2]<first.length)throw new Error('invalid first range');
+  const total=range[2],parts=[first];
   for(let start=first.length;start<total;start+=CHUNK){
     const end=Math.min(total,start+CHUNK)-1;
     const slice=await fetch(url,{credentials:'same-origin',headers:{Range:'bytes='+start+'-'+end}});
     if(slice.status===200)return slice;
     if(slice.status!==206)return fetch(request);
-    parts.push(new Uint8Array(await slice.arrayBuffer()));
+    const next=contentRange(slice),part=new Uint8Array(await slice.arrayBuffer());
+    if(!next||next[0]!==start||next[1]!==end||next[2]!==total||part.length!==end-start+1)throw new Error('incomplete asset range');
+    parts.push(part);
   }
   const size=parts.reduce((n,p)=>n+p.length,0),body=new Uint8Array(size);let at=0;for(const p of parts){body.set(p,at);at+=p.length;}
   const headers=new Headers(probe.headers);headers.delete('Content-Range');headers.delete('Content-Encoding');headers.set('Content-Length',String(body.length));
   return new Response(body,{status:200,headers});
 }
-const immutable=response=>response.ok&&response.type==='basic'&&/immutable/.test(response.headers?.get('Cache-Control')||'');
+// A same-origin asset reconstructed from complete Range slices is a synthetic
+// Response (type "default"), not a network Response (type "basic"). Both can
+// be cached, but never an incomplete 206 or an opaque response.
+const immutable=response=>response.status===200&&['basic','default'].includes(response.type)&&/immutable/.test(response.headers?.get('Cache-Control')||'');
 // Scripts and styles under /v/<version>/ never change, so a saved copy opens instantly with no
 // network at all. Only files of the current and the previous page version are kept.
 async function versionedAsset(request){
