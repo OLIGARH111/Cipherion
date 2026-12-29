@@ -54,3 +54,36 @@ test('Android app opens the configured host, delegates notifications and accepts
   assert.match(app,/link\.get\('share-text'\)/);
   assert.match(app,/function shareIntoChat\(/);
 });
+
+test('Android and desktop clients default to the production origin cipherion.ru',async()=>{
+  const files={
+    nativeGradle:await readFile(new URL('../android/gradle.properties',import.meta.url),'utf8'),
+    nativeBuild:await readFile(new URL('../android/app/build.gradle.kts',import.meta.url),'utf8'),
+    nativeWorkflow:await readFile(new URL('../.github/workflows/android.yml',import.meta.url),'utf8'),
+    twaGradle:await readFile(new URL('../android-twa/gradle.properties',import.meta.url),'utf8'),
+    twaBuild:await readFile(new URL('../android-twa/app/build.gradle',import.meta.url),'utf8'),
+    twaWorkflow:await readFile(new URL('../.github/workflows/android-twa.yml',import.meta.url),'utf8'),
+    desktopGradle:await readFile(new URL('../desktop/gradle.properties',import.meta.url),'utf8'),
+    desktopBuild:await readFile(new URL('../desktop/build.gradle.kts',import.meta.url),'utf8'),
+    desktopWorkflow:await readFile(new URL('../.github/workflows/desktop.yml',import.meta.url),'utf8'),
+    nativeManifest:await readFile(new URL('../android/app/src/main/AndroidManifest.xml',import.meta.url),'utf8'),
+    twaManifest:await readFile(new URL('../android-twa/app/src/main/AndroidManifest.xml',import.meta.url),'utf8'),
+  };
+  assert.match(files.nativeGradle,/^cipherionOrigin=https:\/\/cipherion\.ru$/m);
+  assert.match(files.nativeBuild,/findProperty\("cipherionOrigin"\) \?: "https:\/\/cipherion\.ru"/);
+  assert.match(files.nativeWorkflow,/https:\/\/cipherion\.ru/);
+  assert.match(files.twaGradle,/^cipherionHost=cipherion\.ru$/m);
+  assert.match(files.twaBuild,/findProperty\('cipherionHost'\) \?: 'cipherion\.ru'/);
+  assert.match(files.twaWorkflow,/cipherion\.ru/);
+  assert.match(files.desktopGradle,/^cipherionOrigin=https:\/\/cipherion\.ru$/m);
+  assert.match(files.desktopBuild,/findProperty\("cipherionOrigin"\) \?: "https:\/\/cipherion\.ru"/);
+  assert.match(files.desktopWorkflow,/https:\/\/cipherion\.ru/);
+  assert.match(files.nativeManifest,/android:autoVerify="true"/);
+  assert.match(files.nativeManifest,/android:host="\$\{originHost\}"/);
+  assert.match(files.twaManifest,/android:autoVerify="true"/);
+  assert.match(files.twaManifest,/android:host="\$\{hostName\}"/);
+  for(const [name,text] of Object.entries(files)){
+    assert.equal(text.includes('cipherion-messenger.onrender.com'),false,name+' still points at the old Render host');
+    assert.equal(text.includes('chat.centrpravamironova.ru'),false,name+' still points at the old chat host');
+  }
+});

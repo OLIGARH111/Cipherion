@@ -23,7 +23,7 @@ jobs:
         working-directory: android
     env:
       ROBOLECTRIC_REPO: https://maven-central.storage-download.googleapis.com/maven2
-      CIPHERION_ORIGIN: ${{ inputs.origin || vars.CIPHERION_ORIGIN || 'https://cipherion-messenger.onrender.com' }}
+      CIPHERION_ORIGIN: ${{ inputs.origin || vars.CIPHERION_ORIGIN || 'https://cipherion.ru' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

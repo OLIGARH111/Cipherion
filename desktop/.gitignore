@@ -1,0 +1,4 @@
+build/
+.gradle/
+.kotlin/
+packaging/windows/cipherion.ico

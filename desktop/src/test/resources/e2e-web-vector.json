@@ -1,0 +1,22 @@
+{
+ "chat": "3f1c2a7e-0b4d-4c55-9a1e-6d2f8b9c0a11",
+ "body": "Привет из веба! 🔐 \"кавычки\" \\ и\nперенос",
+ "recipientDevice": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+ "recipientEcdhPkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgD6RwzcaBLc7OfnFaA3lsEP/6oLE/rHfpRQjTwGMR+xKhRANCAAR3oaP1VXG9QmmLXiimh8SaNxYulWExKJpmD5hCh1UAyQGw2e/8Tk3GP2TuTAjFl90TRvFzeEvo/hkHSW0jtk7e",
+ "senderEcdsa": "BC7qMlIzHGWcnXzdt8Owhxg7jWZjeSStqz2oa9uqUl3RSp/xYyIbRzY4iPtpMhqRTTFIYhii+5TAHVUP6nCXlK8=",
+ "envelope": {
+  "v": 1,
+  "from": "11111111-2222-3333-4444-555555555555",
+  "eph": "BEI6jcGQ7kSlq7dnKaWR2zbPWc6PYMB7wO2eTjB2msaNT2gTadtY4emZgRqwRRS6h5yqI8MbfYQaVp0MyNekdRE=",
+  "iv": "lOQTZL9bfEzvIPDe",
+  "ct": "0oKelM8ps6dyIs7jEtfbEVc01rTvC29ROhZgqTYVB+2JkAr6jv9CNyxya6LRdWxlP1tNbsDBdGaY3QMB3IXV2GA+5O1iNpZjAmqTY6OJ2kDdcx8CJ5AjE34br9RxA9IcYTD5i2KLKnxTWcnvn1VDF2mI/g==",
+  "keys": [
+   {
+    "d": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "iv": "j3Vx983xWNfGl6fF",
+    "k": "wAn0aF9M7WRMy88gryhnd2vF3hVfCoG3mgoSQdb94NrU39i62RWzfEf80NJi/6Wd"
+   }
+  ],
+  "sig": "u5iWUHeE7A3RHv2orRVOeoVwWtaHd1I+hldzge0OqDNSuGsahQGdT5tClX88b88xat0seVlsYM7DWPPnohy8FQ=="
+ }
+}
