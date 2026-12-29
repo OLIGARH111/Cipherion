@@ -40,6 +40,16 @@
 .mode-chip svg{width:14px;height:14px;color:var(--accent)}
 .footer-timer svg{width:12px;height:12px;vertical-align:-2px;opacity:.75}
 
+/* Unique view counter: eye + count, same compact footer as Telegram */
+.footer-views{display:inline-flex;align-items:center;gap:2px;margin-right:4px;opacity:.92;line-height:1}
+.footer-views svg{width:13px;height:13px;flex:none}
+.footer-views span{font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.message-footer.overlay .footer-views{opacity:1}
+@media(max-width:650px){
+  .footer-views{margin-right:3px;gap:1px}
+  .footer-views svg{width:12px;height:12px}
+}
+
 /* Choice dialogs */
 .choice-list{display:grid;gap:6px}
 .choice-row{display:flex;justify-content:space-between;align-items:center;padding:13px 15px;border-radius:13px;background:var(--hover);border:1px solid var(--line);text-align:left}
