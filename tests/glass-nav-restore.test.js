@@ -8,32 +8,23 @@ test('legacy tabs mount the moving loupe and remove decorative glass when disabl
   for(const key of ['window','document','navigator','MutationObserver']){
     Object.defineProperty(globalThis,key,{configurable:true,value:dom.window[key]});
   }
-  globalThis.ResizeObserver=class {};
+  globalThis.ResizeObserver=class {observe(){} disconnect(){}};
   globalThis.requestAnimationFrame=dom.window.requestAnimationFrame.bind(dom.window);
   globalThis.matchMedia=()=>({matches:false});
-  const calls=[],glass=(nav,opts)=>calls.push({nav,opts});
-  glass.remove=nav=>calls.push({removed:nav});
+  globalThis.cancelAnimationFrame=dom.window.cancelAnimationFrame.bind(dom.window);
+
   const {installGlassNav}=await import('../public/glass-surfaces.js');
   const app=document.querySelector('#app'),nav=app.querySelector('.nav');
   const waitFor=async predicate=>{for(let i=0;i<30&&!predicate();i++)await new Promise(r=>setTimeout(r,20));assert.ok(predicate());};
-  installGlassNav(app,async()=>({config:{engine:'picture'},glass}));
-  await waitFor(()=>calls.length===1);
-  const backdrop=nav.previousElementSibling;
-  assert.equal(backdrop.className,'ci-glass-backdrop');
-  assert.equal(backdrop.getAttribute('aria-hidden'),'true');
-  assert.match(backdrop.src,/glass-nav-backdrop\.svg$/);
-  assert.equal(calls[0].opts.source,backdrop);
-  assert.deepEqual(calls[0].opts.drop,{kind:'loupe'});
-  assert.notEqual(calls[0].opts.fixedLabels,true);
+  installGlassNav(app);
+  const lens=()=>nav.querySelector(':scope > .lg-lens');
+  await waitFor(lens);
+  assert.equal(lens().getAttribute('aria-hidden'),'true');
   assert.equal(nav.querySelectorAll('button[data-tab]').length,2);
   document.body.classList.add('nav-filled');
-  await waitFor(()=>calls.length===2);
-  assert.equal(calls[1].removed,nav);
-  assert.equal(nav.classList.contains('ci-glass-nav'),false);
-  assert.equal(backdrop.isConnected,false);
+  await waitFor(()=>!lens());
   document.body.classList.remove('nav-filled');
-  await waitFor(()=>calls.length===3);
+  await waitFor(lens);
   document.body.classList.remove('glass-ui');
-  await waitFor(()=>calls.length===4);
-  assert.equal(document.querySelector('.ci-glass-backdrop'),null);
+  await waitFor(()=>!lens());
 });

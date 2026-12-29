@@ -17,15 +17,11 @@ test('iPhone uses the persistent legacy lens, tracks tabs and respects user sett
   chat.getBoundingClientRect=()=>({left:15,top:705,width:90,height:50});
   settings.getBoundingClientRect=()=>({left:105,top:705,width:90,height:50});
   const waitFor=async predicate=>{for(let i=0;i<150&&!predicate();i++)await new Promise(r=>setTimeout(r,20));assert.ok(predicate());};
-  const {installGlassNav,appleTouch}=await import('../public/glass-surfaces.js');
-  assert.ok(appleTouch());
-  assert.ok(appleTouch({userAgent:'Macintosh',platform:'MacIntel',maxTouchPoints:5}));
-  assert.equal(appleTouch({userAgent:'Chromium',platform:'Linux',maxTouchPoints:0}),false);
-  let vendorLoads=0;
-  installGlassNav(app,async()=>{vendorLoads++;return null;});
+  const {installGlassNav}=await import('../public/glass-surfaces.js');
+  installGlassNav(app);
   const lens=()=>nav.querySelector('.lg-lens');
   await waitFor(lens);
-  assert.equal(vendorLoads,0);
+
   const first=lens();
   assert.equal(first.hidden,false);
   assert.equal(first.getAttribute('aria-hidden'),'true');

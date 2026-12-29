@@ -10,12 +10,7 @@ const canMount = () => typeof ResizeObserver === 'function' && typeof MutationOb
   && typeof globalThis.requestAnimationFrame === 'function';
 const available = () => glassEnabled() && glowAllowed() && canMount();
 
-// iOS WebKit's copy engine only uses the loupe while it is moving. Restore the
-// original persistent, spring-driven Cipherion lens on Apple touch devices.
-export function appleTouch(nav = globalThis.navigator) {
-  return /iPhone|iPad|iPod/.test(nav?.userAgent || '')
-    || (/Mac/.test(nav?.platform || '') && nav?.maxTouchPoints > 1);
-}
+// Keep the spring lens visible between gestures on every platform.
 const calmLens = () => document.body.classList.contains('no-motion')
   || !!media('(prefers-reduced-motion: reduce)')?.matches;
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
@@ -130,55 +125,23 @@ function mountAppleLens(nav) {
 }
 
 let watching = false;
-export function installGlassNav(app, load = loadGlass) {
+export function installGlassNav(app) {
   if (watching || !canMount()) return;
   watching = true;
-  let mounted, previous, queued = false;
-  const unmount = () => {
-    if (!mounted) return;
-    const {nav, lib, backdrop, legacy} = mounted;
-    if (legacy) legacy.remove();
-    else lib.glass.remove(nav);
-    nav.classList.remove('ci-glass-nav');
-    backdrop?.remove();
-    mounted = null;
-  };
-  const shouldMount = nav => nav?.isConnected && glassEnabled() && canMount()
-    && (appleTouch() ? !media('(forced-colors: active)')?.matches : glowAllowed())
-    && !document.body.classList.contains('nav-filled');
-  const sync = async () => {
+  let mounted, queued = false;
+  const sync = () => {
     queued = false;
     const nav = app.querySelector('.rail > .nav');
-    if (nav !== mounted?.nav || !shouldMount(nav)) unmount();
-    if (mounted) { mounted.legacy?.refresh(); return; }
-    if (!shouldMount(nav) || previous === nav) return;
-    if (appleTouch()) { mounted = {nav, legacy: mountAppleLens(nav)}; return; }
-    previous = nav;
-    const lib = await load();
-    if (previous === nav) previous = null;
-    if (!lib || mounted || !shouldMount(nav) || app.querySelector('.rail > .nav') !== nav) return;
-    // Safari, Firefox and Android with WebGL get a small decorative image to refract,
-    // never a DOM clone of the workspace or of the user's messages.
-    const picture = lib.config.engine !== 'live' || /Android/.test(navigator.userAgent);
-    let backdrop;
-    if (picture) {
-      backdrop = document.createElement('img');
-      backdrop.className = 'ci-glass-backdrop';
-      backdrop.alt = '';
-      backdrop.setAttribute('aria-hidden', 'true');
-      backdrop.decoding = 'async';
-      backdrop.src = '/glass-nav-backdrop.svg';
-      nav.before(backdrop);
+    const enabled = nav?.isConnected && glassEnabled()
+      && !media('(forced-colors: active)')?.matches
+      && !document.body.classList.contains('nav-filled');
+    if (mounted && (!enabled || mounted.nav !== nav)) {
+      mounted.lens.remove();
+      mounted = null;
     }
-    nav.classList.add('ci-glass-nav');
-    try {
-      lib.glass(nav, {type: 'tabs', source: backdrop, drop: {kind: 'loupe'}});
-      mounted = {nav, lib, backdrop};
-    } catch {
-      lib.glass.remove(nav);
-      nav.classList.remove('ci-glass-nav');
-      backdrop?.remove();
-    }
+    if (!enabled) return;
+    if (mounted) mounted.lens.refresh();
+    else mounted = {nav, lens: mountAppleLens(nav)};
   };
   const schedule = () => {
     if (queued) return;
