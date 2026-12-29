@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://cipherion-messenger.onrender.com/sitemap.xml
+Sitemap: https://cipherion.ru/sitemap.xml

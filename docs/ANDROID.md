@@ -29,7 +29,7 @@ APK собирает GitHub Actions (`.github/workflows/android-twa.yml`) при
 (можно указать другой сервер). Готовый файл — в артефакте `Cipherion-twa-apk`, отпечаток сертификата —
 в сводке сборки.
 
-Сервер по умолчанию — `cipherion-messenger.onrender.com`. Другой: переменная репозитория
+Сервер по умолчанию — `cipherion.ru`. Другой: переменная репозитория
 `CIPHERION_HOST` или параметр `-PcipherionHost=chat.example.com`.
 
 Локально (нужны Android SDK и JDK 17):
@@ -70,8 +70,9 @@ keyPassword=…
 | `ANDROID_PACKAGE` | Имя пакета, если меняли `applicationId` (по умолчанию `com.cipherion.messenger`). |
 | `ANDROID_APK_URL` | Ссылка на APK (https). Тогда `/android` ведёт на скачивание. |
 
-Проверка: `https://<сервер>/.well-known/assetlinks.json` должен вернуть JSON с отпечатком. Если отпечаток
-не совпадает, приложение работает, но сверху видна полоска с адресом сайта.
+Проверка: `https://cipherion.ru/.well-known/assetlinks.json` должен вернуть JSON с отпечатком. Если отпечаток
+не совпадает, приложение работает, но сверху видна полоска с адресом сайта. Digital Asset Links
+проверяются именно на том хосте, который зашит в APK (`cipherion.ru`).
 
 ## Установка
 

@@ -206,6 +206,9 @@ GitHub Actions (`.github/workflows/android.yml`) при каждом измен�
 что веб-реализация открывает сообщение, зашифрованное на Android) и собирает APK — артефакт `Cipherion-android`.
 По тегу `android-v*` APK прикладывается к релизу.
 
+Сервер по умолчанию — `https://cipherion.ru`. Другой: переменная репозитория `CIPHERION_ORIGIN`
+или параметр `-PcipherionOrigin=https://chat.example.com`.
+
 Локально (JDK 17, Android SDK 35):
 
 ```sh
