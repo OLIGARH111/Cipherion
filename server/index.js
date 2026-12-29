@@ -41,6 +41,7 @@ import { createMiniApps } from './miniapps.js';
 import { createChessBot } from './chess-bot.js';
 import { createCypherLink } from './cypher-link.js';
 import { createMessageExtras } from './message-extras.js';
+import { createMessageViews } from './message-views.js';
 import { createAntispam } from './antispam.js';
 import { createSFU, sfuOptions } from './sfu.js';
 import { createGrowth } from './growth.js';
@@ -94,9 +95,9 @@ function broadcast(chat, event, payload) {
       if(!row)return;
       // Reactions and story links are read once for everyone, not once per member.
       const reactions=social.reactions(row.id),mine=new Map(all('SELECT user_id,emoji FROM reactions WHERE message_id=?',row.id).map(r=>[r.user_id,r.emoji]));
-      const story=!!one('SELECT 1 FROM story_replies WHERE message_id=?',row.id),comments=chatFeatures.commentCounts([row.id]).get(row.id)||0;
+      const story=!!one('SELECT 1 FROM story_replies WHERE message_id=?',row.id),comments=chatFeatures.commentCounts([row.id]).get(row.id)||0,views=messageViews.counts([row.id]).get(row.id)||0;
       for(const m of all("SELECT user_id FROM members WHERE chat_id=? AND role!='banned'",chat))
-        emit(m.user_id,event,{...payload,clientMessageId:row.client_id,message:message(row,m.user_id,{reactions:()=>reactions,mine:()=>mine.get(m.user_id)||null,story:()=>story,comments:()=>comments})});
+        emit(m.user_id,event,{...payload,clientMessageId:row.client_id,message:message(row,m.user_id,{reactions:()=>reactions,mine:()=>mine.get(m.user_id)||null,story:()=>story,comments:()=>comments,views:()=>views})});
     }catch(error){logFailure('message_event_failed',error);}});
     return;
   }
@@ -137,11 +138,11 @@ function messageExtras(rows, viewer) {
     for (const r of all(`SELECT message_id,emoji FROM reactions WHERE user_id=? AND message_id IN (${marks})`, viewer, ...part)) mine.set(r.message_id, r.emoji);
     for (const r of all(`SELECT message_id FROM story_replies WHERE message_id IN (${marks})`, ...part)) storyLinks.add(r.message_id);
   }
-  const comments = chatFeatures.commentCounts(ids), grants = e2e.grants(viewer, rows.filter(r => r && r.e2e && !r.deleted).map(r => r.id));
-  return { reactions: id => reactions.get(id) || [], mine: id => mine.get(id) || null, story: id => storyLinks.has(id), comments: id => comments.get(id) || 0, grant: id => grants.get(id) || null };
+  const comments = chatFeatures.commentCounts(ids), grants = e2e.grants(viewer, rows.filter(r => r && r.e2e && !r.deleted).map(r => r.id)), views = messageViews.counts(ids);
+  return { reactions: id => reactions.get(id) || [], mine: id => mine.get(id) || null, story: id => storyLinks.has(id), comments: id => comments.get(id) || 0, grant: id => grants.get(id) || null, views: id => views.get(id) || 0 };
 }
 // A message created a moment ago has no reactions and no story link yet.
-const freshMessage = { reactions: () => [], mine: () => null, story: () => false, comments: () => 0, grant: () => null };
+const freshMessage = { reactions: () => [], mine: () => null, story: () => false, comments: () => 0, grant: () => null, views: () => 0 };
 // Videos say whether a poster frame exists, so the app can show it instead of loading the video.
 function mediaView(mediaId){
   const media=one('SELECT id,name,type,size FROM media WHERE id=?',mediaId);
@@ -159,6 +160,7 @@ function message(row, viewer, extras) {
   if(row.kind==='sticker')result.sticker=stickers.asset(row.body);
   result.story=extras&&!extras.story(row.id)?null:stories.replyPreview(row.id,viewer);
   result.comments=extras?.comments?extras.comments(row.id):chatFeatures.commentCounts([row.id]).get(row.id)||0;
+  result.views=extras?.views?extras.views(row.id):messageViews.counts([row.id]).get(row.id)||0;
   result.mentioned=!!one('SELECT 1 FROM mentions WHERE message_id=? AND user_id=? AND seen=0',row.id,viewer);
   // A history grant lets this account's other devices open the message after a key transfer.
   if(row.e2e)result.grant=extras?.grant?extras.grant(row.id):e2e.grants(viewer,[row.id]).get(row.id)||null;
@@ -265,6 +267,7 @@ const chatFeatures=createChatFeatures({db,one,all,run,fail,now,id,clean,membersh
 const linkPreview=createLinkPreview({db,one,run,fail,now,rate});
 const antispam=createAntispam({db,one,all,run,fail,now,emit,broadcast,audit,isBot:uid=>bots.isBot(uid)});
 const messageExtras2=createMessageExtras({db,one,all,run,fail,now,privacy,isBot:uid=>bots.isBot(uid)});
+const messageViews=createMessageViews({db,one,all,run,fail,now,rate,membership,family,broadcast});
 pacer.every(5000,IDLE_PERIOD,()=>{try{halloween.sweep();chatFeatures.sweep();}catch(error){logFailure('ghost_sweep_failed',error);}});
 const delivery=createDelivery({db,one,all,run,fail,now,id,membership,emit,broadcast,sendReceipt,family,projectMessage:message,messageExtras});
 migrate(db);
@@ -462,6 +465,7 @@ const server = http.createServer(async (req, res) => {
     if(await e2e.route({path,req,b,user,url,json}))return;
     if(await linkPreview.route({path,req,res,user,url,json}))return;
     if(await chatFeatures.route({path,req,b,user,json}))return;
+    if(await messageViews.route({path,req,b,user,json}))return;
     if(await antispam.route({path,req,b,user,json,membership,requirePermission}))return;
     if (path === '/api/logout' && req.method === 'POST') {
       ai.abortUser(user.id);
