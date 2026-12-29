@@ -3,7 +3,7 @@ import {existsSync, mkdirSync, chmodSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
 
-export const schemaVersion = 2;
+export const schemaVersion = 3;
 // This registry covers new RC migrations. Legacy module initialization remains intact.
 export async function backupBeforeMigration(directory) {
   const source=resolve(directory,'cipherion.sqlite');
@@ -66,6 +66,37 @@ function applyUsernamesAndPinnedChannel(db){
     insert.run(name,user.id,user.created||Date.now());
   }
 }
+function applyPasswordRecovery(db){
+  db.exec(`CREATE TABLE IF NOT EXISTS recovery_secrets(id INTEGER PRIMARY KEY CHECK(id=1),secret TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS password_recovery(
+      id TEXT PRIMARY KEY,
+      user_id TEXT,
+      login_hash TEXT NOT NULL,
+      email TEXT,
+      code_hash TEXT NOT NULL,
+      token_hash TEXT,
+      code_box TEXT,
+      agent TEXT,
+      payload TEXT NOT NULL DEFAULT '{}',
+      expires INTEGER NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      used INTEGER,
+      created INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS password_recovery_user ON password_recovery(user_id,created);
+    CREATE INDEX IF NOT EXISTS password_recovery_login ON password_recovery(login_hash,created);
+    CREATE TABLE IF NOT EXISTS password_recovery_cooldowns(login_hash TEXT PRIMARY KEY,last_sent INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS recovery_email_challenges(
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      email TEXT NOT NULL,
+      code_hash TEXT NOT NULL,
+      expires INTEGER NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      used INTEGER,
+      created INTEGER NOT NULL
+    );`);
+}
 export function migrate(db) {
   db.exec('CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY,name TEXT NOT NULL,applied_at INTEGER NOT NULL)');
   const version=db.prepare('SELECT COALESCE(MAX(version),0) AS version FROM schema_migrations').get().version;
@@ -75,6 +106,7 @@ export function migrate(db) {
   try {
     if(version<1){applyReleaseFoundation(db);db.prepare('INSERT INTO schema_migrations VALUES(?,?,?)').run(1,'release-foundation',Date.now());}
     if(version<2){applyUsernamesAndPinnedChannel(db);db.prepare('INSERT INTO schema_migrations VALUES(?,?,?)').run(2,'usernames-and-pinned-channel',Date.now());}
+    if(version<3){applyPasswordRecovery(db);db.prepare('INSERT INTO schema_migrations VALUES(?,?,?)').run(3,'password-recovery',Date.now());}
     db.exec('COMMIT');
   }catch(error){db.exec('ROLLBACK');throw error;}
 }

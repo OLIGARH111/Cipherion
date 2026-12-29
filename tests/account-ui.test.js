@@ -69,6 +69,33 @@ test('callbacks retained by an old file picker cannot act as the new account',as
  const {guard}=await import('../public/ui.js');setActiveAccount('picker-a');let calls=0;const callback=guard(()=>calls++);setActiveAccount('picker-b');await callback();assert.equal(calls,0);
 });
 
+test('recovery email prompt closes with Later and settings form can submit',async()=>{
+ setActiveAccount('recover-ui');
+ const {promptRecoveryEmail,recoveryEmailPage}=await import('../public/password-recovery.js');
+ globalThis.fetch=async(path,options)=>{
+  if(String(path).endsWith('/recovery-email')&&(!options||options.method==='GET'||!options.method))return {ok:true,json:async()=>({email:'',verified:false,mailReady:false,passwordAccount:true})};
+  if(String(path).endsWith('/recovery-email/start'))return {ok:false,status:503,json:async()=>({error:'Отправка писем ещё не настроена'})};
+  return {ok:true,json:async()=>({})};
+ };
+ await promptRecoveryEmail({id:'recover-ui'});
+ assert.match(document.querySelector('#modal').textContent,/Добавьте почту для восстановления/);
+ document.querySelector('#recovery-email-later').click();
+ assert.equal(document.querySelector('#modal').open,false);
+ await recoveryEmailPage();
+ assert.ok(document.querySelector('#recovery-email-form'));
+ document.querySelector('#recovery-email-form').dispatchEvent(new Event('submit',{cancelable:true}));
+ await tick();
+});
+
+test('forgot password asks for username or email instead of a recovery key',async()=>{
+ setActiveAccount(null);const {passwordResetView}=await import('../public/password-recovery.js');const target=document.querySelector('#auth');
+ globalThis.fetch=async(path,options)=>{if(String(path).endsWith('/auth/password-recovery/start'))return {ok:true,json:async()=>({requestId:'req-1',retryAfter:60,message:'Если аккаунт существует, мы отправили инструкции на почту и на устройства, где выполнен вход.'})};return {ok:true,json:async()=>({})};};
+ passwordResetView(target,{complete(){},back(){}});
+ assert.match(target.textContent,/Забыли пароль/);assert.ok(target.querySelector('[name=login]'));assert.equal(target.querySelector('[name=key]'),null);
+ target.querySelector('[name=login]').value='alice';target.querySelector('#recover-start').dispatchEvent(new Event('submit',{cancelable:true}));await tick();await tick();
+ assert.ok(target.querySelector('[name=code]'));assert.match(target.textContent,/Код действует 10 минут/);
+});
+
 test('email security approval uses the verified address and completes without creating a session',async()=>{
  setActiveAccount('security-ui');const {emailAuthView}=await import('../public/email-auth.js');const target=document.querySelector('#auth');let completed;
  globalThis.fetch=async(path,options)=>({ok:true,json:async()=>path.endsWith('/auth/config')?{email:true}:path.endsWith('/start')?{challengeId:'security',email:'s•••••@example.test',retryAfter:60}:{approvalToken:'proof'}});

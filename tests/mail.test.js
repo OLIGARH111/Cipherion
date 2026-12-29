@@ -13,4 +13,5 @@ test('webhook rejects plaintext transport and preserves existing delivery contra
  const insecure=createMailer({env:{EMAIL_VERIFICATION_URL:'http://example.test'}});await assert.rejects(insecure.send({}),{status:503});
  let sent;const mail=createMailer({env:{EMAIL_VERIFICATION_URL:'https://mail.example.test',VERIFICATION_TOKEN:'private'},request:async(_u,o)=>{sent=JSON.parse(o.body);return {ok:true};}});
  await mail.send({email:'a@b.test',code:'123456',purpose:'login',challengeId:'c'});assert.deepEqual(sent,{to:'a@b.test',code:'123456',kind:'email',purpose:'login',expiresIn:600});
+ await mail.send({email:'a@b.test',code:'654321',purpose:'password-recovery',challengeId:'r',link:'https://cipherion.ru/#password-reset=token'});assert.equal(sent.link,'https://cipherion.ru/#password-reset=token');assert.equal(sent.purpose,'password-recovery');
 });

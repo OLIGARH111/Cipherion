@@ -70,7 +70,7 @@ export function database(directory) {
   if(config.remote){
     const registry=db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'").get();
     const version=registry?db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get().version:0;
-    if(version>2)throw new Error('Database schema is newer than this application');
+    if(version>3)throw new Error('Database schema is newer than this application');
     const existing=db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all();
     if(existing.length&&version<1)throw new Error('Remote database requires a verified migration before startup');
     if(!existing.length&&process.env.TURSO_ALLOW_EMPTY_INIT!=='1')throw new Error('Empty Turso database: import existing data first, or explicitly enable empty initialization');

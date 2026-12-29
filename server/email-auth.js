@@ -46,7 +46,7 @@ export function createEmailAuth({db,one,all,run,fail,now,id,rate,accounts,public
   return {challengeId:cid,email:email.slice(0,1)+'•••••@'+email.split('@')[1],retryAfter:60,message:neutral};
  }
  async function route({path,req,res,b,user,json}) {
-  if(path==='/api/auth/config'&&req.method==='GET'){json({email:ready(),passwordless:ready(),passwordRegistration:!ready()});return true;}
+  if(path==='/api/auth/config'&&req.method==='GET'){json({email:ready(),passwordless:ready(),passwordRegistration:!ready(),recoveryEmail:mailer.ready()});return true;}
   if(path==='/api/auth/email/start'&&req.method==='POST'){json(await issue(req,b,user));return true;}
   if(path==='/api/auth/cloud-password'){
    if(!user)fail(401,'Войдите в аккаунт');

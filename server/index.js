@@ -277,7 +277,7 @@ setInterval(publishUpdates,3600_000).unref();
 const newYear=createNewYear({db,one,all,now,profile:(u,viewer)=>publicUser(u,viewer),isBot:uid=>official.isBot(uid)||bots.isBot(uid),isOfficialChat:chatId=>official.isOfficialChat(chatId)});
 const accounts=createAccounts({one,all,run,now,fail,clean,publicUser,privacy,streams,isBlocked:adminAccess.isBlocked});
 const emailAuth=createEmailAuth({db,one,all,run,fail,now,id,rate,accounts,publicUser,security,emit,family,onRegister:(req,res,uid)=>growth.registered(req,res,uid)});
-const recovery=createRecovery({db,one,run,fail,now,rate,accounts,publicUser,security,streams});
+const recovery=createRecovery({db,one,all,run,fail,now,id,rate,accounts,publicUser,security,streams,emit});
 const chatTools=createChatTools({db,one,all,run,fail,now,id,clean,membership,family,emit,broadcast,projectMessage:message});
 const contentProtection=createContentProtection({db,all,run,fail,membership,audit});
 // A push for a single message from the official account (a friend joined, a reward arrived).
@@ -400,7 +400,7 @@ const server = http.createServer(async (req, res) => {
     if(user)growth.guestGate(user,path,req.method);
     if(path==='/api/accounts'&&req.method==='GET')return json(accounts.list(req));
     if(await emailAuth.route({path,req,res,b,user,json}))return;
-    if(await recovery.route({path,req,res,b,user,json}))return;
+    if(await recovery.route({path,req,res,b,user,json,origin:expectedOrigin}))return;
     if(await bots.route({path,req,b,user,json,url}))return;
     if(path==='/api/miniapps/featured'&&req.method==='GET'){if(!user)fail(401,'Войдите в аккаунт');return json(chessBot?[chessBot.info()]:[]);}
     if(await miniApps.route({path,req,b,user,json}))return;
