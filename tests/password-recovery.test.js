@@ -70,6 +70,7 @@ test('verified recovery email resets the password with a one-time code and revok
   const existing=await request('/auth/password-recovery/start',null,'POST',{login:'recover_email_user'});
   assert.equal(missing.status,200);assert.equal(existing.status,200);
   assert.equal(missing.data.message,existing.data.message);
+  assert.match(existing.data.message,/почт/);
   assert.equal(missing.data.requestId===existing.data.requestId,false);
   const resetMail=await waitMail('owner@example.test',prev);
   assert.match(resetMail.link,/^https:\/\/cipherion\.ru\/#password-reset=/);
@@ -142,4 +143,19 @@ test('wrong recovery codes expire after a few attempts and unknown logins stay g
   const unknown=await request('/auth/password-recovery/confirm',null,'POST',{requestId:'missing',code:'123456',password:'brand-new-password'});
   assert.equal(unknown.status,400);
   assert.match(unknown.data.error,/истёк|использован|Неверный/);
+});
+
+test('without mail delivery recovery talks only about a signed-in device',async()=>{
+  await stop();
+  await start({EMAIL_VERIFICATION_URL:'',EMAIL_PROVIDER:'webhook'});
+  const config=await request('/auth/config');
+  assert.equal(config.data.recoveryEmail,false);
+  const started=await request('/auth/password-recovery/start',null,'POST',{login:'recover_mail_user'});
+  assert.equal(started.status,200);
+  assert.equal(started.data.mailReady,false);
+  assert.match(started.data.message,/устройств/);
+  assert.doesNotMatch(started.data.message,/почт/);
+  const owner=await request('/auth',null,'POST',{username:'recover_mail_user',password:'test-password-12345'});
+  const info=await request('/recovery-email',owner.cookie);
+  assert.equal(info.data.mailReady,false);
 });

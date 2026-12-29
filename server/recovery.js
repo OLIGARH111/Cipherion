@@ -16,7 +16,8 @@ export function matches(stored,value){
   return expected.length===attempt.length&&timingSafeEqual(attempt,expected);
 }
 const CODE_TTL=600_000,MAX_ATTEMPTS=5;
-const neutral='Если аккаунт существует, мы отправили инструкции на почту и на устройства, где выполнен вход.';
+const neutralMail='Если аккаунт существует, мы отправили инструкции на почту и на устройства, где выполнен вход.';
+const neutralDevice='Если аккаунт существует и открыт на другом устройстве, код появится там.';
 export function applyPasswordRecoverySchema(db){
   db.exec(`CREATE TABLE IF NOT EXISTS recovery_keys(user_id TEXT PRIMARY KEY REFERENCES users(id),hash TEXT NOT NULL,created INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS recovery_secrets(id INTEGER PRIMARY KEY CHECK(id=1),secret TEXT NOT NULL);
@@ -140,7 +141,7 @@ export function createRecovery({db,one,all,run,fail,now,id,rate,accounts,publicU
   async function startRecovery(req,b,origin){
     rate('recover-ip:'+req.socket.remoteAddress,10,900_000);
     const login=String(b.login??b.username??b.email??'').trim();
-    if(!login||login.length>254)fail(400,'Укажите username или почту');
+    if(!login||login.length>254)fail(400,mailReady()?'Укажите username или почту':'Укажите username');
     const loginHash=hashLogin(login);
     rate('recover-account:'+loginHash,5,900_000);
     const at=now();
@@ -170,7 +171,7 @@ export function createRecovery({db,one,all,run,fail,now,id,rate,accounts,publicU
       // Keep the failure path similar so a missing account is not obvious from timing of the hash.
       hmac(requestId,code);
     }
-    return {requestId,retryAfter:60,expiresIn:600,message:neutral};
+    return {requestId,retryAfter:60,expiresIn:600,mailReady:mailReady(),message:mailReady()?neutralMail:neutralDevice};
   }
   function pendingFor(user){
     return all('SELECT id,agent,created,expires,code_box FROM password_recovery WHERE user_id=? AND used IS NULL AND expires>? ORDER BY created DESC',user.id,now()).map(row=>({requestId:row.id,agent:row.agent||'',created:row.created,expires:row.expires,code:openBox(row.code_box)})).filter(row=>/^\d{6}$/.test(row.code));

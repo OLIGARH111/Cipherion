@@ -34,11 +34,14 @@ function bindBusy(target){
 }
 
 // Standard "forgot password": username or email, then a one-time code from mail or a signed-in device.
-export function passwordResetView(target,{complete,back,hint='',token=''}={}) {
+export async function passwordResetView(target,{complete,back,hint='',token=''}={}) {
  const state=bindBusy(target);
- let requestId='',login='',needCloud=false,needSecond=false;
+ let requestId='',login='',needCloud=false,needSecond=false,mailReady=false;
+ try{mailReady=!!(await api('/auth/config')).recoveryEmail;}catch{}
  const drawStart=()=>{
-  target.innerHTML=card(tr('Забыли пароль?'),tx`<p>Укажите username или почту для восстановления. Если аккаунт найден, код придёт на подтверждённую почту и на устройства, где вы уже вошли. Запоминать другой пароль или ключ не нужно.</p>${hint}<form class="stack" id="recover-start"><label class="field">Username или почта<input name="login" required autocomplete="username" maxlength="254" value="${esc(login)}"></label><p role="alert"></p><button class="primary" type="submit">Продолжить</button></form><button class="link-button" type="button" id="recover-key">У меня есть ключ восстановления</button><button class="secondary" type="button" id="reset-back">Назад ко входу</button>`);
+  const intro=mailReady?tr('Укажите username или почту для восстановления. Если аккаунт найден, код придёт на подтверждённую почту и на устройства, где вы уже вошли. Запоминать другой пароль или ключ не нужно.'):tr('Укажите username. Если аккаунт открыт на другом устройстве, код появится там. Запоминать другой пароль или ключ не нужно.');
+  const label=mailReady?tr('Username или почта'):'Username';
+  target.innerHTML=card(tr('Забыли пароль?'),tx`<p>${intro}</p>${hint}<form class="stack" id="recover-start"><label class="field">${label}<input name="login" required autocomplete="username" maxlength="254" value="${esc(login)}"></label><p role="alert"></p><button class="primary" type="submit">Продолжить</button></form><button class="link-button" type="button" id="recover-key">У меня есть ключ восстановления</button><button class="secondary" type="button" id="reset-back">Назад ко входу</button>`);
   target.querySelector('#reset-back').onclick=()=>{if(!state.busy)back();};
   target.querySelector('#recover-key').onclick=()=>{if(!state.busy)legacyKeyView(target,{complete,back:drawStart});};
   target.querySelector('form').onsubmit=event=>{
@@ -50,8 +53,10 @@ export function passwordResetView(target,{complete,back,hint='',token=''}={}) {
    });
   };
  };
- const drawCode=(message=tr('Если аккаунт существует, мы отправили инструкции на почту и на устройства, где выполнен вход.'))=>{
-  target.innerHTML=card(tr('Введите код'),tx`<p>${esc(message)}</p><p class="note">Код действует 10 минут. Проверьте почту и Cipherion на другом устройстве, где аккаунт уже открыт.</p><form class="stack" id="recover-confirm"><label class="field">Код из письма или с другого устройства<input class="email-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" minlength="6" required></label>${needCloud?tr('<label class="field">Облачный пароль<input name="cloudPassword" type="password" required autocomplete="current-password"></label>'):''}${needSecond?tr('<label class="field">Код 2FA или резервный код<input name="secondFactor" autocomplete="one-time-code" required></label>'):''}<label class="field">Новый пароль<input name="password" type="password" required minlength="10" maxlength="256" autocomplete="new-password"></label><label class="field">Повторите пароль<input name="repeat" type="password" required minlength="10" maxlength="256" autocomplete="new-password"></label><p role="alert"></p><button class="primary" type="submit">Сменить пароль и войти</button></form><button class="link-button" type="button" id="recover-resend">Отправить код ещё раз</button><button class="secondary" type="button" id="reset-back">Назад</button>`);
+ const drawCode=(message=mailReady?tr('Если аккаунт существует, мы отправили инструкции на почту и на устройства, где выполнен вход.'):tr('Если аккаунт существует и открыт на другом устройстве, код появится там.'))=>{
+  const note=mailReady?tr('Код действует 10 минут. Проверьте почту и Cipherion на другом устройстве, где аккаунт уже открыт.'):tr('Код действует 10 минут. Откройте Cipherion на устройстве, где вход уже выполнен.');
+  const codeLabel=mailReady?tr('Код из письма или с другого устройства'):tr('Код с другого устройства');
+  target.innerHTML=card(tr('Введите код'),tx`<p>${esc(message)}</p><p class="note">${note}</p><form class="stack" id="recover-confirm"><label class="field">${codeLabel}<input class="email-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" minlength="6" required></label>${needCloud?tr('<label class="field">Облачный пароль<input name="cloudPassword" type="password" required autocomplete="current-password"></label>'):''}${needSecond?tr('<label class="field">Код 2FA или резервный код<input name="secondFactor" autocomplete="one-time-code" required></label>'):''}<label class="field">Новый пароль<input name="password" type="password" required minlength="10" maxlength="256" autocomplete="new-password"></label><label class="field">Повторите пароль<input name="repeat" type="password" required minlength="10" maxlength="256" autocomplete="new-password"></label><p role="alert"></p><button class="primary" type="submit">Сменить пароль и войти</button></form><button class="link-button" type="button" id="recover-resend">Отправить код ещё раз</button><button class="secondary" type="button" id="reset-back">Назад</button>`);
   target.querySelector('#reset-back').onclick=()=>{if(!state.busy)drawStart();};
   target.querySelector('#recover-resend').onclick=()=>void state.run(async()=>{
    const started=await api('/auth/password-recovery/start','POST',{login});
@@ -98,7 +103,8 @@ export function passwordResetView(target,{complete,back,hint='',token=''}={}) {
 
 function legacyKeyView(target,{complete,back}){
  let busy=false;
- target.innerHTML=card(tr('Ключ восстановления'),tx`<p>Этот запасной способ нужен, только если вы заранее сохранили ключ. Обычно пароль восстанавливают по почте или с другого устройства.</p><form class="stack" id="reset-form"><label class="field">Username<input name="username" required autocomplete="username"></label><label class="field">Ключ восстановления<input name="key" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX"></label><label class="field">Новый пароль<input name="password" type="password" required minlength="10" maxlength="256" autocomplete="new-password"></label><label class="field">Повторите пароль<input name="repeat" type="password" required minlength="10" maxlength="256" autocomplete="new-password"></label><label class="field">Код 2FA, если включён<input name="code" autocomplete="one-time-code"></label><p role="alert"></p><button class="primary" type="submit">Сменить пароль и войти</button></form><button class="secondary" id="reset-back">Назад</button></section>`);
+ const keyHint=mailReady?tr('Этот запасной способ нужен, только если вы заранее сохранили ключ. Обычно пароль восстанавливают по почте или с другого устройства.'):tr('Этот запасной способ нужен, только если вы заранее сохранили ключ. Обычно пароль восстанавливают с устройства, где вход уже выполнен.');
+ target.innerHTML=card(tr('Ключ восстановления'),tx`<p>${keyHint}</p><form class="stack" id="reset-form"><label class="field">Username<input name="username" required autocomplete="username"></label><label class="field">Ключ восстановления<input name="key" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX"></label><label class="field">Новый пароль<input name="password" type="password" required minlength="10" maxlength="256" autocomplete="new-password"></label><label class="field">Повторите пароль<input name="repeat" type="password" required minlength="10" maxlength="256" autocomplete="new-password"></label><label class="field">Код 2FA, если включён<input name="code" autocomplete="one-time-code"></label><p role="alert"></p><button class="primary" type="submit">Сменить пароль и войти</button></form><button class="secondary" id="reset-back">Назад</button></section>`);
  target.querySelector('#reset-back').onclick=()=>{if(!busy)back();};
  target.querySelector('form').onsubmit=async event=>{
   event.preventDefault();if(busy)return;
@@ -138,7 +144,7 @@ export async function promptRecoveryEmail(user){
  if(!user.passwordAccount&&user.emailVerified)return;
  try{
   const info=await api('/recovery-email');
-  if(!info.passwordAccount||info.verified)return;
+  if(!info.passwordAccount||info.verified||!info.mailReady)return;
   try{if(localStorage.getItem(laterKey(user.id)))return;}catch{}
   modal(tr('Добавьте почту для восстановления'),tx`<p>Если забудете пароль, его можно будет вернуть по коду из письма. Запоминать отдельный ключ не нужно.</p><p class="note">Почту можно добавить позже в «Настройки» → «Конфиденциальность» → «Пароль и восстановление».</p><div class="row-actions"><button class="primary" type="button" id="recovery-email-now">Добавить почту</button><button class="secondary" type="button" id="recovery-email-later">Позже</button></div>`);
   $('#recovery-email-later').onclick=()=>{try{localStorage.setItem(laterKey(user.id),'1');}catch{}$('#modal').close();};

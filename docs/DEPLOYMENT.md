@@ -64,7 +64,7 @@ curl -sS -D - -o /dev/null -H 'Range: bytes=0-16383' \
 
 ## Перед публичным production-запуском
 
-- Восстановление пароля по почте требует настроенной отправки писем и `PUBLIC_ORIGIN`. `EMAIL_AUTH_ENABLED=1` включает вход и регистрацию по email и для восстановления не нужен.
+- Восстановление пароля по почте требует настроенной отправки писем и `PUBLIC_ORIGIN`. Почту можно слать через webhook (`EMAIL_VERIFICATION_URL`, `VERIFICATION_TOKEN`), Resend (`EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `EMAIL_FROM`) или обычный ящик по SMTP (`EMAIL_PROVIDER=smtp`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`; при необходимости `SMTP_SECURE`). `EMAIL_AUTH_ENABLED=1` включает вход и регистрацию по email и для восстановления не нужен. Пока письма не настроены, интерфейс не предлагает добавить почту и говорит только про устройство, где вход уже выполнен.
 - MFA, модерация злоупотреблений и квоты хранилища.
 - Проверить камеру / микрофон / воспроизведение на целевых iOS Safari, Android Chrome и desktop-браузерах.
 - Провести нагрузочный тест, независимый security review и проверить реальные TURN-сценарии.
