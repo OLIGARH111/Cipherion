@@ -64,9 +64,13 @@ export function database(directory) {
   mkdirSync(directory, { recursive: true });
   const config=databaseConfig();
   const db = config.remote ? retryTransient(new Libsql(config.url,{authToken:config.token}))
-    : process.env.CIPHERION_TEST_LIBSQL==='1' ? new Libsql(resolve(directory,'cipherion.sqlite')) : new DatabaseSync(resolve(directory, 'cipherion.sqlite'));
+    : process.env.CIPHERION_TEST_LIBSQL==='1' ? new Libsql(resolve(directory,'cipherion.sqlite')) : new DatabaseSync(resolve(directory, 'cipherion.sqlite'), { timeout: 5000 });
   // Remote errors must propagate; never fall back to an ephemeral local database.
-  if(!config.remote)db.exec('PRAGMA journal_mode=WAL');
+  if(!config.remote){
+    db.exec('PRAGMA journal_mode=WAL');
+    // Tests and the server can open the same file at once; wait instead of failing immediately.
+    db.exec('PRAGMA busy_timeout=5000');
+  }
   db.exec('PRAGMA foreign_keys=ON');
   if(config.remote){
     const registry=db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'").get();
