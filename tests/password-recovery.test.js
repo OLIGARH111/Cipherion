@@ -26,7 +26,7 @@ async function request(path,cookie,method='GET',data){
   return {status:response.status,data:await response.json(),cookie:response.headers.get('set-cookie')?.split(';')[0]};
 }
 const account=username=>request('/auth',null,'POST',{register:true,username,name:username,password:'test-password-12345'});
-const sql=fn=>{const db=new DatabaseSync(join(dir,'cipherion.sqlite'));try{return fn(db);}finally{db.close();}};
+const sql=fn=>{const db=new DatabaseSync(join(dir,'cipherion.sqlite'),{timeout:5000});try{return fn(db);}finally{db.close();}};
 const waitMail=async(email,prev=mailbox.length)=>{for(let i=0;i<40;i++){const found=mailbox.slice(prev).find(m=>m.to===email);if(found)return found;await new Promise(r=>setTimeout(r,25));}throw new Error('mail not delivered');};
 
 test('schema migration adds password recovery tables without dropping accounts',()=>{
