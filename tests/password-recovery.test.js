@@ -32,14 +32,42 @@ const waitMail=async(email,prev=mailbox.length)=>{for(let i=0;i<40;i++){const fo
 test('schema migration adds password recovery tables without dropping accounts',()=>{
   const db=new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE users(id TEXT PRIMARY KEY, username TEXT UNIQUE, name TEXT NOT NULL, password TEXT NOT NULL, bio TEXT DEFAULT '', avatar TEXT DEFAULT '', settings TEXT DEFAULT '{}', created INTEGER NOT NULL);
+    CREATE TABLE messages(id TEXT PRIMARY KEY);
     CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,name TEXT NOT NULL,applied_at INTEGER NOT NULL);
     INSERT INTO schema_migrations VALUES(2,'usernames-and-pinned-channel',1);
-    INSERT INTO users VALUES('u1','legacy_user','Legacy','salt:hash','','','{}',10);`);
+    INSERT INTO users VALUES('u1','legacy_user','Legacy','salt:hash','','','{}',10);
+    INSERT INTO messages VALUES('m1');`);
   migrate(db);
-  assert.equal(schemaVersion,3);
-  assert.equal(db.prepare('SELECT MAX(version) v FROM schema_migrations').get().v,3);
+  assert.equal(schemaVersion,4);
+  assert.equal(db.prepare('SELECT MAX(version) v FROM schema_migrations').get().v,4);
+  assert.equal(db.prepare('SELECT name FROM schema_migrations WHERE version=3').get().name,'message-views');
+  assert.equal(db.prepare('SELECT name FROM schema_migrations WHERE version=4').get().name,'password-recovery');
+  assert.equal(db.prepare('SELECT username FROM users WHERE id=?').get('u1').username,'legacy_user');
+  assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='message_views'").get());
+  assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='password_recovery'").get());
+  db.close();
+});
+
+test('database at version 3 with message views upgrades cleanly to version 4',()=>{
+  const db=new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE users(id TEXT PRIMARY KEY, username TEXT UNIQUE, name TEXT NOT NULL, password TEXT NOT NULL, bio TEXT DEFAULT '', avatar TEXT DEFAULT '', settings TEXT DEFAULT '{}', created INTEGER NOT NULL);
+    CREATE TABLE messages(id TEXT PRIMARY KEY);
+    CREATE TABLE message_views(message_id TEXT NOT NULL REFERENCES messages(id), viewer TEXT NOT NULL REFERENCES users(id), viewed INTEGER NOT NULL, PRIMARY KEY(message_id, viewer));
+    CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,name TEXT NOT NULL,applied_at INTEGER NOT NULL);
+    INSERT INTO schema_migrations VALUES(1,'release-foundation',1);
+    INSERT INTO schema_migrations VALUES(2,'usernames-and-pinned-channel',2);
+    INSERT INTO schema_migrations VALUES(3,'message-views',3);
+    INSERT INTO users VALUES('u1','legacy_user','Legacy','salt:hash','','','{}',10);
+    INSERT INTO messages VALUES('m1');
+    INSERT INTO message_views VALUES('m1','u1',10);`);
+  migrate(db);
+  assert.equal(db.prepare('SELECT MAX(version) v FROM schema_migrations').get().v,4);
+  assert.equal(db.prepare('SELECT name FROM schema_migrations WHERE version=3').get().name,'message-views');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM message_views').get().n,1);
   assert.equal(db.prepare('SELECT username FROM users WHERE id=?').get('u1').username,'legacy_user');
   assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='password_recovery'").get());
+  migrate(db);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM schema_migrations').get().n,4);
   db.close();
 });
 

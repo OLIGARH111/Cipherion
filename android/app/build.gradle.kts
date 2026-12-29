@@ -6,7 +6,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val origin = (findProperty("cipherionOrigin") ?: "https://cipherion-messenger.onrender.com").toString().trimEnd('/')
+val origin = (findProperty("cipherionOrigin") ?: "https://cipherion.ru").toString().trimEnd('/')
 val keystoreProps = Properties().apply {
     val f = rootProject.file("keystore.properties"); if (f.exists()) f.inputStream().use { load(it) }
 }

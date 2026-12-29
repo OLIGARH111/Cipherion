@@ -2,7 +2,7 @@ plugins {
     id 'com.android.application'
 }
 
-def host = (project.findProperty('cipherionHost') ?: 'cipherion-messenger.onrender.com').toString()
+def host = (project.findProperty('cipherionHost') ?: 'cipherion.ru').toString()
         .replaceFirst('^https?://', '').replaceAll('/+$', '')
 def launchUrl = "https://${host}/"
 def assetStatements = """[{ "relation": ["delegate_permission/common.handle_all_urls"], "target": {"namespace": "web", "site": "https://${host}"}}]""".replace('"', '\\"')

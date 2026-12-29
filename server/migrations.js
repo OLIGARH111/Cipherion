@@ -3,7 +3,7 @@ import {existsSync, mkdirSync, chmodSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
 
-export const schemaVersion = 3;
+export const schemaVersion = 4;
 // This registry covers new RC migrations. Legacy module initialization remains intact.
 export async function backupBeforeMigration(directory) {
   const source=resolve(directory,'cipherion.sqlite');
@@ -66,6 +66,16 @@ function applyUsernamesAndPinnedChannel(db){
     insert.run(name,user.id,user.created||Date.now());
   }
 }
+function applyMessageViews(db){
+  const messages=db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='messages'").get();
+  if(!messages)return;
+  db.exec(`CREATE TABLE IF NOT EXISTS message_views(
+      message_id TEXT NOT NULL REFERENCES messages(id),
+      viewer TEXT NOT NULL REFERENCES users(id),
+      viewed INTEGER NOT NULL,
+      PRIMARY KEY(message_id, viewer)
+    );`);
+}
 function applyPasswordRecovery(db){
   db.exec(`CREATE TABLE IF NOT EXISTS recovery_secrets(id INTEGER PRIMARY KEY CHECK(id=1),secret TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS password_recovery(
@@ -106,7 +116,8 @@ export function migrate(db) {
   try {
     if(version<1){applyReleaseFoundation(db);db.prepare('INSERT INTO schema_migrations VALUES(?,?,?)').run(1,'release-foundation',Date.now());}
     if(version<2){applyUsernamesAndPinnedChannel(db);db.prepare('INSERT INTO schema_migrations VALUES(?,?,?)').run(2,'usernames-and-pinned-channel',Date.now());}
-    if(version<3){applyPasswordRecovery(db);db.prepare('INSERT INTO schema_migrations VALUES(?,?,?)').run(3,'password-recovery',Date.now());}
+    if(version<3){applyMessageViews(db);db.prepare('INSERT INTO schema_migrations VALUES(?,?,?)').run(3,'message-views',Date.now());}
+    if(version<4){applyMessageViews(db);applyPasswordRecovery(db);db.prepare('INSERT INTO schema_migrations VALUES(?,?,?)').run(4,'password-recovery',Date.now());}
     db.exec('COMMIT');
   }catch(error){db.exec('ROLLBACK');throw error;}
 }

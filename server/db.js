@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import Libsql from 'libsql';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { schemaVersion } from './migrations.js';
 export function databaseConfig(env=process.env) {
   const url=env.TURSO_DATABASE_URL?.trim(),token=env.TURSO_AUTH_TOKEN?.trim();
   if(Boolean(url)!==Boolean(token))throw new Error('Both TURSO_DATABASE_URL and TURSO_AUTH_TOKEN are required');
@@ -63,14 +64,18 @@ export function database(directory) {
   mkdirSync(directory, { recursive: true });
   const config=databaseConfig();
   const db = config.remote ? retryTransient(new Libsql(config.url,{authToken:config.token}))
-    : process.env.CIPHERION_TEST_LIBSQL==='1' ? new Libsql(resolve(directory,'cipherion.sqlite')) : new DatabaseSync(resolve(directory, 'cipherion.sqlite'));
+    : process.env.CIPHERION_TEST_LIBSQL==='1' ? new Libsql(resolve(directory,'cipherion.sqlite')) : new DatabaseSync(resolve(directory, 'cipherion.sqlite'), { timeout: 5000 });
   // Remote errors must propagate; never fall back to an ephemeral local database.
-  if(!config.remote)db.exec('PRAGMA journal_mode=WAL');
+  if(!config.remote){
+    db.exec('PRAGMA journal_mode=WAL');
+    // Tests and the server can open the same file at once; wait instead of failing immediately.
+    db.exec('PRAGMA busy_timeout=5000');
+  }
   db.exec('PRAGMA foreign_keys=ON');
   if(config.remote){
     const registry=db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'").get();
     const version=registry?db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get().version:0;
-    if(version>3)throw new Error('Database schema is newer than this application');
+    if(version>schemaVersion)throw new Error('Database schema is newer than this application');
     const existing=db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all();
     if(existing.length&&version<1)throw new Error('Remote database requires a verified migration before startup');
     if(!existing.length&&process.env.TURSO_ALLOW_EMPTY_INIT!=='1')throw new Error('Empty Turso database: import existing data first, or explicitly enable empty initialization');
