@@ -69,6 +69,46 @@ test('callbacks retained by an old file picker cannot act as the new account',as
  const {guard}=await import('../public/ui.js');setActiveAccount('picker-a');let calls=0;const callback=guard(()=>calls++);setActiveAccount('picker-b');await callback();assert.equal(calls,0);
 });
 
+test('recovery email prompt stays hidden while mail is off and appears when mail is ready',async()=>{
+ setActiveAccount('recover-ui');
+ const {promptRecoveryEmail,recoveryEmailPage}=await import('../public/password-recovery.js');
+ const modal=document.querySelector('#modal');modal.close();
+ globalThis.fetch=async(path,options)=>{
+  if(String(path).endsWith('/recovery-email')&&(!options||options.method==='GET'||!options.method))return {ok:true,json:async()=>({email:'',verified:false,mailReady:false,passwordAccount:true})};
+  if(String(path).endsWith('/recovery-email/start'))return {ok:false,status:503,json:async()=>({error:'Отправка писем ещё не настроена'})};
+  return {ok:true,json:async()=>({})};
+ };
+ await promptRecoveryEmail({id:'recover-ui'});
+ assert.equal(modal.open,false);
+ await recoveryEmailPage();
+ assert.ok(document.querySelector('#recovery-email-form'));
+ document.querySelector('#recovery-email-form').dispatchEvent(new Event('submit',{cancelable:true}));
+ await tick();
+ modal.close();
+ globalThis.fetch=async(path,options)=>{
+  if(String(path).endsWith('/recovery-email')&&(!options||options.method==='GET'||!options.method))return {ok:true,json:async()=>({email:'',verified:false,mailReady:true,passwordAccount:true})};
+  return {ok:true,json:async()=>({})};
+ };
+ await promptRecoveryEmail({id:'recover-ui-mail'});
+ assert.match(document.querySelector('#modal').textContent,/Добавьте почту для восстановления/);
+ document.querySelector('#recovery-email-later').click();
+ assert.equal(document.querySelector('#modal').open,false);
+});
+
+test('forgot password without mail mentions only a signed-in device',async()=>{
+ setActiveAccount(null);const {passwordResetView}=await import('../public/password-recovery.js');const target=document.querySelector('#auth');
+ globalThis.fetch=async(path,options)=>{
+  if(String(path).endsWith('/auth/config'))return {ok:true,json:async()=>({email:false,recoveryEmail:false})};
+  if(String(path).endsWith('/auth/password-recovery/start'))return {ok:true,json:async()=>({requestId:'req-1',retryAfter:60,mailReady:false,message:'Если аккаунт существует и открыт на другом устройстве, код появится там.'})};
+  return {ok:true,json:async()=>({})};
+ };
+ await passwordResetView(target,{complete(){},back(){}});
+ assert.match(target.textContent,/Забыли пароль/);assert.ok(target.querySelector('[name=login]'));assert.equal(target.querySelector('[name=key]'),null);
+ assert.match(target.textContent,/другом устройстве/);assert.doesNotMatch(target.textContent,/почт/i);
+ target.querySelector('[name=login]').value='alice';target.querySelector('#recover-start').dispatchEvent(new Event('submit',{cancelable:true}));await tick();await tick();
+ assert.ok(target.querySelector('[name=code]'));assert.match(target.textContent,/Код действует 10 минут/);assert.doesNotMatch(target.textContent,/письм/i);assert.match(target.textContent,/Код с другого устройства/);
+});
+
 test('email security approval uses the verified address and completes without creating a session',async()=>{
  setActiveAccount('security-ui');const {emailAuthView}=await import('../public/email-auth.js');const target=document.querySelector('#auth');let completed;
  globalThis.fetch=async(path,options)=>({ok:true,json:async()=>path.endsWith('/auth/config')?{email:true}:path.endsWith('/start')?{challengeId:'security',email:'s•••••@example.test',retryAfter:60}:{approvalToken:'proof'}});

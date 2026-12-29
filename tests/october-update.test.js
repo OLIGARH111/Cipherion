@@ -19,7 +19,7 @@ after(async()=>{if(server?.exitCode===null)await stop();await new Promise(r=>mai
 const device=()=>({cookies:new Map(),user:null});
 async function request(path,d,method='GET',body,override){const r=await fetch(base+'/api'+path,{method,headers:{Cookie:d?[...d.cookies].map(([k,v])=>k+'='+v).join('; '):'',...(override||d?.user?{'X-Cipherion-Account':override||d.user}:{}),'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});if(d)for(const line of r.headers.getSetCookie()){const [key,value]=line.split(';')[0].split('=');if(value)d.cookies.set(key,value);else d.cookies.delete(key);}return {status:r.status,data:await r.json()};}
 async function register(email,d=device()){const r=await request('/auth/email/start',d,'POST',{purpose:'register',email,firstName:'Имя',lastName:'Фамилия'});assert.equal(r.status,200,JSON.stringify(r.data));const confirm=await request('/auth/email/confirm',d,'POST',{challengeId:r.data.challengeId,code:mailbox.findLast(m=>m.to===email.toLowerCase()).code});assert.equal(confirm.status,200,JSON.stringify(confirm.data));d.user=confirm.data.user.id;return {d,user:confirm.data.user,challenge:r.data};}
-const sql=fn=>{const db=new DatabaseSync(join(dir,'cipherion.sqlite'));try{return fn(db);}finally{db.close();}};
+const sql=fn=>{const db=new DatabaseSync(join(dir,'cipherion.sqlite'),{timeout:5000});try{return fn(db);}finally{db.close();}};
 let a,b,c;
 test('email registration validates input, one-use codes, no username, independent cookies, server identity and restart',async()=>{
  const d=device();assert.equal((await request('/auth/email/start',d,'POST',{purpose:'register',email:'bad',firstName:'A',lastName:'B'})).status,400);

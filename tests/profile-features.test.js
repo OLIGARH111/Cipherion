@@ -33,8 +33,8 @@ test('migration keeps the existing username as the primary collectible name',()=
     INSERT INTO schema_migrations VALUES(1,'release-foundation',1);
     INSERT INTO users VALUES('u1','legacy_name','Legacy','x','','','{}',10);`);
   migrate(db);
-  assert.equal(schemaVersion,3);
-  assert.equal(db.prepare('SELECT MAX(version) v FROM schema_migrations').get().v,3);
+  assert.equal(schemaVersion,4);
+  assert.equal(db.prepare('SELECT MAX(version) v FROM schema_migrations').get().v,4);
   const row=db.prepare('SELECT * FROM user_usernames WHERE user_id=?').get('u1');
   assert.equal(row.username,'legacy_name');
   assert.equal(row.position,0);

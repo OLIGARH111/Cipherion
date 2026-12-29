@@ -1,6 +1,7 @@
 import {t as tr,tx} from './i18n.js';
 import {applyTheme} from './settings.js';
 import {emailAuthView} from './email-auth.js';
+import {passwordResetView,recoveryResetToken} from './password-recovery.js';
 import {qrLoginDialog, passkeyLogin, passkeysSupported} from './passwordless.js';
 import {authGrowth} from './growth.js';
 import {$, icon, guard} from './ui.js';
@@ -18,6 +19,8 @@ export function renderAuth({accountManager, onSignedIn} = {}) {
   $('#auth-qr').onclick = () => qrLoginDialog(done);
   if ($('#auth-passkey')) $('#auth-passkey').onclick = guard(() => passkeyLogin(done));
   const mount = $('#auth-mount'), showAuth = () => emailAuthView(mount, {complete: done});
-  if (new URLSearchParams(location.hash.slice(1)).get('guest-call')) authGrowth(mount, {done}).then(ok => { if (!ok) showAuth(); }).catch(showAuth);
+  const resetToken = recoveryResetToken();
+  if (resetToken) passwordResetView(mount, {complete: done, back: showAuth, token: resetToken});
+  else if (new URLSearchParams(location.hash.slice(1)).get('guest-call')) authGrowth(mount, {done}).then(ok => { if (!ok) showAuth(); }).catch(showAuth);
   else { showAuth(); authGrowth(mount, {done}).catch(() => {}); }
 }

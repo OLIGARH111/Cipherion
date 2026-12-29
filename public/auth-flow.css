@@ -20,6 +20,10 @@
 .flow-photo svg,.flow-photo img{width:104px;height:104px;border-radius:50%;object-fit:cover}
 .flow-photo svg{padding:30px;box-sizing:border-box;background:color-mix(in srgb,var(--accent) 16%,transparent);border:2px dashed color-mix(in srgb,var(--accent) 45%,transparent)}
 .email-code{font-size:24px;letter-spacing:10px;text-align:center}
+.auth-card .link-button{background:none;border:0;color:var(--accent);font-size:14px;padding:10px 8px;min-height:44px;width:100%;cursor:pointer}
+.auth-card .note{color:var(--muted);font-size:13px;line-height:1.45}
+#recovery-email-confirm[hidden]{display:none}
+@media(max-width:700px){.auth-card{padding-bottom:max(24px,env(safe-area-inset-bottom))}}
 
 /* Steps animate as a whole; the older per-field stagger made fields appear late. */
 .auth-card.auth-flow{animation:none}
@@ -78,7 +82,7 @@
  .auth-splash-burst i:nth-child(1){--a:0deg}.auth-splash-burst i:nth-child(2){--a:30deg}.auth-splash-burst i:nth-child(3){--a:60deg}.auth-splash-burst i:nth-child(4){--a:90deg}.auth-splash-burst i:nth-child(5){--a:120deg}.auth-splash-burst i:nth-child(6){--a:150deg}.auth-splash-burst i:nth-child(7){--a:180deg}.auth-splash-burst i:nth-child(8){--a:210deg}.auth-splash-burst i:nth-child(9){--a:240deg}.auth-splash-burst i:nth-child(10){--a:270deg}.auth-splash-burst i:nth-child(11){--a:300deg}.auth-splash-burst i:nth-child(12){--a:330deg}
 }
 @keyframes splash-burst{0%{opacity:1;transform:rotate(var(--a)) translateX(0) scale(1)}100%{opacity:0;transform:rotate(var(--a)) translateX(170px) scale(.4)}}
-@media(max-width:700px){.auth:has(.auth-flow) .auth-art{display:none}.auth-flow{min-height:calc(100dvh - 90px)}}
+@media(max-width:700px){.auth:has(.auth-flow) .auth-art{display:none}.auth-flow{min-height:calc(100dvh - 90px)}.auth:has(#recover-start,.email-code) .auth-art{display:none}.auth:has(#recover-start,.email-code){padding-top:18px;align-items:start}}
 dialog.auth-splash,dialog.auth-splash:not(.story-viewer){inset:0;margin:0;width:100vw;max-width:none;height:100dvh;max-height:none;border:0;border-radius:0;padding:24px;box-shadow:none;backdrop-filter:none;overflow:hidden;animation:none;background:radial-gradient(circle at 50% 42%,color-mix(in srgb,var(--accent,#2fbf7a) 30%,#070c13),#070c13 70%)!important}
 dialog.auth-splash[open]{display:grid}
 dialog.auth-splash::backdrop{background:#070c13;backdrop-filter:none}

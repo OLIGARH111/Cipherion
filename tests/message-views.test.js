@@ -53,8 +53,9 @@ test('schema 3 adds unique message views without dropping existing rows', () => 
     INSERT INTO users VALUES('u1');
     INSERT INTO messages VALUES('m1');`);
   migrate(db);
-  assert.equal(schemaVersion, 3);
-  assert.equal(db.prepare('SELECT MAX(version) v FROM schema_migrations').get().v, 3);
+  assert.equal(schemaVersion, 4);
+  assert.equal(db.prepare('SELECT MAX(version) v FROM schema_migrations').get().v, 4);
+  assert.equal(db.prepare("SELECT name FROM schema_migrations WHERE version=3").get().name, 'message-views');
   db.prepare('INSERT INTO message_views VALUES(?,?,?)').run('m1', 'u1', 10);
   db.prepare('INSERT OR IGNORE INTO message_views VALUES(?,?,?)').run('m1', 'u1', 11);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM message_views').get().n, 1);

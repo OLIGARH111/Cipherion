@@ -39,7 +39,7 @@ for(const migrateUsername of [false,true])test(`pre-update session survives ${mi
   await mkdir(join(dir,'media'));await writeFile(join(dir,'media',media),bytes);
   for(let restart=0;restart<2;restart++){
    await start();
-   const config=await request('/auth/config');assert.deepEqual(await config.json(),{email:false,passwordless:false,passwordRegistration:true});
+   const config=await request('/auth/config');assert.deepEqual(await config.json(),{email:false,passwordless:false,passwordRegistration:true,recoveryEmail:false});
    const accounts=await request('/accounts');assert.equal(accounts.status,200);assert.equal((await accounts.json())[0].user.id,uid);
    for(const selected of [false,true]){
     const me=await request('/me',selected);assert.equal(me.status,200);assert.equal(me.headers.get('set-cookie'),null);

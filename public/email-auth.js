@@ -1,6 +1,7 @@
 import {t as tr,tx} from './i18n.js';
 import {esc,api,upload,toast} from './ui.js';
-import {passwordAuthView,passwordResetView,recoveryKeyView} from './password-auth.js';
+import {passwordAuthView,recoveryKeyView} from './password-auth.js';
+import {passwordResetView,recoveryResetToken} from './password-recovery.js';
 import {prepareAvatar,pickImage} from './media-compress.js';
 
 // Showcase shown before choosing "Создать аккаунт" or "Войти".
@@ -41,6 +42,8 @@ export async function emailAuthView(target,{complete,cancel,changeEmail=false,pu
  let config;
  try{config=await api('/auth/config');}catch(e){if(e.name==='AbortError')return;config={email:false,passwordRegistration:false,unavailable:true};}
  if(target.firstChild!==marker)return;
+ const resetToken=recoveryResetToken();
+ if(resetToken){passwordResetView(target,{complete,back:()=>emailAuthView(target,{complete,cancel,changeEmail,purpose,email}),token:resetToken});return;}
  if(!config.email){
   if(changeEmail||purpose){target.innerHTML=tr('<p>Подтверждение по электронной почте пока недоступно.</p>')+(cancel?tr('<button class="secondary" id="auth-cancel">Назад</button>'):'');target.querySelector('#auth-cancel')?.addEventListener('click',cancel);return;}
   if(config.unavailable)return passwordAuthView(target,{complete,cancel,allowRegistration:false});
@@ -181,7 +184,7 @@ export async function emailAuthView(target,{complete,cancel,changeEmail=false,pu
   el.querySelector('#email-back').onclick=back;
   el.querySelector('#flow-adult')?.addEventListener('click',()=>{remember();child=false;history.forEach(h=>{if(h[0]==='child-intro')h[0]='intro';});draw();});
   el.querySelector('#email-recovery')?.addEventListener('click',()=>go('email','recovery'));
-  el.querySelector('#legacy-forgot')?.addEventListener('click',()=>{remember();passwordResetView(target,{complete,back:()=>emailAuthView(target,{complete,cancel,changeEmail,purpose,email}),hint:pw?'':tr('<p class="note">Если к аккаунту привязана подтверждённая почта, можно вернуться назад и выбрать «Войти» → «Не можете войти?»: код придёт на email.</p>')});});
+  el.querySelector('#legacy-forgot')?.addEventListener('click',()=>{remember();passwordResetView(target,{complete,back:()=>emailAuthView(target,{complete,cancel,changeEmail,purpose,email})});});
   el.querySelector('form').onsubmit=e=>{
    e.preventDefault();remember();const form=e.currentTarget;
    if(step==='second')draft.secondFactor=form.elements.secondFactor.value;
