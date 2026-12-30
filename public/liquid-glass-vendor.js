@@ -462,6 +462,9 @@ function setLight(el, t) {
 }
 function sourceOf(el, own) {
   var _a;
+  // Cipherion: only Chromium can bend the live backdrop. Elsewhere a cloned
+  // page stays put while the real page scrolls and shows up as ghost text.
+  if (typeof CSS !== "undefined" && !CSS.supports("backdrop-filter", "url(#a)")) return null;
   const s = own || (((_a = el.closest("[data-glass-source]")) == null ? void 0 : _a.dataset.glassSource) ?? config.source);
   if (typeof s !== "string") return s || null;
   for (let p = s && el.parentElement; p; p = p.parentElement) {

@@ -30,7 +30,8 @@ function renderIsland(el) {
     try {
       const source = [...(el.closest('.conversation')?.querySelectorAll('.messages') || [])].find(node => !node.closest('lg-layer'));
       lib.glass(el, {
-        type: 'panel', blur: 0.12, depth: 18, bezel: 8, shine: 0.62, rainbow: 0.35, source,
+        type: 'panel', blur: 0.12, depth: 18, bezel: 8, shine: 0.62, rainbow: 0.35,
+        ...(source ? {source} : {}),
         tint: 'color-mix(in srgb, var(--bg) 28%, transparent)'
       });
       el.classList.add('ci-glass-pane');

@@ -54,6 +54,8 @@ test('full optics clear the parent blur so nested glass can sample the page', as
   assert.match(css, /body\.glass-ui\.glass-full \.side/);
   assert.match(css, /backdrop-filter: none !important/);
   assert.match(css, /data-glass-engine="safari"/);
+  assert.match(css, /blur\(18px\) saturate\(170%\)/);
+  assert.doesNotMatch(css, /clip-path: inset\(0 round 999px\)/);
 });
 
 test('reduced motion keeps quality calculation independent from lite refraction', async () => {

@@ -21,7 +21,9 @@ const fullOptics = () => glassEnabled() && glassQuality() === 'full' && canMount
   && !media('(forced-colors: active)')?.matches;
 
 export function wantsGlassPane(el) {
-  return fullOptics() && !!el?.offsetHeight
+  // The millkivey pane bends a live backdrop only in Chromium. On Safari the
+  // same pane clones the messages into the composer, so the field stays CSS glass.
+  return fullOptics() && canSvgBackdrop() && !!el?.offsetHeight
     && el.matches('.conversation-header,.conversation-title,.composer-field');
 }
 
@@ -58,9 +60,12 @@ function sourceFor(el) {
       : nameSource(page, 'ci-glass-page')
         || nameSource(list, 'ci-glass-list')
         || document.body;
-  // Safari and Firefox copy this named background. Chromium bends the live page.
-  if (source?.id && document.body) document.body.dataset.glassSource = '#' + source.id;
-  return source;
+  // Chromium bends the live page. Safari frosts it and must not be given a copy.
+  if (document.body) {
+    if (canSvgBackdrop() && source?.id) document.body.dataset.glassSource = '#' + source.id;
+    else delete document.body.dataset.glassSource;
+  }
+  return canSvgBackdrop() ? source : null;
 }
 
 const TAB_LOOK = {
@@ -90,21 +95,15 @@ export function installGlassNav(app) {
   const shouldMount = nav => nav?.isConnected && fullOptics()
     && !document.body.classList.contains('nav-filled')
     && !calmMotion();
-  // Tabs.set() refreshes the bar and jumps the drop. A new page behind the bar
-  // only needs a new Safari copy, so the stretch from the previous tab can finish.
-  const retarget = (nav, lib, source) => {
-    const pane = lib.glass.get(nav)?.bar;
-    if (!pane?.set) return false;
-    pane.set({source});
-    return true;
-  };
   const sync = async () => {
     queued = false;
     const nav = app.querySelector('.rail > .nav');
     if (!shouldMount(nav)) { unmount(); return; }
     const source = sourceFor(nav);
     if (mounted?.nav === nav && nav.classList.contains('lg-tabs')) {
-      if (mounted.source !== source && retarget(nav, mounted.lib, source)) mounted.source = source;
+      // A new page must not remeasure the bar mid-flight: that keeps the drop
+      // lifted and lets it drift off the tab. The library follows the selection.
+      mounted.source = source;
       return;
     }
     if (loading) return;
@@ -116,7 +115,7 @@ export function installGlassNav(app) {
     if (!nav.offsetWidth || !nav.offsetHeight) { schedule(); return; }
     nav.classList.add('ci-glass-nav');
     try {
-      lib.glass(nav, {...TAB_LOOK, source});
+      lib.glass(nav, canSvgBackdrop() ? {...TAB_LOOK, source} : {...TAB_LOOK});
       mounted = {nav, lib, source};
     } catch {
       lib.glass.remove(nav);
@@ -161,7 +160,7 @@ async function paintChrome(lib) {
   for (const el of nodes) {
     if (!el.offsetHeight || mountedChrome.has(el) || lib.glass.get(el)) continue;
     try {
-      lib.glass(el, {...lookFor(el), source: sourceFor(el)});
+      lib.glass(el, canSvgBackdrop() ? {...lookFor(el), source: sourceFor(el)} : {...lookFor(el)});
       mountedChrome.set(el, lib);
       el.classList.add('ci-millkivey');
     } catch { /* decoration must never break the control */ }

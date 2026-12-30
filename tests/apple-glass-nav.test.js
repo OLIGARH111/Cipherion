@@ -26,8 +26,12 @@ test('iPhone keeps the millkivey tab drop, tracks tabs and respects user setting
   chat.classList.remove('active');chat.removeAttribute('aria-current');settings.classList.add('active');settings.setAttribute('aria-current','page');
   assert.equal(settings.getAttribute('aria-current'),'page');
   const glass=await readFile(new URL('../public/glass-surfaces.js',import.meta.url),'utf8');
-  assert.match(glass,/pane\.set\(\{source\}\)/,'a new page behind the tabs retargets the copy and leaves the drop mounted');
-  assert.match(glass,/mounted\.source !== source/,'the tab glass is not torn down just because the page behind it changed');
+  assert.match(glass,/mounted\.source = source/,'a new page behind the tabs leaves the drop mounted');
+  assert.doesNotMatch(glass,/tabs\.refresh\(\)/,'a page change does not remeasure the bar while the drop is moving');
+  assert.match(glass,/delete document\.body\.dataset\.glassSource/,'Safari drops the named copy source');
+  assert.match(glass,/canSvgBackdrop\(\) && source\?\.id/,'only Chromium names a page for the glass to bend');
+  const vendor=await readFile(new URL('../public/liquid-glass-vendor.js',import.meta.url),'utf8');
+  assert.match(vendor,/backdrop-filter", "url\(#a\)"\)\) return null/,'Safari does not clone the page into the glass');
   document.body.classList.add('no-motion');
   await waitFor(()=>!nav.classList.contains('lg-tabs'));
   assert.equal(nav.querySelectorAll('button[data-tab]').length,2,'reduced motion keeps the real tab buttons');
