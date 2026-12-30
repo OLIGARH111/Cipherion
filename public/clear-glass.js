@@ -9,8 +9,7 @@ import {loadGlass, wantsGlassPane} from './glass-surfaces.js';
 import {glassQuality, refractionAllowed, applyRefraction, releaseRefraction} from './liquid-glass-core.js';
 
 const enabled = () => document.body.classList.contains('glass-ui');
-const refracts = () => refractionAllowed() && glassQuality() === 'full'
-  && !!navigator.userAgentData?.brands?.some(b => /Chromium/.test(b.brand));
+const refracts = () => glassQuality() === 'full';
 
 const panes = new WeakMap();
 
@@ -29,7 +28,11 @@ function renderIsland(el) {
     if (!lib) { if (refracts()) buildFilter(el); return; }
     entry.lib = lib;
     try {
-      lib.glass(el, {type: 'panel', blur: 0, depth: 18, bezel: 12, tint: 'var(--cg-wash)'});
+      const source = [...(el.closest('.conversation')?.querySelectorAll('.messages') || [])].find(node => !node.closest('lg-layer'));
+      lib.glass(el, {
+        type: 'panel', blur: 0.12, depth: 18, bezel: 8, shine: 0.62, rainbow: 0.35, source,
+        tint: 'color-mix(in srgb, var(--bg) 28%, transparent)'
+      });
       el.classList.add('ci-glass-pane');
     } catch {
       removePane(el);
@@ -82,7 +85,7 @@ export function mountClearGlass(conversation) {
   if (!conversation || conversation._cg || typeof getComputedStyle !== 'function' || typeof requestAnimationFrame !== 'function') return;
   conversation._cg = true;
   conversation.classList.add('cg-flow');
-  const messages = conversation.querySelector('.messages');
+  const messages = [...conversation.querySelectorAll('.messages')].find(node => !node.closest('lg-layer'));
   const tracked = new Set();
   let queued = false;
   const islandRO = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { for (const el of tracked) renderIsland(el); }) : null;

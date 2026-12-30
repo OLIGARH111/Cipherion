@@ -88,7 +88,7 @@ export function popover({x, y, anchor, html, className = '', label = tr('Мен�
   document.addEventListener('keydown', key, true);
   addEventListener('resize', dismiss);
   addEventListener('blur', dismiss);
-  const scrollers = [...document.querySelectorAll('.messages,.chat-list')];
+  const scrollers = [...document.querySelectorAll('.messages,.chat-list')].filter(el => !el.closest('lg-layer'));
   scrollers.forEach(s => s.addEventListener('scroll', dismiss, {passive: true}));
   current = {el, onClose, returnFocus: document.activeElement, cleanup() {
     document.removeEventListener('pointerdown', outside, true);

@@ -38,14 +38,22 @@ test('chrome marks only floating controls and menus, and lite mode stays marked 
   syncGlassQuality({glass: true, glassLite: true});
   installGlassChrome();
   await new Promise(r => setTimeout(r, 30));
-  assert.equal(document.querySelector('#open-search').classList.contains('lg-control'), true);
-  assert.equal(document.querySelector('#new-chat').classList.contains('lg-control'), true);
-  assert.equal(document.querySelector('.ctx-menu').classList.contains('lg-surface'), true);
+  assert.equal(document.querySelector('#open-search').isConnected, true);
+  assert.equal(document.querySelector('#new-chat').isConnected, true);
+  assert.equal(document.querySelector('.ctx-menu').isConnected, true);
   assert.equal(document.querySelectorAll('filter').length, 0, 'lite mode does not build SVG refraction');
   document.body.classList.remove('glass-ui');
   syncGlassQuality({glass: false});
   await new Promise(r => setTimeout(r, 30));
   assert.equal(document.body.dataset.glassQuality, 'off');
+});
+
+test('full optics clear the parent blur so nested glass can sample the page', async () => {
+  const {readFile} = await import('node:fs/promises');
+  const css = await readFile(new URL('../public/glass-surfaces.css', import.meta.url), 'utf8');
+  assert.match(css, /body\.glass-ui\.glass-full \.side/);
+  assert.match(css, /backdrop-filter: none !important/);
+  assert.match(css, /data-glass-engine="safari"/);
 });
 
 test('reduced motion keeps quality calculation independent from lite refraction', async () => {

@@ -4979,6 +4979,11 @@ var Tabs = class {
     this.look();
     this.read();
     if (this.on >= this.items.length || this.on < 0) this.on = this.marked();
+    // Cipherion: a resize or theme pass must not cut the drop's flight short.
+    if ((this.landing || this.drop?.lifted) && this.items[this.on]) {
+      this.drop.aim(this.items[this.on], this.roundness(this.items[this.on]));
+      return this;
+    }
     this.go(this.on, true);
     return this;
   }
