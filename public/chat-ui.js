@@ -55,7 +55,7 @@ export function popover({x, y, anchor, html, className = '', label = tr('Мен�
   closePopover();
   document.querySelectorAll('.ctx-menu.closing').forEach(menu => menu.remove());
   const el = document.createElement('div');
-  el.className = 'ctx-menu ' + className;
+  el.className = 'ctx-menu lg-surface ' + className;
   el.setAttribute('role', 'menu');
   el.setAttribute('aria-label', label);
   el.innerHTML = html;
@@ -88,7 +88,7 @@ export function popover({x, y, anchor, html, className = '', label = tr('Мен�
   document.addEventListener('keydown', key, true);
   addEventListener('resize', dismiss);
   addEventListener('blur', dismiss);
-  const scrollers = [...document.querySelectorAll('.messages,.chat-list')];
+  const scrollers = [...document.querySelectorAll('.messages,.chat-list')].filter(el => !el.closest('lg-layer'));
   scrollers.forEach(s => s.addEventListener('scroll', dismiss, {passive: true}));
   current = {el, onClose, returnFocus: document.activeElement, cleanup() {
     document.removeEventListener('pointerdown', outside, true);

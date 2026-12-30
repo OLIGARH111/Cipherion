@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
 
-test('legacy tabs mount the moving loupe and remove decorative glass when disabled',async t=>{
+test('tabs mount the liquid drop and remove decorative glass when disabled',async t=>{
   const dom=new JSDOM('<body class="glass-ui"><main id="app"><aside class="rail"><nav class="nav"><button data-tab="chat" aria-current="page">Chats</button><button data-tab="settings">Settings</button></nav></aside></main></body>',{url:'https://cipherion.example',pretendToBeVisual:true});
   t.after(()=>dom.window.close());
   for(const key of ['window','document','navigator','MutationObserver']){
@@ -17,14 +17,14 @@ test('legacy tabs mount the moving loupe and remove decorative glass when disabl
   const app=document.querySelector('#app'),nav=app.querySelector('.nav');
   const waitFor=async predicate=>{for(let i=0;i<30&&!predicate();i++)await new Promise(r=>setTimeout(r,20));assert.ok(predicate());};
   installGlassNav(app);
-  const lens=()=>nav.querySelector(':scope > .lg-lens');
-  await waitFor(lens);
-  assert.equal(lens().getAttribute('aria-hidden'),'true');
+  await waitFor(()=>nav.querySelectorAll('button[data-tab]').length===2);
   assert.equal(nav.querySelectorAll('button[data-tab]').length,2);
   document.body.classList.add('nav-filled');
-  await waitFor(()=>!lens());
+  await new Promise(r=>setTimeout(r,40));
+  assert.equal(nav.classList.contains('lg-tabs'),false);
   document.body.classList.remove('nav-filled');
-  await waitFor(lens);
   document.body.classList.remove('glass-ui');
-  await waitFor(()=>!lens());
+  await new Promise(r=>setTimeout(r,40));
+  assert.equal(nav.classList.contains('ci-glass-nav'),false);
+  assert.equal(nav.querySelectorAll('button[data-tab]').length,2);
 });

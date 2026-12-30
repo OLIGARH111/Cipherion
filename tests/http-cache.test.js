@@ -197,7 +197,8 @@ test('the page links one small boot script, cached forever with the split bundle
  const code=brotliDecompressSync(js.body).toString();
  assert.ok(code.includes('cipherion-active-account'),'bundle carries the app code, with Russian text kept readable');
  assert.ok(code.includes('Не удалось подключиться'));
- assert.ok(code.includes(`import("/v/${version}/liquid-glass-vendor.js")`),'glass vendor stays on a versioned URL after blob load');
+ assert.ok(code.includes('liquid-glass-vendor.js'),'glass vendor stays a separate lazy file');
+ assert.ok(code.includes('baseURI'),'blob-loaded bundle resolves the vendor against the page URL');
  assert.ok(!code.includes('import.meta.url'),'blob-loaded bundle must not resolve modules against import.meta.url');
  const auth=await raw(`/v/${version}/auth.js`,{'Accept-Encoding':'br'});assert.equal(auth.status,200);
  const authCode=brotliDecompressSync(auth.body);

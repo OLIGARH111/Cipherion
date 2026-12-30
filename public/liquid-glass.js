@@ -1,7 +1,8 @@
 // Glass knobs on switches and sliders only.
+import {calmMotion, glassEnabled} from './liquid-glass-core.js';
 const reduceQuery = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
-const calm = () => !!reduceQuery?.matches || document.body.classList.contains('no-motion');
-const enabled = () => document.body.classList.contains('glass-ui');
+const calm = () => calmMotion();
+const enabled = () => glassEnabled();
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const frame = fn => (globalThis.requestAnimationFrame || (cb => setTimeout(() => cb(performance.now()), 16)))(fn);
 

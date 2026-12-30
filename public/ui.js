@@ -92,7 +92,12 @@ if(typeof document!=='undefined'){
   if(document.body)installBadgePopups();
   else document.addEventListener('DOMContentLoaded',installBadgePopups,{once:true});
 }
-export const $ = (q, root = document) => root.querySelector(q);
+// Safari glass copies repeat page classes inside lg-layer. App lookups must hit the live node.
+export const $ = (q, root = document) => {
+  if (!root?.querySelectorAll) return null;
+  for (const el of root.querySelectorAll(q)) if (!el.closest('lg-layer')) return el;
+  return null;
+};
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 const paths = {
  folder:'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z', quote:'M7 7h4v4c0 3-1.5 5-4 6M14 7h4v4c0 3-1.5 5-4 6', eye:'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z~M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z', headphones:'M4 15v-3a8 8 0 0 1 16 0v3~M4 15a2 2 0 0 1 2-2h1v7H6a2 2 0 0 1-2-2v-3ZM20 15a2 2 0 0 0-2-2h-1v7h1a2 2 0 0 0 2-2v-3Z',
