@@ -15,8 +15,9 @@ import {trackBubbleGradient} from './fx-depth.js';
 import {createSync,savedMessages} from './sync.js';
 import './motion.js';
 import {installLiquidGlass} from './liquid-glass.js';
-import {installGlassNav} from './glass-surfaces.js';
+import {installGlassNav, installGlassChrome, syncGlassQuality} from './glass-surfaces.js';
 installLiquidGlass();
+installGlassChrome();
 import {mountClearGlass} from './clear-glass.js';
 import {createOutbox} from './outbox.js';
 import {seal,emojiKeys,open as openSealed,ensureDevice,encryptionInfo,warmKeys} from './e2e.js';
@@ -136,7 +137,7 @@ async function connectBackgroundAccounts(){const ticket=accountEpoch(),list=awai
 const calm=()=>!!globalThis.matchMedia?.('(prefers-reduced-motion:reduce)')?.matches||document.body.classList.contains('no-motion');
 function shell(){const me=avatar(state.user.name,state.user.avatar);app.innerHTML=tx`<main class="shell"><aside class="rail"><div class="brand"><img src="/brand/icon-192-1f66c49421df.png" alt="Cipherion"></div><nav class="nav" aria-label="Основная навигация">${navButtons(state.settings)}</nav><button class="account" id="main-menu" title="Профиль и меню" aria-label="Профиль и меню" aria-haspopup="menu" aria-expanded="false">${me}</button></aside><aside class="side" aria-label="Чаты"><div class="side-header"><div class="row between"><div><h1>Cipherion<span style="color:var(--accent)">.</span></h1><p class="count-label">Ваши разговоры, в одном месте</p></div><div class="side-actions">${button('search',tr('Поиск'),'id="open-search" aria-expanded="false" aria-controls="side-search"')}${button('edit',tr('Новый чат'),'id="new-chat"')}</div></div><div id="stories-strip" class="stories-strip" aria-label="Истории"></div><div class="search side-search" id="side-search" hidden>${icon('search')}<input id="chat-search" type="search" placeholder="Поиск" aria-label="Поиск по чатам, людям и сообщениям" autocomplete="off" enterkeyhint="search"><button type="button" class="search-cancel" id="close-search">Отмена</button></div></div><div id="folder-bar"></div><div class="chat-list"></div><div class="side-foot" role="status"><span class="dot"></span><span id="connection">Подключение…</span></div></aside><section class="workspace"></section></main>`;
   bindNav();
-  installGlassNav(app);mountMiniPlayer();
+  syncGlassQuality(state.settings);installGlassNav(app);mountMiniPlayer();
   // Hold any menu item (right-click on a computer) to choose and reorder the sections.
   {const nav=$('.nav'),open=()=>{if(!$('#modal').open)guard(()=>navSettingsDialog(state,saveSettings))();};longPress(nav,'[data-tab]',open,500);nav.addEventListener('contextmenu',e=>{if(e.target.closest('[data-tab]')){e.preventDefault();open();}});}
   document.querySelectorAll('.account').forEach(el=>el.onclick=()=>mainMenu(el));$('#new-chat').onclick=()=>newChat();$('#chat-search').oninput=searchInput;

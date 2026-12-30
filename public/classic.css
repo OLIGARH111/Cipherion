@@ -116,9 +116,9 @@ body:not(.glass-ui) .workspace{background:var(--ci-chat)}
 @media(max-width:700px){
   #app>.shell{display:block;position:relative;height:100%;overflow:hidden;padding:0!important}
   /* Floating glass navigation bar */
-  .rail{position:absolute;z-index:7;left:calc(15px + env(safe-area-inset-left,0px));right:calc(15px + env(safe-area-inset-right,0px));bottom:calc(15px + env(safe-area-inset-bottom,0px));height:62px;display:block;padding:0;border-radius:23px;transition:transform .25s var(--ci-ease,ease),opacity .25s,visibility 0s}
+  .rail{position:absolute;z-index:7;left:calc(18px + env(safe-area-inset-left,0px));right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));height:64px;display:block;padding:0;border-radius:999px;transition:transform .25s var(--ci-ease,ease),opacity .25s,visibility 0s}
   .rail>.brand,.rail>.account{display:none}
-  .nav{flex-direction:row;justify-content:space-around;gap:0;height:100%;padding:6px;border:1px solid var(--line);background-color:color-mix(in srgb,var(--bg) 75%,transparent);box-shadow:0 10px 40px #0004,inset 0 1px 0 #ffffff15;backdrop-filter:blur(var(--blur)) saturate(140%)}
+  .nav{flex-direction:row;justify-content:space-around;gap:0;height:100%;padding:6px;border:0;border-radius:999px;background-color:color-mix(in srgb,var(--bg) 55%,transparent);box-shadow:0 10px 40px #0004,inset 0 1px 0 #ffffff15;backdrop-filter:blur(var(--blur)) saturate(140%)}
   body.light .nav{box-shadow:0 10px 30px #1e3c2e1f,inset 0 1px 0 #ffffff80}
   .nav button{width:19%;height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0}
   .nav button svg{width:21px;height:21px}

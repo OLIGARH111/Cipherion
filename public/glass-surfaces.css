@@ -1,3 +1,30 @@
+/* Unified Liquid Glass: navigation and controls float above content.
+   Content (chat rows, bubbles, settings lists) stays on standard materials. */
+
+body.glass-ui {
+  --lg-blur: 22px;
+  --lg-sat: 175%;
+  --lg-wash: color-mix(in srgb, var(--bg) 42%, transparent);
+  --lg-wash-strong: color-mix(in srgb, var(--bg) 78%, transparent);
+  --lg-rim: rgba(255, 255, 255, .38);
+  --lg-rim-soft: rgba(255, 255, 255, .16);
+  --lg-spec: rgba(255, 255, 255, .55);
+  --lg-shadow: 0 10px 28px rgba(0, 0, 0, .28);
+  --lg-inset: inset 0 1px 0 rgba(255, 255, 255, .42), inset 0 -1px 0 rgba(255, 255, 255, .12);
+  --lg-hx: 32%;
+  --lg-hy: 18%;
+  --lg-press: 1;
+}
+body.glass-ui.light {
+  --lg-wash: rgba(255, 255, 255, .52);
+  --lg-wash-strong: rgba(255, 255, 255, .82);
+  --lg-rim: rgba(255, 255, 255, .88);
+  --lg-rim-soft: rgba(255, 255, 255, .55);
+  --lg-spec: rgba(255, 255, 255, .92);
+  --lg-shadow: 0 10px 28px rgba(16, 50, 36, .14);
+  --lg-inset: inset 0 1px 0 #fff, inset 0 -1px 0 rgba(255, 255, 255, .45);
+}
+
 body.glass-ui:not(.nav-filled) .nav:not(.lg-tabs) > button.active {
   background: color-mix(in srgb, var(--accent) 15%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
@@ -24,20 +51,157 @@ body.glass-ui .rail .nav > button[data-tab]:active {
   background-color: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
-/* Original Cipherion lens: visible at rest, including iPhone Safari/PWA.
-   The current tab remains the real button, not a duplicate control. */
+/* ---- Shared optical skin ---- */
+body.glass-ui .lg-bar,
+body.glass-ui .lg-control,
+body.glass-ui .lg-surface,
+body.glass-ui .composer-field,
+body.glass-ui .conversation-header,
+body.glass-ui .conversation-title {
+  --lg-local-filter: var(--lg-filter, blur(var(--lg-blur)) saturate(var(--lg-sat)));
+}
+
+body.glass-ui .lg-control {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 999px !important;
+  color: var(--text);
+  background: var(--lg-wash) !important;
+  border: 0 !important;
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  backdrop-filter: var(--lg-local-filter, blur(16px) saturate(170%));
+  box-shadow: var(--lg-shadow), var(--lg-inset), inset 0 0 0 .6px var(--lg-rim-soft);
+  transform: scale(var(--lg-press, 1));
+  transition: transform .18s cubic-bezier(.2, 1.4, .4, 1), box-shadow .18s, background .18s;
+}
+body.glass-ui .lg-control::before,
+body.glass-ui .lg-surface::before,
+body.glass-ui .lg-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 90% at var(--lg-hx) var(--lg-hy), var(--lg-spec), transparent 46%),
+    linear-gradient(180deg, rgba(255, 255, 255, .28), transparent 38%, rgba(255, 255, 255, .08));
+  mix-blend-mode: screen;
+  opacity: .72;
+  z-index: 0;
+}
+body.glass-ui .lg-control::after,
+body.glass-ui .lg-surface::after,
+body.glass-ui .lg-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 1px 0 var(--lg-rim), inset 0 -1px 0 var(--lg-rim-soft);
+  z-index: 1;
+}
+body.glass-ui .lg-control > * { position: relative; z-index: 2; }
+body.glass-ui .lg-control.lg-press,
+body.glass-ui .lg-control:active {
+  transform: scale(var(--lg-press, 1.08));
+  box-shadow: var(--lg-shadow), inset 0 1px 0 #fff, 0 0 0 1px var(--lg-rim-soft);
+}
+body.glass-ui .composer .send.lg-control {
+  background: color-mix(in srgb, var(--accent) 72%, transparent) !important;
+  color: var(--on-accent, #062016);
+}
+body.glass-ui .call-btn.lg-control {
+  overflow: visible;
+  border-radius: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+body.glass-ui .call-btn.lg-control::before,
+body.glass-ui .call-btn.lg-control::after { display: none; }
+body.glass-ui .call-btn.lg-control span {
+  background: var(--lg-wash) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  backdrop-filter: blur(16px) saturate(170%);
+  box-shadow: var(--lg-inset), inset 0 0 0 .6px var(--lg-rim);
+}
+body.glass-ui .call-btn.hangup.lg-control span {
+  background: color-mix(in srgb, #ec4e57 78%, transparent) !important;
+}
+
+body.glass-ui .lg-surface {
+  position: relative;
+  isolation: isolate;
+  background: var(--lg-wash-strong) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  backdrop-filter: var(--lg-filter, blur(28px) saturate(160%)) !important;
+  border: 0 !important;
+  box-shadow: var(--lg-shadow), var(--lg-inset), inset 0 0 0 .6px var(--lg-rim-soft) !important;
+  color: var(--text);
+}
+body.glass-ui .lg-surface > * { position: relative; z-index: 2; }
+body.glass-ui dialog#modal.lg-surface,
+body.glass-ui dialog.sheet.lg-surface {
+  background: var(--lg-wash-strong) !important;
+}
+
+/* Regular variant: menus and sheets keep text readable. */
+body.glass-ui .ctx-menu.lg-surface {
+  border-radius: 22px;
+  padding: 8px;
+  background: var(--lg-wash-strong) !important;
+  color: var(--text);
+}
+body.glass-ui .ctx-menu.lg-surface [role^="menuitem"],
+body.glass-ui .ctx-menu.lg-surface button {
+  color: var(--text);
+}
+body.glass-ui .ctx-menu.lg-surface [role^="menuitem"] {
+  border-radius: 14px;
+}
+
+/* Safari / no SVG backdrop: CSS lensing at the rim, no url() filter. */
+@supports not (backdrop-filter: url(#lg-refract)) {
+  body.glass-ui .lg-refract {
+    backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) !important;
+    -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) !important;
+  }
+  body.glass-ui .lg-bar,
+  body.glass-ui .lg-surface,
+  body.glass-ui .composer-field,
+  body.glass-ui .conversation-header,
+  body.glass-ui .conversation-title {
+    -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+    backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  }
+}
+
+/* Edge lens ring: a second, slightly stronger sample around the rim. */
+body.glass-full .lg-bar,
+body.glass-full .lg-surface,
+body.glass-full .composer-field,
+body.glass-full .conversation-title {
+  --lg-edge: 1;
+}
+body.glass-full .lg-bar .lg-rim-lens,
+body.glass-full .lg-surface .lg-rim-lens { display: none; }
+
+/* ---- Navigation capsule + moving lens ---- */
 body.glass-ui:not(.nav-filled) .nav.ci-apple-lens {
   position: relative;
   isolation: isolate;
+  overflow: hidden;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--bg) 38%, transparent);
-  -webkit-backdrop-filter: blur(14px) saturate(165%);
-  backdrop-filter: blur(14px) saturate(165%);
-  box-shadow: inset 0 1px 1px #ffffff80, inset 0 -1px 1px #ffffff30, 0 5px 18px #0001;
+  background: var(--lg-wash);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  backdrop-filter: var(--lg-filter, blur(18px) saturate(170%));
+  box-shadow: var(--lg-shadow), var(--lg-inset), inset 0 0 0 .6px var(--lg-rim-soft);
 }
 body.glass-ui:not(.nav-filled) .nav.ci-apple-lens > button[data-tab] {
   position: relative;
-  z-index: 1;
+  z-index: 2;
 }
 body.glass-ui:not(.nav-filled) .nav.ci-apple-lens > button.active {
   background: transparent !important;
@@ -47,16 +211,16 @@ body.glass-ui:not(.nav-filled) .nav.ci-apple-lens > button.active {
 }
 body.glass-ui:not(.nav-filled) .nav.ci-apple-lens > button::after { opacity: 0; }
 .ci-apple-lens > .lg-lens {
-  position: absolute; z-index: 0; left: 0; top: 0; overflow: hidden;
+  position: absolute; z-index: 1; left: 0; top: 0; overflow: hidden;
   pointer-events: none; border-radius: 999px;
-  background: linear-gradient(180deg, rgba(255,255,255,.78), rgba(255,255,255,.42) 46%, rgba(236,248,242,.55));
-  box-shadow: inset 0 1px 0 #fff, inset 0 -8px 14px rgba(255,255,255,.28),
-    inset 0 0 0 .6px rgba(255,255,255,.65), 0 8px 16px rgba(16,40,30,.12);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .78), rgba(255, 255, 255, .42) 46%, rgba(236, 248, 242, .55));
+  box-shadow: inset 0 1px 0 #fff, inset 0 -8px 14px rgba(255, 255, 255, .28),
+    inset 0 0 0 .6px rgba(255, 255, 255, .65), 0 8px 16px rgba(16, 40, 30, .12);
   will-change: transform;
 }
 body:not(.light) .ci-apple-lens > .lg-lens {
-  background: linear-gradient(180deg, rgba(255,255,255,.30), rgba(255,255,255,.12) 48%, rgba(18,36,30,.42));
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.5), inset 0 0 0 .6px rgba(255,255,255,.22), 0 8px 16px rgba(0,0,0,.28);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .30), rgba(255, 255, 255, .12) 48%, rgba(18, 36, 30, .42));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 0 0 .6px rgba(255, 255, 255, .22), 0 8px 16px rgba(0, 0, 0, .28);
 }
 .ci-apple-lens > .lg-lens[hidden] { display: none; }
 .ci-apple-lens .lg-lens-clone {
@@ -65,15 +229,112 @@ body:not(.light) .ci-apple-lens > .lg-lens {
 }
 .ci-apple-lens .lg-clone-tab {
   position: absolute; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; gap: 2px; color: var(--nav-foreground,var(--muted)); font-size: 9px; line-height: 1;
+  justify-content: center; gap: 2px; color: var(--nav-foreground, var(--muted)); font-size: 9px; line-height: 1;
 }
 .ci-apple-lens .lg-clone-tab.active { color: var(--accent); }
 .ci-apple-lens .lg-clone-tab svg { width: 22px; height: 22px; }
-.ci-apple-lens .lg-shine,.ci-apple-lens .lg-rim {
+.ci-apple-lens .lg-shine, .ci-apple-lens .lg-rim {
   position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
 }
 .ci-apple-lens .lg-shine {
-  background: linear-gradient(115deg, transparent 18%, rgba(255,255,255,.95) 46%, transparent 64%);
+  background: linear-gradient(115deg, transparent 18%, rgba(255, 255, 255, .95) 46%, transparent 64%);
   mix-blend-mode: screen; opacity: 0;
 }
-.ci-apple-lens .lg-rim { box-shadow: inset 0 0 0 1px rgba(255,255,255,.45); }
+.ci-apple-lens .lg-rim { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .45); }
+
+/* Phone: floating capsule above the home indicator. */
+@media (max-width: 700px) {
+  body.glass-ui:not(.nav-filled) .rail {
+    left: calc(18px + env(safe-area-inset-left, 0px));
+    right: calc(18px + env(safe-area-inset-right, 0px));
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    height: 64px;
+    border-radius: 999px;
+  }
+  body.glass-ui:not(.nav-filled) .nav {
+    border: 0;
+    border-radius: 999px;
+    background-color: transparent;
+    box-shadow: none;
+  }
+}
+
+/* Islands keep a readable wash so messages stay legible. */
+body.glass-ui .cg-flow .composer-field,
+body.glass-ui .cg-flow .find-bar,
+body.glass-ui .cg-flow .pinned-bar,
+body.glass-ui .cg-flow > .conversation-header,
+body.glass-ui .cg-flow .pill-head .conversation-title {
+  background: var(--lg-wash-strong) !important;
+}
+
+/* Lite: blur and rims only. No SVG maps, no WebGL, no press springs. */
+body.glass-lite .lg-control,
+body.glass-lite .lg-surface,
+body.glass-lite .nav.ci-apple-lens,
+body.glass-lite .composer-field,
+body.glass-lite .conversation-header,
+body.glass-lite .conversation-title {
+  --lg-filter: none;
+  backdrop-filter: blur(12px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(140%) !important;
+}
+body.glass-lite .lg-control { transform: none; transition: none; }
+body.glass-lite .lg-control:active { transform: scale(1.03); }
+body.glass-lite .lg-lens { will-change: auto; }
+
+/* Solid: reduced transparency, missing backdrop-filter, or glass switched off. */
+body.glass-solid .lg-control,
+body.glass-solid .lg-surface,
+body.glass-solid .nav.ci-apple-lens,
+body.glass-solid .composer-field,
+body.glass-solid .conversation-header,
+body.glass-solid .conversation-title,
+body.glass-solid dialog#modal,
+body.glass-solid .ctx-menu {
+  background: var(--bg) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: 0 0 0 1px var(--line, #ffffff22) !important;
+}
+body.glass-solid .lg-control::before,
+body.glass-solid .lg-surface::before,
+body.glass-solid .lg-bar::before { display: none; }
+
+@media (prefers-reduced-transparency: reduce) {
+  body.glass-ui .lg-control,
+  body.glass-ui .lg-surface,
+  body.glass-ui .nav.ci-apple-lens,
+  body.glass-ui .composer-field,
+  body.glass-ui dialog#modal,
+  body.glass-ui .ctx-menu {
+    background: var(--bg) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.glass-ui .lg-control,
+  body.glass-ui .lg-lens { transition: none !important; transform: none !important; }
+}
+body.no-motion .lg-control,
+body.no-motion .lg-lens { transition: none !important; }
+
+/* Profile hero keeps white labels, so the sheet behind it stays dim in light mode. */
+body.glass-ui.light dialog#modal.tgp-modal {
+  background: rgba(16, 28, 24, .84) !important;
+  background-color: rgba(16, 28, 24, .84) !important;
+  color: #fff !important;
+}
+body.glass-ui [data-profile-action].lg-control {
+  color: #fff !important;
+  background: rgba(255, 255, 255, .16) !important;
+}
+
+/* Content layer stays opaque enough to read. Never glass the chat list. */
+body.glass-ui .chat-item,
+body.glass-ui .message,
+body.glass-ui .settings-group,
+body.glass-ui .settings-row {
+  backdrop-filter: none;
+}

@@ -6,14 +6,12 @@
 // The main panes use upstream optics where the browser can refract the live page.
 // Smaller islands keep their light-weight filters; Safari keeps the clear tint.
 import {loadGlass, wantsGlassPane} from './glass-surfaces.js';
+import {glassQuality, refractionAllowed, applyRefraction, releaseRefraction} from './liquid-glass-core.js';
 
-const NS = 'http://www.w3.org/2000/svg';
 const enabled = () => document.body.classList.contains('glass-ui');
-const refracts = () => !!navigator.userAgentData?.brands?.some(b => /Chromium/.test(b.brand));
+const refracts = () => refractionAllowed() && glassQuality() === 'full'
+  && !!navigator.userAgentData?.brands?.some(b => /Chromium/.test(b.brand));
 
-let defs = null;
-let serial = 0;
-const maps = new Map();
 const panes = new WeakMap();
 
 function renderIsland(el) {
@@ -46,109 +44,17 @@ function removePane(el) {
   el.classList.remove('ci-glass-pane');
 }
 
-function ensureDefs() {
-  if (defs?.isConnected) return defs;
-  const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('width', '0');
-  svg.setAttribute('height', '0');
-  svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden;pointer-events:none';
-  defs = document.createElementNS(NS, 'defs');
-  svg.append(defs);
-  document.body.append(svg);
-  return defs;
-}
-
-// Displacement map for a rounded rectangle: red and green hold how far each
-// pixel looks sideways. Flat in the middle, bending inward over the bezel.
-function displacementMap(w, h, r, bezel) {
-  const key = `${w}x${h}r${r}b${bezel}`;
-  if (maps.has(key)) return maps.get(key);
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext?.('2d');
-  if (!ctx) return null;
-  const img = ctx.createImageData(w, h);
-  const hw = w / 2, hh = h / 2;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const px = x + 0.5 - hw, py = y + 0.5 - hh;
-      const qx = Math.abs(px) - (hw - r), qy = Math.abs(py) - (hh - r);
-      let d, gx = 0, gy = 0;
-      if (qx > 0 && qy > 0) {
-        const len = Math.hypot(qx, qy);
-        d = len - r;
-        gx = (qx / len) * Math.sign(px);
-        gy = (qy / len) * Math.sign(py);
-      } else if (qx > qy) {
-        d = qx - r;
-        gx = Math.sign(px);
-      } else {
-        d = qy - r;
-        gy = Math.sign(py);
-      }
-      const e = Math.min(1, Math.max(0, -d / bezel));
-      const t = 1 - e;
-      const k = 1 - Math.sqrt(1 - t * t); // a round lens edge: flat inside, steep at the rim
-      const i = (y * w + x) * 4;
-      img.data[i] = Math.round(127.5 * (1 - gx * k));
-      img.data[i + 1] = Math.round(127.5 * (1 - gy * k));
-      img.data[i + 2] = 128;
-      img.data[i + 3] = 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-  const url = canvas.toDataURL('image/png');
-  if (maps.size > 64) maps.clear();
-  maps.set(key, url);
-  return url;
-}
-
-const channel = (row) => {
-  const m = ['0 0 0 0 0', '0 0 0 0 0', '0 0 0 0 0', '0 0 0 1 0'];
-  m[row] = ['1 0 0 0 0', '0 1 0 0 0', '0 0 1 0 0'][row];
-  return m.join(' ');
-};
-
 function buildFilter(el) {
-  const rect = el.getBoundingClientRect();
-  const w = Math.round(rect.width), h = Math.round(rect.height);
-  if (w < 8 || h < 8) return;
-  const half = Math.min(w, h) / 2;
-  const raw = getComputedStyle(el).borderTopLeftRadius || '0';
-  const r = Math.min(half, raw.includes('%') ? half : parseFloat(raw) || 0);
-  const bezel = Math.max(6, Math.min(22, half * 0.85));
-  const strength = Math.min(14, bezel * 0.6);
-  const sig = `${w}x${h}r${r}`;
-  if (el._cgSig === sig) return;
-  const url = displacementMap(w, h, Math.round(r), bezel);
-  if (!url) return;
-  el._cgSig = sig;
-  const id = el._cgId || (el._cgId = `cg-${++serial}`);
-  let filter = ensureDefs().querySelector(`#${id}`);
-  if (!filter) {
-    filter = document.createElementNS(NS, 'filter');
-    filter.id = id;
-    defs.append(filter);
+  if (applyRefraction(el)) {
+    const filter = el.style.getPropertyValue('--lg-filter');
+    if (filter) el.style.setProperty('--cg-filter', filter);
   }
-  for (const [k, v] of Object.entries({x: 0, y: 0, width: w, height: h, filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB'})) filter.setAttribute(k, v);
-  const scale = strength * 2;
-  filter.innerHTML =
-    `<feImage href="${url}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="map"/>` +
-    [[1.08, 0, 'r'], [1, 1, 'g'], [0.92, 2, 'b']].map(([f, row, name]) =>
-      `<feDisplacementMap in="SourceGraphic" in2="map" scale="${(scale * f).toFixed(2)}" xChannelSelector="R" yChannelSelector="G" result="d${name}"/>` +
-      `<feColorMatrix in="d${name}" type="matrix" values="${channel(row)}" result="${name}"/>`).join('') +
-    '<feComposite in="r" in2="g" operator="arithmetic" k2="1" k3="1" result="rg"/>' +
-    '<feComposite in="rg" in2="b" operator="arithmetic" k2="1" k3="1"/>';
-  el.style.setProperty('--cg-filter', `url(#${id}) saturate(1.6) brightness(1.06)`);
 }
 
 function release(el) {
   removePane(el);
   el.style.removeProperty('--cg-filter');
-  if (el._cgId) defs?.querySelector(`#${el._cgId}`)?.remove();
-  el._cgId = el._cgSig = undefined;
+  releaseRefraction(el);
 }
 
 // Elements whose stylesheet marks them as clear-glass islands right now.
