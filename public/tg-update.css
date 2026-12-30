@@ -120,15 +120,15 @@ body.glass-ui dialog.sheet:has(.tg-page),body.glass-ui dialog.sheet:has(.tg-page
   .rail{left:calc(14px + env(safe-area-inset-left,0px));right:calc(14px + env(safe-area-inset-right,0px));bottom:max(12px,calc(env(safe-area-inset-bottom,0px) - 8px));height:68px;border-radius:999px}
   .nav,body.light .nav{height:100%;padding:5px;gap:2px;border-radius:999px;border:1px solid color-mix(in srgb,#fff 70%,transparent);background-color:color-mix(in srgb,#fff 72%,transparent);box-shadow:0 8px 30px #0000001f,0 1px 2px #0000000f,inset 0 1px 0 #fff;backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%)}
   body:not(.light) .nav{border-color:#ffffff1f;background-color:color-mix(in srgb,#1c1f1e 70%,transparent);box-shadow:0 8px 30px #00000059,inset 0 1px 0 #ffffff1a}
-  .nav button{flex:1;width:auto;height:100%;gap:4px;border-radius:999px;color:var(--text);background:none;box-shadow:none;backdrop-filter:none}
-  .nav button:hover{background:none;color:var(--text)}
-  .nav button svg{width:25px;height:25px}
+  .nav > button{flex:1;width:auto;height:100%;gap:4px;border-radius:999px;color:var(--text);background:none;box-shadow:none;backdrop-filter:none}
+  .nav > button:hover{background:none;color:var(--text)}
+  .nav > button svg{width:25px;height:25px}
   .nav-label{font-size:11.5px;font-weight:600;letter-spacing:-.01em}
-  .nav button.active{color:var(--accent);background:color-mix(in srgb,var(--text) 8%,transparent);box-shadow:none;backdrop-filter:none}
-  .nav button.active .nav-label{font-weight:650}
-  .nav button::after{bottom:1px}
-  body.light .nav button,body.light .nav button:hover{color:#1d1d1f}
-  body.light .nav button.active{color:var(--accent);background:#0000000f}
+  .nav > button.active{color:var(--accent);background:color-mix(in srgb,var(--text) 8%,transparent);box-shadow:none;backdrop-filter:none}
+  .nav > button.active .nav-label{font-weight:650}
+  .nav > button::after{bottom:1px}
+  body.light .nav > button,body.light .nav > button:hover{color:#1d1d1f}
+  body.light .nav > button.active{color:var(--accent);background:#0000000f}
 }
 
 /* iOS 26 home-screen app: the page already ends above the home indicator. */

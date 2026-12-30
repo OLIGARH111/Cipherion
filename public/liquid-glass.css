@@ -52,7 +52,7 @@ input[type=range]::-moz-range-thumb{
   transform:scale(var(--ks),var(--ky));
 }
 
-.nav button{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.nav > button{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 
 @media (prefers-reduced-motion:reduce){
   .lg-lens{transition:none}

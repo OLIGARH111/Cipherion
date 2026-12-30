@@ -86,7 +86,7 @@ document.addEventListener('pointerdown', event => {
 // анимируем только когда действительно открылся другой раздел или чат.
 let lastView = '';
 function scanView() {
-  const view = document.querySelector('.workspace > *');
+  const view = [...document.querySelectorAll('.workspace > *')].find(el => !el.closest('lg-layer'));
   if (!view) { lastView = ''; return; }
   const title = view.querySelector('.conversation-title h3, .panel-page > header h1, .empty h2');
   const key = view.className.replace(/\s*view-in/, '') + '|' + (title?.textContent || '');

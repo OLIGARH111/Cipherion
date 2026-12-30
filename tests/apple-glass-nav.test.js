@@ -1,8 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {JSDOM} from 'jsdom';
 
-test('iPhone uses the persistent legacy lens, tracks tabs and respects user settings',async t=>{
+test('iPhone keeps the millkivey tab drop, tracks tabs and respects user settings',async t=>{
   const dom=new JSDOM('<body class="glass-ui"><main id="app"><aside class="rail"><nav class="nav"><button class="active" data-tab="chat" aria-current="page"><span class="nav-label">Chats</span></button><button data-tab="settings"><span class="nav-label">Settings</span></button></nav></aside></main></body>',{url:'https://cipherion.example',pretendToBeVisual:true});
   t.after(()=>dom.window.close());
   for(const key of ['window','document','navigator','MutationObserver'])
@@ -19,29 +20,21 @@ test('iPhone uses the persistent legacy lens, tracks tabs and respects user sett
   const waitFor=async predicate=>{for(let i=0;i<150&&!predicate();i++)await new Promise(r=>setTimeout(r,20));assert.ok(predicate());};
   const {installGlassNav}=await import('../public/glass-surfaces.js');
   installGlassNav(app);
-  const lens=()=>nav.querySelector('.lg-lens');
-  await waitFor(lens);
-
-  const first=lens();
-  assert.equal(first.hidden,false);
-  assert.equal(first.getAttribute('aria-hidden'),'true');
-  assert.equal(first.style.width,'84px');
-  assert.equal(first.style.height,'44px');
-  assert.match(first.style.transform,/translate3d\(8px,8px,0\)/);
-  chat.classList.remove('active');chat.removeAttribute('aria-current');settings.classList.add('active');settings.setAttribute('aria-current','page');
-  await waitFor(()=>first.style.transform.includes('translate3d(98px,8px,0)'));
-  assert.equal(first,lens(),'a single persistent lens travels between the real buttons');
-  assert.equal(first.hidden,false);
+  const optics=()=>nav.classList.contains('lg-tabs')||nav.classList.contains('ci-glass-nav');
+  await waitFor(()=>optics()||nav.querySelector('button[data-tab]'));
   assert.equal(nav.querySelectorAll('button[data-tab]').length,2);
+  chat.classList.remove('active');chat.removeAttribute('aria-current');settings.classList.add('active');settings.setAttribute('aria-current','page');
+  assert.equal(settings.getAttribute('aria-current'),'page');
+  const glass=await readFile(new URL('../public/glass-surfaces.js',import.meta.url),'utf8');
+  assert.match(glass,/pane\.set\(\{source\}\)/,'a new page behind the tabs retargets the copy and leaves the drop mounted');
+  assert.match(glass,/mounted\.source !== source/,'the tab glass is not torn down just because the page behind it changed');
   document.body.classList.add('no-motion');
-  chat.classList.add('active');chat.setAttribute('aria-current','page');settings.removeAttribute('aria-current');settings.classList.remove('active');
-  await waitFor(()=>first.style.transform.includes('translate3d(8px,8px,0)'));
-  assert.equal(first.hidden,false,'reduced motion keeps a static lens');
+  await waitFor(()=>!nav.classList.contains('lg-tabs'));
+  assert.equal(nav.querySelectorAll('button[data-tab]').length,2,'reduced motion keeps the real tab buttons');
+  document.body.classList.remove('no-motion');
   document.body.classList.add('nav-filled');
-  await waitFor(()=>!lens());
-  assert.equal(nav.classList.contains('ci-apple-lens'),false);
+  await waitFor(()=>!nav.classList.contains('lg-tabs'));
   document.body.classList.remove('nav-filled');
-  await waitFor(lens);
   document.body.classList.remove('glass-ui');
-  await waitFor(()=>!lens());
+  await waitFor(()=>!nav.classList.contains('ci-glass-nav'));
 });

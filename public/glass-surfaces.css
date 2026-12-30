@@ -1,79 +1,211 @@
+/* Millkivey optics own the full look. These rules only keep labels readable,
+   tune the rim, and provide lite / solid fallbacks. */
+
+body.glass-ui .nav {
+  --glass-accent: var(--accent);
+  --glass-blur: 0.2;
+  --glass-bezel: 10;
+  --glass-depth: 22;
+  --glass-shine: .7;
+  --glass-rainbow: .45;
+  --glass-drop-stretch: 1;
+  --glass-drop-frost: .08;
+  --glass-drop-veil: .18;
+  --glass-drop-zoom: 1.12;
+}
 body.glass-ui:not(.nav-filled) .nav:not(.lg-tabs) > button.active {
   background: color-mix(in srgb, var(--accent) 15%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
 }
-body.glass-ui .cg-flow .conversation-header.ci-glass-pane,
-body.glass-ui .cg-flow .conversation-title.ci-glass-pane,
-body.glass-ui .cg-flow .composer-field.ci-glass-pane {
-  background: none !important;
+body.glass-ui .nav.ci-glass-nav,
+body.glass-ui .nav.lg-tabs {
+  overflow: visible;
+  background: transparent !important;
+  border-color: transparent;
+  --glass-tint: color-mix(in srgb, var(--bg) 46%, transparent);
+  --glass-pill: color-mix(in srgb, var(--accent) 16%, transparent);
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  --glass-shine: .43;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .16);
+}
+body.glass-ui .nav.lg-tabs::before { content: none; }
+/* Safari paints the copied background with a filter. Clip the pane, not the
+   filtered layer: WebKit lets a filter escape a clip on the same element.
+   Chromium keeps the pane unclipped: the tab drop lies under the pane, and a
+   clip-path on the pane hides that drop except for a rim sliver. */
+body.glass-ui[data-glass-engine="safari"] .lg-pane,
+body.glass-ui[data-glass-engine="safari"] .lg-view {
+  overflow: hidden;
+  border-radius: inherit;
+  clip-path: inset(0 round 999px);
+  contain: paint;
+}
+body.glass-ui .lg-bent {
+  overflow: hidden;
+  border-radius: inherit;
+}
+body.glass-ui[data-glass-engine="safari"] .lg-host:not(.nav):not(.lg-tabs) > .lg-pane,
+body.glass-ui[data-glass-engine="safari"] .lg-host:not(.nav) .lg-view {
+  clip-path: inset(0 round 22px);
+}
+body.glass-ui.light .nav.ci-glass-nav,
+body.glass-ui.light .nav.lg-tabs {
+  --glass-tint: rgb(255 255 255 / .48);
+  --glass-pill: color-mix(in srgb, var(--accent) 10%, rgb(255 255 255 / .16));
+  box-shadow: 0 8px 20px rgba(16, 50, 36, .10);
+}
+body:not(.light) .nav.lg-tabs {
+  --glass-shine: .92;
+  --glass-rim: 1.25;
+}
+.nav.lg-tabs > button::after { content: none; }
+.nav.lg-tabs > button.active svg { animation: none; }
+.nav.lg-tabs > button { position: relative; z-index: 2; }
+/* The library stretches a pressed control with scale and translate. The
+   page's :active shrink would fight that deformation. */
+body.glass-ui .lg-button:not(:disabled):active,
+body.glass-ui .lg-host.icon-button:not(:disabled):active {
+  transform: none;
+}
+.nav.lg-tabs > button .nav-label {
+  text-shadow: 0 0 8px var(--bg), 0 1px 2px rgb(0 0 0 / .75);
+}
+.nav.lg-tabs > button svg {
+  filter: drop-shadow(0 0 4px var(--bg)) drop-shadow(0 1px 1px rgb(0 0 0 / .4));
+}
+body.glass-ui.light .nav.lg-tabs > button .nav-label {
+  text-shadow: 0 0 8px #fff, 0 1px 1px rgb(255 255 255 / .9);
+}
+body.glass-ui.light .nav.lg-tabs > button svg {
+  filter: drop-shadow(0 0 4px #fff) drop-shadow(0 1px 1px rgb(255 255 255 / .7));
+}
+/* The Safari copy sits inside the tab bar. Keep the copied rows on their own layout. */
+.nav .lg-bent .chat-item,
+.nav .lg-pane .chat-item {
+  flex: none;
+  width: 100%;
+  height: auto;
+  min-height: 72px;
+  flex-direction: row;
+  justify-content: flex-start;
+  border-radius: 16px;
+}
+
+body.glass-ui .cg-flow .conversation-header.lg-host,
+body.glass-ui .cg-flow .conversation-title.lg-host,
+body.glass-ui .cg-flow .composer-field.lg-host,
+body.glass-ui .ci-millkivey,
+body.glass-ui .lg-host.ci-glass-pane {
+  background: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+/* Menus and sheets carry text. The wash lives on the glass tint so the rim
+   can still refract; a host blur would cover that refraction. */
+body.glass-ui .ctx-menu,
+body.glass-ui .ctx-menu.lg-host,
+body.glass-ui .ctx-menu.ci-millkivey,
+body.glass-ui .composer-ai-panel.lg-host,
+body.glass-ui .incoming.lg-host {
+  --glass-tint: color-mix(in srgb, var(--bg) 95%, transparent);
+  color: var(--text);
+}
+/* Sheets carry long text. The library reads the wash when the glass mounts,
+   so the stronger tint lives on the dialog itself. */
+body.glass-ui dialog#modal.lg-host,
+body.glass-ui dialog#modal {
+  --glass-tint: color-mix(in srgb, var(--bg) 96%, transparent);
+  color: var(--text);
+}
+body.glass-ui:not(.glass-lite):not(.glass-solid) .ctx-menu.lg-host,
+body.glass-ui:not(.glass-lite):not(.glass-solid) dialog#modal.lg-host,
+body.glass-ui:not(.glass-lite):not(.glass-solid) .composer-ai-panel.lg-host,
+body.glass-ui:not(.glass-lite):not(.glass-solid) .incoming.lg-host {
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+body.glass-ui.light .ctx-menu,
+body.glass-ui.light .ctx-menu.lg-host,
+body.glass-ui.light .ctx-menu.ci-millkivey,
+body.glass-ui.light .composer-ai-panel.lg-host {
+  --glass-tint: rgb(255 255 255 / .94);
+  color: #163028;
+}
+body.glass-ui.light dialog#modal.lg-host,
+body.glass-ui.light dialog#modal {
+  --glass-tint: rgb(255 255 255 / .96);
+  color: #163028;
+}
+
+/* Lite and reduced transparency: readable frost, no refraction maps. */
+body.glass-lite .nav,
+body.glass-solid .nav,
+body.glass-lite .composer-field,
+body.glass-lite .ctx-menu,
+body.glass-lite dialog#modal {
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
+}
+body.glass-solid .nav,
+body.glass-solid .composer-field,
+body.glass-solid .ctx-menu,
+body.glass-solid dialog#modal,
+body.glass-solid .conversation-header {
+  background: var(--bg) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+body.glass-ui.light dialog#modal.tgp-modal {
+  background: rgba(16, 28, 24, .84) !important;
+  background-color: rgba(16, 28, 24, .84) !important;
+  color: #fff !important;
+}
+
+@media (max-width: 700px) {
+  body.glass-ui:not(.nav-filled) .rail {
+    left: calc(18px + env(safe-area-inset-left, 0px));
+    right: calc(18px + env(safe-area-inset-right, 0px));
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    height: 64px;
+    border-radius: 999px;
+  }
+  body.glass-ui:not(.nav-filled) .nav {
+    border: 0;
+    border-radius: 999px;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  body.glass-ui .nav,
+  body.glass-ui .composer-field,
+  body.glass-ui .ctx-menu,
+  body.glass-ui dialog#modal {
+    background: var(--bg) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
 }
 @media (forced-colors: active) {
-  body.glass-ui .nav:not(.lg-tabs) > button.active { outline: 1px solid Highlight; }
+  body.glass-ui .nav > button.active { outline: 1px solid Highlight; }
 }
 
-body.glass-ui .rail .nav > button[data-tab] {
-  touch-action: manipulation;
-  transition-property: color, background-color;
-  transition-duration: 90ms;
-  transition-delay: 0s;
-}
-body.glass-ui .rail .nav > button[data-tab]:active {
-  background-color: color-mix(in srgb, var(--accent) 18%, transparent);
-}
-
-/* Original Cipherion lens: visible at rest, including iPhone Safari/PWA.
-   The current tab remains the real button, not a duplicate control. */
-body.glass-ui:not(.nav-filled) .nav.ci-apple-lens {
-  position: relative;
-  isolation: isolate;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--bg) 38%, transparent);
-  -webkit-backdrop-filter: blur(14px) saturate(165%);
-  backdrop-filter: blur(14px) saturate(165%);
-  box-shadow: inset 0 1px 1px #ffffff80, inset 0 -1px 1px #ffffff30, 0 5px 18px #0001;
-}
-body.glass-ui:not(.nav-filled) .nav.ci-apple-lens > button[data-tab] {
-  position: relative;
-  z-index: 1;
-}
-body.glass-ui:not(.nav-filled) .nav.ci-apple-lens > button.active {
-  background: transparent !important;
-  box-shadow: none !important;
-  -webkit-backdrop-filter: none;
+body.glass-ui .chat-item,
+body.glass-ui .message,
+body.glass-ui .settings-row {
   backdrop-filter: none;
 }
-body.glass-ui:not(.nav-filled) .nav.ci-apple-lens > button::after { opacity: 0; }
-.ci-apple-lens > .lg-lens {
-  position: absolute; z-index: 0; left: 0; top: 0; overflow: hidden;
-  pointer-events: none; border-radius: 999px;
-  background: linear-gradient(180deg, rgba(255,255,255,.78), rgba(255,255,255,.42) 46%, rgba(236,248,242,.55));
-  box-shadow: inset 0 1px 0 #fff, inset 0 -8px 14px rgba(255,255,255,.28),
-    inset 0 0 0 .6px rgba(255,255,255,.65), 0 8px 16px rgba(16,40,30,.12);
-  will-change: transform;
+/* A parent backdrop-filter becomes the backdrop root. Glass inside it then
+   samples that flat blur. On the light desktop sidebar the buttons read as
+   gray slabs. Full optics need the live page behind each control. */
+body.glass-ui.glass-full .side,
+body.glass-ui.glass-full .cg-flow > .conversation-header,
+body.glass-ui.glass-full .composer,
+body.glass-ui.glass-full .pill-head > .mobile-back,
+body.glass-ui.glass-full .pill-head .conversation-title {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
-body:not(.light) .ci-apple-lens > .lg-lens {
-  background: linear-gradient(180deg, rgba(255,255,255,.30), rgba(255,255,255,.12) 48%, rgba(18,36,30,.42));
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.5), inset 0 0 0 .6px rgba(255,255,255,.22), 0 8px 16px rgba(0,0,0,.28);
-}
-.ci-apple-lens > .lg-lens[hidden] { display: none; }
-.ci-apple-lens .lg-lens-clone {
-  position: absolute; left: 0; top: 0; -webkit-filter: blur(3px) saturate(1.25);
-  filter: blur(3px) saturate(1.25); opacity: .9; pointer-events: none;
-}
-.ci-apple-lens .lg-clone-tab {
-  position: absolute; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; gap: 2px; color: var(--nav-foreground,var(--muted)); font-size: 9px; line-height: 1;
-}
-.ci-apple-lens .lg-clone-tab.active { color: var(--accent); }
-.ci-apple-lens .lg-clone-tab svg { width: 22px; height: 22px; }
-.ci-apple-lens .lg-shine,.ci-apple-lens .lg-rim {
-  position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-}
-.ci-apple-lens .lg-shine {
-  background: linear-gradient(115deg, transparent 18%, rgba(255,255,255,.95) 46%, transparent 64%);
-  mix-blend-mode: screen; opacity: 0;
-}
-.ci-apple-lens .lg-rim { box-shadow: inset 0 0 0 1px rgba(255,255,255,.45); }

@@ -1,163 +1,202 @@
-// Upstream optics are decoration, not a second source of navigation state.
+// Millkivey Liquid Glass is the optics engine: clear centre, Snell refraction at the rim,
+// and a liquid drop on the tab bar. Cipherion still owns tab state and navigation.
+import {
+  glassEnabled, calmMotion, glassQuality, syncGlassQuality, canSvgBackdrop
+} from './liquid-glass-core.js';
+
 let modulePromise;
-export const loadGlass = () => modulePromise ??= import(new URL('./liquid-glass-vendor.js', import.meta.url).href).catch(() => null);
-export const glassEnabled = () => document.body.classList.contains('glass-ui');
+export const loadGlass = () => {
+  if (glassQuality() !== 'full') return Promise.resolve(null);
+  // The app bundle starts from a blob URL, which cannot resolve a root-relative import.
+  // document.baseURI stays the page, so the vendor loads from this origin.
+  const href = new URL('liquid-glass-vendor.js', document.baseURI).href;
+  return modulePromise ??= import(href).catch(() => null);
+};
+export {glassEnabled, syncGlassQuality, glassQuality};
+
 const media = query => globalThis.matchMedia?.(query);
-const glowAllowed = () => !document.body.classList.contains('no-motion')
-  && !media('(prefers-reduced-motion: reduce)')?.matches
-  && !media('(forced-colors: active)')?.matches;
 const canMount = () => typeof ResizeObserver === 'function' && typeof MutationObserver === 'function'
   && typeof globalThis.requestAnimationFrame === 'function';
-const available = () => glassEnabled() && glowAllowed() && canMount();
+const fullOptics = () => glassEnabled() && glassQuality() === 'full' && canMount()
+  && !media('(forced-colors: active)')?.matches;
 
-// Keep the spring lens visible between gestures on every platform.
-const calmLens = () => document.body.classList.contains('no-motion')
-  || !!media('(prefers-reduced-motion: reduce)')?.matches;
-const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
-class LensSpring {
-  constructor(x, k, d) { Object.assign(this, {x, v: 0, target: x, k, d}); }
-  step(dt) {
-    this.v += ((this.target - this.x) * this.k - this.v * this.d) * dt;
-    this.x += this.v * dt;
-  }
-  settled() { return Math.abs(this.x - this.target) < .015 && Math.abs(this.v) < .04; }
-  jump() { this.x = this.target; this.v = 0; }
-}
-function mountAppleLens(nav) {
-  const lens = document.createElement('div');
-  lens.className = 'lg-lens';
-  lens.setAttribute('aria-hidden', 'true');
-  lens.innerHTML = '<div class="lg-lens-clone"></div><div class="lg-shine"></div><div class="lg-rim"></div>';
-  nav.prepend(lens);
-  nav.classList.add('ci-apple-lens');
-  const clone = lens.querySelector('.lg-lens-clone'), shine = lens.querySelector('.lg-shine');
-  const x = new LensSpring(0, 420, 26), y = new LensSpring(0, 420, 26);
-  const press = new LensSpring(1, 460, 16), flash = new LensSpring(0, 70, 12);
-  let frameId = null, last = 0, stretch = 0, ready = false, disposed = false;
-  const paint = () => {
-    const horizontal = Math.abs(x.v) >= Math.abs(y.v), mag = Math.abs(stretch);
-    const sx = press.x * (horizontal ? 1 + mag : 1 - mag * .45);
-    const sy = press.x * (horizontal ? 1 - mag * .45 : 1 + mag);
-    lens.style.transform = `translate3d(${x.x}px,${y.x}px,0) scale(${sx},${sy})`;
-    clone.style.transform = `translate3d(${-x.x}px,${-y.x}px,0)`;
-    shine.style.opacity = String(clamp(flash.x, 0, 1));
-  };
-  const settle = () => {
-    x.jump(); y.jump(); press.target = 1; press.jump(); flash.target = 0; flash.jump();
-    stretch = 0; paint();
-  };
-  const tick = now => {
-    frameId = null;
-    if (disposed || lens.hidden || !nav.isConnected) return;
-    if (calmLens()) { settle(); return; }
-    const dt = Math.min(.034, Math.max(.001, (now - last) / 1000));
-    last = now;
-    [x,y,press,flash].forEach(spring => spring.step(dt));
-    const velocity = Math.abs(x.v) >= Math.abs(y.v) ? x.v : y.v;
-    stretch += (clamp(velocity * .0036, -.42, .42) - stretch) * Math.min(1, dt * 16);
-    paint();
-    if (![x,y,press,flash].every(spring => spring.settled()) || Math.abs(stretch) > .01)
-      frameId = requestAnimationFrame(tick);
-    else { x.jump(); y.jump(); stretch = 0; paint(); }
-  };
-  const kick = () => {
-    if (frameId !== null || disposed) return;
-    if (calmLens()) { settle(); return; }
-    last = performance.now();
-    frameId = requestAnimationFrame(tick);
-  };
-  const rebuild = () => {
-    if (disposed) return;
-    const buttons = [...nav.querySelectorAll(':scope > button[data-tab]')];
-    const active = buttons.find(b => b.getAttribute('aria-current') === 'page')
-      || buttons.find(b => b.classList.contains('active'));
-    const nr = nav.getBoundingClientRect(), br = active?.getBoundingClientRect();
-    if (!br || !br.width || !br.height || !nr.width) { lens.hidden = true; ready = false; return; }
-    lens.hidden = false;
-    const pad = 3, left = nr.left + nav.clientLeft, top = nr.top + nav.clientTop;
-    x.target = br.left - left + pad; y.target = br.top - top + pad;
-    if (!ready || calmLens()) { x.jump(); y.jump(); }
-    ready = true;
-    lens.style.width = Math.max(8, br.width - 2 * pad) + 'px';
-    lens.style.height = Math.max(8, br.height - 2 * pad) + 'px';
-    clone.style.width = nr.width + 'px'; clone.style.height = nr.height + 'px';
-    // Only the bar's icons and labels are replicated, never chat content.
-    clone.replaceChildren(...buttons.map(b => {
-      const r = b.getBoundingClientRect(), copy = document.createElement('div');
-      copy.className = 'lg-clone-tab' + (b === active ? ' active' : '');
-      Object.assign(copy.style, {left: r.left-left+'px', top: r.top-top+'px', width:r.width+'px', height:r.height+'px'});
-      for (const child of b.children) {
-        if (!child.matches('svg,.nav-label')) continue;
-        const piece = child.cloneNode(true);
-        piece.removeAttribute('id');
-        piece.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
-        copy.append(piece);
-      }
-      return copy;
-    }));
-    paint(); kick();
-  };
-  const down = e => {
-    if (!e.target.closest?.('button[data-tab]') || calmLens()) return;
-    press.target = 1.08; flash.x = 1; flash.v = 0; flash.target = 0; kick();
-  };
-  const up = () => { press.target = 1; kick(); };
-  nav.addEventListener('pointerdown', down);
-  nav.addEventListener('pointerup', up);
-  nav.addEventListener('pointercancel', up);
-  const observer = new MutationObserver(records => {
-    if (records.some(r => r.target !== lens && !lens.contains(r.target))) rebuild();
-  });
-  observer.observe(nav, {childList:true, subtree:true, attributes:true, attributeFilter:['class','aria-current']});
-  const resize = new ResizeObserver(rebuild);
-  resize.observe(nav);
-  rebuild();
-  return {refresh:rebuild, remove() {
-    disposed = true;
-    if (frameId !== null) cancelAnimationFrame(frameId);
-    observer.disconnect(); resize.disconnect();
-    nav.removeEventListener('pointerdown',down);
-    nav.removeEventListener('pointerup',up);
-    nav.removeEventListener('pointercancel',up);
-    nav.classList.remove('ci-apple-lens');
-    lens.remove();
-  }};
+export function wantsGlassPane(el) {
+  return fullOptics() && !!el?.offsetHeight
+    && el.matches('.conversation-header,.conversation-title,.composer-field');
 }
 
-let watching = false;
+function nameSource(el, id) {
+  if (!el) return null;
+  if (!el.id) el.id = id;
+  return el;
+}
+
+// The Safari copy lives inside the glass, so a bare class selector can hit the copy first.
+function live(selector) {
+  return [...document.querySelectorAll(selector)].find(el => !el.closest('lg-layer')) || null;
+}
+
+function shown(el) {
+  if (!el?.isConnected) return false;
+  const box = el.getBoundingClientRect();
+  return box.width > 8 && box.height > 8;
+}
+
+function sourceFor(el) {
+  const conversation = el.closest?.('.conversation');
+  const messages = conversation?.querySelector('.messages') || live('.shell.show-chat .messages');
+  const page = live('.workspace .settings-page, .workspace .panel-page, .workspace');
+  const list = live('.side .chat-list') || live('.side');
+  const shell = document.querySelector('.shell');
+  const phone = !!media('(max-width: 700px)')?.matches;
+  const source = conversation || (phone && shell?.classList.contains('show-chat') && shown(messages))
+    ? nameSource(messages, 'ci-glass-messages') || conversation
+    : (el.closest?.('.rail') || el.classList?.contains('nav'))
+      ? (phone && shell?.classList.contains('show-page') ? nameSource(page, 'ci-glass-page') : null)
+        || nameSource(list, 'ci-glass-list')
+        || nameSource(page, 'ci-glass-page')
+      : nameSource(page, 'ci-glass-page')
+        || nameSource(list, 'ci-glass-list')
+        || document.body;
+  // Safari and Firefox copy this named background. Chromium bends the live page.
+  if (source?.id && document.body) document.body.dataset.glassSource = '#' + source.id;
+  return source;
+}
+
+const TAB_LOOK = {
+  type: 'tabs',
+  blur: 0.2,
+  bezel: 10,
+  depth: 22,
+  gap: 8,
+  shine: 0.7,
+  rainbow: 0.45,
+  saturate: 1.25,
+  fixedLabels: true,
+  drop: {stretch: 1, frost: 0.08, veil: 0.18, zoom: 1.12, rainbow: 0.7, grow: 0.18}
+};
+
+let watchingNav = false;
 export function installGlassNav(app) {
-  if (watching || !canMount()) return;
-  watching = true;
-  let mounted, queued = false;
-  const sync = () => {
+  if (watchingNav || !canMount()) return;
+  watchingNav = true;
+  let mounted = null, queued = false, loading = false;
+  const unmount = () => {
+    if (!mounted) return;
+    mounted.lib?.glass.remove(mounted.nav);
+    mounted.nav.classList.remove('ci-glass-nav');
+    mounted = null;
+  };
+  const shouldMount = nav => nav?.isConnected && fullOptics()
+    && !document.body.classList.contains('nav-filled')
+    && !calmMotion();
+  // Tabs.set() refreshes the bar and jumps the drop. A new page behind the bar
+  // only needs a new Safari copy, so the stretch from the previous tab can finish.
+  const retarget = (nav, lib, source) => {
+    const pane = lib.glass.get(nav)?.bar;
+    if (!pane?.set) return false;
+    pane.set({source});
+    return true;
+  };
+  const sync = async () => {
     queued = false;
     const nav = app.querySelector('.rail > .nav');
-    const enabled = nav?.isConnected && glassEnabled()
-      && !media('(forced-colors: active)')?.matches
-      && !document.body.classList.contains('nav-filled');
-    if (mounted && (!enabled || mounted.nav !== nav)) {
-      mounted.lens.remove();
-      mounted = null;
+    if (!shouldMount(nav)) { unmount(); return; }
+    const source = sourceFor(nav);
+    if (mounted?.nav === nav && nav.classList.contains('lg-tabs')) {
+      if (mounted.source !== source && retarget(nav, mounted.lib, source)) mounted.source = source;
+      return;
     }
-    if (!enabled) return;
-    if (mounted) mounted.lens.refresh();
-    else mounted = {nav, lens: mountAppleLens(nav)};
+    if (loading) return;
+    unmount();
+    loading = true;
+    const lib = await loadGlass();
+    loading = false;
+    if (!lib || !shouldMount(nav) || mounted) return;
+    if (!nav.offsetWidth || !nav.offsetHeight) { schedule(); return; }
+    nav.classList.add('ci-glass-nav');
+    try {
+      lib.glass(nav, {...TAB_LOOK, source});
+      mounted = {nav, lib, source};
+    } catch {
+      lib.glass.remove(nav);
+      nav.classList.remove('ci-glass-nav');
+    }
   };
   const schedule = () => {
     if (queued) return;
     queued = true;
     requestAnimationFrame(sync);
   };
-  new MutationObserver(schedule).observe(app, {childList: true});
+  new MutationObserver(schedule).observe(app, {childList: true, subtree: true, attributes: true, attributeFilter: ['class']});
   new MutationObserver(schedule).observe(document.body, {attributes: true, attributeFilter: ['class']});
   media('(prefers-reduced-motion: reduce)')?.addEventListener?.('change', schedule);
   media('(forced-colors: active)')?.addEventListener?.('change', schedule);
   schedule();
 }
 
-export function wantsGlassPane(el) {
-  return available() && !!el.offsetHeight && el.matches('.conversation-header,.conversation-title,.composer-field')
-    // Without live refraction the existing clear glass stays on chat surfaces.
-    && /Chrom(e|ium)\//.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)
-    && globalThis.CSS?.supports('backdrop-filter', 'url(#a)');
+const CONTROL_SEL = [
+  '#open-search', '#new-chat', '#chat-find', '#audio-call', '#video-call', '#chat-menu', '#chat-back',
+  '#composer-ai', '.composer .send', '.composer #record', '.composer #attach',
+  '.call-btn', '#accept-call', '#reject-call', '.scroll-down',
+  '[data-profile-action="call"]', '[data-profile-action="video"]', '[data-profile-action="search"]'
+].join(',');
+const SURFACE_SEL = '.ctx-menu, dialog#modal, .composer-ai-panel, .incoming';
+
+let chromeWatching = false;
+const mountedChrome = new WeakMap();
+
+function lookFor(el) {
+  if (el.matches(SURFACE_SEL)) return {type: 'panel', blur: 0.45, bezel: 12, depth: 18, shine: 0.55, rainbow: 0.25};
+  return {type: 'button', blur: 0.12, bezel: 8, depth: 16, shine: 0.68, rainbow: 0.28};
 }
+
+async function paintChrome(lib) {
+  if (!lib || !fullOptics() || calmMotion()) return;
+  sourceFor(live('.conversation .composer-field') || live('.nav'));
+  const nodes = [
+    ...document.querySelectorAll(CONTROL_SEL),
+    ...document.querySelectorAll(SURFACE_SEL)
+  ].filter(el => !el.closest('lg-layer'));
+  for (const el of nodes) {
+    if (!el.offsetHeight || mountedChrome.has(el) || lib.glass.get(el)) continue;
+    try {
+      lib.glass(el, {...lookFor(el), source: sourceFor(el)});
+      mountedChrome.set(el, lib);
+      el.classList.add('ci-millkivey');
+    } catch { /* decoration must never break the control */ }
+  }
+}
+
+function clearChrome() {
+  document.querySelectorAll('.ci-millkivey').forEach(el => {
+    mountedChrome.get(el)?.glass.remove(el);
+    mountedChrome.delete(el);
+    el.classList.remove('ci-millkivey');
+  });
+}
+
+export function installGlassChrome() {
+  if (chromeWatching || !document.body) return;
+  chromeWatching = true;
+  syncGlassQuality();
+  let queued = false;
+  const scan = () => {
+    queued = false;
+    if (!fullOptics() || calmMotion()) { clearChrome(); return; }
+    loadGlass().then(paintChrome).catch(() => {});
+  };
+  const schedule = () => {
+    if (queued) return;
+    queued = true;
+    (globalThis.requestAnimationFrame || (fn => setTimeout(fn, 16)))(scan);
+  };
+  new MutationObserver(schedule).observe(document.body, {childList: true, subtree: true});
+  new MutationObserver(schedule).observe(document.body, {attributes: true, attributeFilter: ['class']});
+  media('(prefers-reduced-motion: reduce)')?.addEventListener?.('change', () => { syncGlassQuality(); schedule(); });
+  media('(prefers-reduced-transparency: reduce)')?.addEventListener?.('change', () => { syncGlassQuality(); schedule(); });
+  media('(forced-colors: active)')?.addEventListener?.('change', () => { syncGlassQuality(); schedule(); });
+  schedule();
+}
+
+export {canSvgBackdrop};
