@@ -22,9 +22,8 @@ const fullOptics = () => glassEnabled() && glassQuality() === 'full' && canMount
   && !media('(forced-colors: active)')?.matches;
 
 export function wantsGlassPane(el) {
-  // The millkivey pane bends a live backdrop only in Chromium. On Safari the
-  // same pane clones the messages into the composer, so the field stays CSS glass.
-  return fullOptics() && canSvgBackdrop() && !!el?.offsetHeight
+  return fullOptics() && !calmMotion() && !!el?.offsetHeight
+    && (canSvgBackdrop() || !!el.closest('.conversation.has-chat-wallpaper, body.has-wallpaper .conversation'))
     && el.matches('.conversation-header,.conversation-title,.composer-field');
 }
 
@@ -75,19 +74,48 @@ function sourceFor(el) {
 
 const TAB_LOOK = {
   type: 'tabs',
-  blur: 0.2,
-  bezel: 10,
-  depth: 22,
-  gap: 8,
-  shine: 0.7,
-  rainbow: 0.16,
-  saturate: 1.25,
+  // The demo's bowl profile keeps the centre still. Only the rim bends.
+  wallpaper: true, profile: 'bowl',
+  blur: 1.8, bezel: 15, depth: 16, gap: 0,
+  shine: 0.55, rainbow: 0.09, saturate: 1.24,
   fixedLabels: true,
   drop: {
-    kind: 'loupe', persistent: true, stretch: 1.08, frost: 0.08, veil: 0.16,
-    zoom: 1.09, rainbow: 0.21, rush: 1.35, grow: 0.14, shine: 0.85
+    kind: 'loupe', persistent: true, stretch: 1.16, frost: 0.08, veil: 0.16,
+    zoom: 1.135, rainbow: 0.2, rush: 1.35, grow: 0.196, shine: 0.54
   }
 };
+
+// Paint a crop of the original CSS background with the same cover sizing.
+// Only geometry crosses into this layer. No reading or copying message rows.
+export function alignWallpaper(host, background = document.querySelector('.ambient')) {
+  if (!background || canSvgBackdrop()) return;
+  const place = () => {
+    const bg = background.getBoundingClientRect(), box = host.getBoundingClientRect();
+    for (const [key, value] of Object.entries({
+      left: bg.left - box.left, top: bg.top - box.top, width: bg.width, height: bg.height
+    })) {
+      const prop = '--ci-bg-' + key;
+      if (host.style.getPropertyValue(prop) !== value + 'px') host.style.setProperty(prop, value + 'px');
+    }
+  };
+  // Chat islands already have layout observers in clear-glass.js.
+  const rail = host.closest('.rail');
+  const observer = rail && new ResizeObserver(place);
+  observer?.observe(host);
+  observer?.observe(background);
+  // A chat moves the entire rail offscreen. Reset its origin upon return.
+  const settled = e => { if (e.target === rail && e.propertyName === 'transform') place(); };
+  rail?.addEventListener('transitionend', settled);
+  place();
+  return {
+    place,
+    release() {
+      observer?.disconnect();
+      rail?.removeEventListener('transitionend', settled);
+      for (const key of ['left', 'top', 'width', 'height']) host.style.removeProperty('--ci-bg-' + key);
+    }
+  };
+}
 
 let watchingNav = false;
 export function installGlassNav(app) {
@@ -96,6 +124,7 @@ export function installGlassNav(app) {
   let mounted = null, queued = false, loading = false;
   const unmount = () => {
     if (!mounted) return;
+    mounted.release?.();
     mounted.lib?.glass.remove(mounted.nav);
     delete mounted.nav.dataset.glass;
     mounted.nav.classList.remove('ci-glass-nav');
@@ -125,8 +154,8 @@ export function installGlassNav(app) {
     nav.dataset.glass = 'tabs';
     nav.classList.add('ci-glass-nav');
     try {
-      lib.glass(nav, canSvgBackdrop() ? {...TAB_LOOK, source} : {...TAB_LOOK});
-      mounted = {nav, lib, source};
+      lib.glass(nav, canSvgBackdrop() ? {...TAB_LOOK, source} : {...TAB_LOOK, rainbow: 0});
+      mounted = {nav, lib, source, release: alignWallpaper(nav)?.release};
     } catch {
       lib.glass.remove(nav);
       delete nav.dataset.glass;

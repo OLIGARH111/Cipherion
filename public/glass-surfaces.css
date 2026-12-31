@@ -3,6 +3,8 @@
 
 body.glass-ui .nav {
   --glass-accent: var(--accent);
+  /* The vendor caches the initial colour. Follow theme switches immediately. */
+  --lg-accent: var(--accent) !important;
 }
 body.glass-ui:not(.nav-filled) .nav:not(.lg-tabs) > button.active {
   background: color-mix(in srgb, var(--accent) 15%, transparent);
@@ -14,33 +16,54 @@ body.glass-ui .nav.lg-tabs {
   background: transparent !important;
   border-color: transparent;
   border-radius: 999px;
-  --glass-tint: color-mix(in srgb, var(--bg) 60%, transparent);
-  --glass-pill: color-mix(in srgb, var(--accent) 18%, transparent);
+  --glass-tint: color-mix(in srgb, var(--bg) 42%, transparent);
+  --glass-pill: rgb(255 255 255 / .15);
+  --ci-shadow: rgb(0 10 15 / .24);
+  --ci-ink-halo: rgb(0 12 20 / .64);
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, .16);
+  box-shadow: 0 6px 21px var(--ci-shadow), 0 1px 3px #0001;
 }
 body.glass-ui .nav.lg-tabs::before { content: none; }
 body.glass-ui .nav.lg-tabs > .lg-pane > .lg-tint {
   background: var(--glass-tint) !important;
-  -webkit-backdrop-filter: blur(5px) saturate(135%);
-  backdrop-filter: blur(5px) saturate(135%);
 }
 body.glass-ui .lg-bent {
   overflow: hidden;
   border-radius: inherit;
 }
-/* Filter the wallpaper and reflected accent in local coordinates on WebKit.
-   The live page remains visible through the translucent pane. */
-.nav.lg-tabs .ci-optical-source {
-  background-image: var(--wallpaper, none),
-    repeating-linear-gradient(117deg, transparent 0 34px, #fff5 38px, transparent 45px 82px),
-    radial-gradient(ellipse at 42% 100%, var(--accent), transparent 68%);
-  background-size: 100vw 100vh, 100vw 100%, 100vw 100%;
-  background-position: var(--ci-x) bottom;
-  opacity: .30;
+/* Use the same cover sizing and origin as .ambient. Only the small area
+   inside each displacement filter is painted. No message DOM or live text. */
+body.glass-ui .ci-optical-source { display: none; }
+body.glass-ui .ci-glass-pane .ci-optical-source,
+body.has-wallpaper .nav.lg-tabs .ci-optical-source {
+  display: block;
+  opacity: .84;
+  border-radius: 0;
 }
-body.glass-ui[data-glass-engine="safari"] .nav.lg-tabs .lg-view {
+body.glass-ui .ci-optical-source::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--ci-bg-width);
+  height: var(--ci-bg-height);
+  background-image: var(--wallpaper);
+  background-size: cover;
+  transform-origin: 0 0;
+  transform: var(--ci-sample, translate(var(--ci-pad,0px),var(--ci-pad,0px)))
+    translate(var(--ci-bg-left),var(--ci-bg-top));
+}
+body.glass-ui .ci-glass-pane .ci-optical-source::before {
+  background-image: var(--chat-wallpaper, var(--wallpaper));
+  background-position: center;
+}
+body.has-wallpaper .nav.lg-tabs .lg-drop .ci-optical-source { opacity: .68; }
+body.glass-ui[data-glass-engine="safari"] .nav.lg-tabs .lg-pane .lg-view {
+  -webkit-backdrop-filter: blur(6px) saturate(135%) !important;
+  backdrop-filter: blur(6px) saturate(135%) !important;
+}
+body.glass-ui[data-glass-engine="safari"] .nav.lg-tabs .lg-drop .lg-view {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
@@ -51,10 +74,10 @@ body.glass-ui:not(.nav-filled):not(.glass-solid) .nav:not(.lg-tabs) > button.act
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  background: linear-gradient(var(--ci-light,125deg), #fff5, transparent 34% 72%, #fff3),
-    color-mix(in srgb, var(--accent) 12%, transparent);
-  box-shadow: inset 0 1px 1px #fffd, inset 0 -1px 2px #fff8,
-    inset 2px -3px 6px #001c2230, 0 3px 7px #001b2526;
+  opacity: var(--lg-up, .65);
+  background: linear-gradient(var(--ci-light,125deg), #fff6, transparent 26% 74%, #fff4);
+  box-shadow: inset 0 1px 1px #fffd, inset 0 -1px 1px #fff9,
+    inset 2px -3px 7px #001c222b, 0 4px 11px var(--ci-shadow);
 }
 body.glass-ui.glass-full :is(.ci-millkivey,.ci-glass-pane) .lg-view {
   box-shadow: inset 0 1px 1px #ffffff57, inset 0 -1px 1px #ffffff21;
@@ -67,27 +90,11 @@ body.glass-ui[data-glass-engine="safari"] .lg-view {
   -webkit-backdrop-filter: blur(18px) saturate(170%) !important;
   backdrop-filter: blur(18px) saturate(170%) !important;
 }
-body.glass-ui[data-glass-engine="safari"] .nav.lg-tabs {
-  overflow: visible;
-}
-body.glass-ui[data-glass-engine="safari"] .nav .lg-pane,
-body.glass-ui[data-glass-engine="safari"] .nav .lg-view {
-  overflow: hidden;
-  border-radius: inherit;
-}
-body.glass-ui[data-glass-engine="safari"] .nav .lg-rest,
-body.glass-ui[data-glass-engine="safari"] .nav .lg-drop {
-  max-width: calc(100% - 8px);
-}
-body.glass-ui.light .nav.ci-glass-nav,
 body.glass-ui.light .nav.lg-tabs {
-  --glass-tint: rgb(255 255 255 / .70);
-  --glass-pill: color-mix(in srgb, var(--accent) 16%, rgb(255 255 255 / .2));
-  box-shadow: 0 8px 20px rgba(16, 50, 36, .10);
-}
-body:not(.light) .nav.lg-tabs {
-  --glass-shine: .92;
-  --glass-rim: 1.25;
+  --glass-tint: rgb(255 255 255 / .38);
+  --glass-pill: rgb(0 12 18 / .115);
+  --ci-shadow: rgb(0 12 20 / .12);
+  --ci-ink-halo: rgb(255 255 255 / .85);
 }
 .nav.lg-tabs > button::after { content: none; }
 .nav.lg-tabs > button.active svg { animation: none; }
@@ -99,16 +106,14 @@ body.glass-ui .lg-host.icon-button:not(:disabled):active {
   transform: none;
 }
 .nav.lg-tabs > button .nav-label {
-  text-shadow: 0 0 8px var(--bg), 0 1px 2px rgb(0 0 0 / .75);
+  text-shadow: 0 0 4px var(--ci-ink-halo);
+  transform-origin: 50% 0;
+  scale: var(--ci-zoom, 1);
 }
 .nav.lg-tabs > button svg {
-  filter: drop-shadow(0 0 4px var(--bg)) drop-shadow(0 1px 1px rgb(0 0 0 / .4));
-}
-body.glass-ui.light .nav.lg-tabs > button .nav-label {
-  text-shadow: 0 0 8px #fff, 0 1px 1px rgb(255 255 255 / .9);
-}
-body.glass-ui.light .nav.lg-tabs > button svg {
-  filter: drop-shadow(0 0 4px #fff) drop-shadow(0 1px 1px rgb(255 255 255 / .7));
+  filter: drop-shadow(0 0 2px var(--ci-ink-halo));
+  transform-origin: 50% 85%;
+  scale: var(--ci-zoom, 1);
 }
 body.glass-ui .cg-flow .conversation-header.lg-host,
 body.glass-ui .cg-flow .conversation-title.lg-host,
@@ -121,6 +126,7 @@ body.glass-ui .lg-host.ci-glass-pane {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
+body.glass-ui .composer .send.lg-host .lg-tint { background: var(--ci-grad) !important; }
 /* Menus and sheets carry text. The wash lives on the glass tint so the rim
    can still refract; a host blur would cover that refraction. */
 body.glass-ui .ctx-menu,
@@ -186,21 +192,21 @@ body.glass-ui.light dialog#modal.tgp-modal {
 
 /* iPhone: the composer stays one capsule. The field, placeholder and buttons
    share that capsule; nothing is cloned into it. */
-body.glass-ui[data-glass-engine="safari"] .cg-flow .composer-field,
-body.glass-ui[data-glass-engine="safari"] .cg-flow .pill-head .conversation-title,
-body.glass-ui[data-glass-engine="safari"] .cg-flow > .conversation-header {
-  background: color-mix(in srgb, var(--bg) 62%, transparent) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(170%) !important;
-  backdrop-filter: blur(20px) saturate(170%) !important;
+body.glass-ui[data-glass-engine="safari"] .cg-flow .composer-field:not(.lg-host),
+body.glass-ui[data-glass-engine="safari"] .cg-flow .pill-head .conversation-title:not(.lg-host),
+body.glass-ui[data-glass-engine="safari"] .cg-flow > .conversation-header:not(.pill-head):not(.lg-host) {
+  background: color-mix(in srgb, var(--bg) 46%, transparent) !important;
+  -webkit-backdrop-filter: blur(8px) saturate(145%) !important;
+  backdrop-filter: blur(8px) saturate(145%) !important;
   box-shadow:
     0 8px 22px rgba(0, 0, 0, .16),
     inset 1px 1px 0 rgba(255, 255, 255, .55),
     inset -1px -1px 0 rgba(255, 255, 255, .18) !important;
 }
-body.glass-ui.light[data-glass-engine="safari"] .cg-flow .composer-field,
-body.glass-ui.light[data-glass-engine="safari"] .cg-flow .pill-head .conversation-title,
-body.glass-ui.light[data-glass-engine="safari"] .cg-flow > .conversation-header {
-  background: rgb(255 255 255 / .62) !important;
+body.glass-ui.light[data-glass-engine="safari"] .cg-flow .composer-field:not(.lg-host),
+body.glass-ui.light[data-glass-engine="safari"] .cg-flow .pill-head .conversation-title:not(.lg-host),
+body.glass-ui.light[data-glass-engine="safari"] .cg-flow > .conversation-header:not(.pill-head):not(.lg-host) {
+  background: rgb(255 255 255 / .42) !important;
   box-shadow:
     0 8px 20px rgba(16, 50, 36, .10),
     inset 1px 1px 0 #fff,
@@ -218,13 +224,26 @@ body.glass-ui[data-glass-engine="safari"] .composer-field textarea {
 }
 
 @media (max-width: 700px) {
+  body.glass-ui:not(.nav-filled) .side .growth-list-cta {
+    margin-bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+  }
   body.glass-ui:not(.nav-filled) .rail {
     left: calc(18px + env(safe-area-inset-left, 0px));
     right: calc(18px + env(safe-area-inset-right, 0px));
     bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-    height: 64px;
+    height: clamp(56px, 15.6vw, 66px);
     border-radius: 999px;
   }
+  body.glass-ui .nav.lg-tabs {
+    gap: 0;
+    padding: 3px;
+  }
+  body.glass-ui .nav.lg-tabs > button {
+    gap: 2px;
+    transition: color .16s ease;
+  }
+  body.glass-ui .nav.lg-tabs > button svg { width: 23px; height: 23px; }
+  body.glass-ui .nav.lg-tabs .nav-label { font-size: 11.5px; font-weight: 600; }
   body.glass-ui:not(.nav-filled) .nav {
     border: 0;
     border-radius: 999px;

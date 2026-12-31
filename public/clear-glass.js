@@ -4,8 +4,8 @@
 // under it, like a thick lens, with a faint rainbow and a light rim on top.
 //
 // The main panes use upstream optics where the browser can refract the live page.
-// Smaller islands keep their light-weight filters; Safari keeps the clear tint.
-import {loadGlass, wantsGlassPane} from './glass-surfaces.js';
+// WebKit bends local wallpaper only, leaving messages in the original list.
+import {loadGlass, wantsGlassPane, alignWallpaper} from './glass-surfaces.js';
 import {glassQuality, refractionAllowed, applyRefraction, releaseRefraction} from './liquid-glass-core.js';
 
 const enabled = () => document.body.classList.contains('glass-ui');
@@ -20,7 +20,7 @@ function renderIsland(el) {
     if (refracts()) buildFilter(el);
     return;
   }
-  if (has) return;
+  if (has) { has.wallpaper?.place(); return; }
   const entry = {};
   panes.set(el, entry);
   loadGlass().then(lib => {
@@ -28,11 +28,14 @@ function renderIsland(el) {
     if (!lib) { if (refracts()) buildFilter(el); return; }
     entry.lib = lib;
     try {
-      const source = [...(el.closest('.conversation')?.querySelectorAll('.messages') || [])].find(node => !node.closest('lg-layer'));
+      const chat = el.closest('.conversation');
+      entry.wallpaper = alignWallpaper(el, chat);
+      const source = !entry.wallpaper && chat?.querySelector('.messages');
       lib.glass(el, {
-        type: 'panel', blur: 0.12, depth: 18, bezel: 8, shine: 0.62, rainbow: 0.15,
+        type: 'panel', profile: 'bowl', depth: 15, bezel: 10, shine: 0.58,
+        ...(entry.wallpaper ? {wallpaper: true, rainbow: 0, blur: 1.6} : {rainbow: 0.12, blur: 0.5}),
         ...(source ? {source} : {}),
-        tint: 'color-mix(in srgb, var(--bg) 28%, transparent)'
+        tint: 'color-mix(in srgb, var(--bg) 40%, transparent)'
       });
       el.classList.add('ci-glass-pane');
     } catch {
@@ -43,6 +46,7 @@ function renderIsland(el) {
 }
 
 function removePane(el) {
+  panes.get(el)?.wallpaper?.release();
   panes.get(el)?.lib?.glass.remove(el);
   panes.delete(el);
   el.classList.remove('ci-glass-pane');
@@ -115,6 +119,7 @@ export function mountClearGlass(conversation) {
   for (const el of conversation.querySelectorAll(':scope>.conversation-header,:scope>#chat-find-bar,:scope>#pinned-bar,:scope>.composer-wrap')) ro?.observe(el);
   ro?.observe(conversation);
   const glassToggle = new MutationObserver(queue);
+  glassToggle.observe(conversation, {attributes: true, attributeFilter: ['class']});
   glassToggle.observe(document.body, {attributes: true, attributeFilter: ['class']});
   const motion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const contrast = globalThis.matchMedia?.('(forced-colors: active)');

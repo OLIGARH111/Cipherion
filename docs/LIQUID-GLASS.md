@@ -30,21 +30,25 @@ loaded only in the full tier. MIT and Apache 2.0 notices are in
 Chromium bends the live page. WebKit and Firefox can parse a URL in
 backdrop-filter without applying that displacement to the live page.
 The vendor and the app both restrict that path to Chromium. In copy mode
-sourceOf returns null even when an ancestor sets data-glass-source. The
-tab loupe applies boxLoupe through an SVG filter to a small local surface
-using the wallpaper, accent and highlights. Scrolling DOM content contributes
-through the translucent bar. Its actual pixels cannot be refracted here.
+`sourceOf` returns null even when an ancestor sets `data-glass-source`.
+The bar uses the bowl displacement map. The loupe uses a separate ring map.
+Both use a clipped CSS wallpaper as input on WebKit and Firefox. Its size
+and offset come from the background box. Inverse scaling compensates for
+the spring so the image follows the lens centre without stretching twice.
+The chat title and composer use the centred cover image of the conversation.
+Without wallpaper these engines show frost, tint and highlights. Scrolling
+DOM pixels can show through the tint but are not displaced on those engines.
 
-The loupe keeps 72% optical strength at rest. The spring still settles at
-zero lift and stops requesting frames. Fixed labels keep the original
-buttons visible without a second layer of icons. The copy path omits
-chromatic separation to limit the cost of software rendering.
+The loupe keeps 35% optical strength at rest. The spring still settles at
+zero lift and stops requesting frames. While pressed, a proximity weight
+scales the original icon and label up to 1.135× without changing hit targets.
+The copy path omits chromatic separation to limit software rendering cost.
+Only the persistent drop can advance by up to 180 ms on a delayed frame.
 
 ## What differs on iPhone Safari
 
-- The tab drop still stretches, travels and can be dragged. It is measured
-  against the tab buttons and stays inside the bar, including above the
-  home indicator.
+- The tab drop stretches and travels with the finger. At rest it fits the
+  button. While pressed it expands past the bar rim above the safe area.
 - The composer stays one capsule: placeholder, draft and buttons share it.
 - Lite mode, reduced motion and reduced transparency use the same frost or
   the solid fallback, without a page copy.
