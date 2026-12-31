@@ -139,7 +139,7 @@ function shell(){const me=avatar(state.user.name,state.user.avatar);app.innerHTM
   bindNav();
   syncGlassQuality(state.settings);installGlassNav(app);mountMiniPlayer();
   // Hold any menu item (right-click on a computer) to choose and reorder the sections.
-  {const nav=$('.nav'),open=()=>{if(!$('#modal').open)guard(()=>navSettingsDialog(state,saveSettings))();};longPress(nav,'[data-tab]',open,500);nav.addEventListener('contextmenu',e=>{if(e.target.closest('[data-tab]')){e.preventDefault();open();}});}
+  {const nav=$('.nav'),open=()=>{if(!$('#modal').open)guard(()=>navSettingsDialog(state,saveSettings))();};longPress(nav,'[data-tab]',open,500,5);nav.addEventListener('contextmenu',e=>{if(e.target.closest('[data-tab]')){e.preventDefault();open();}});}
   document.querySelectorAll('.account').forEach(el=>el.onclick=()=>mainMenu(el));$('#new-chat').onclick=()=>newChat();$('#chat-search').oninput=searchInput;
   $('#open-search').onclick=()=>openSearch();$('#close-search').onclick=()=>closeSearch();
   $('#chat-search').onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(e.target.value){e.target.value='';searchInput();}else closeSearch();}else if(e.key==='Enter'){e.preventDefault();$('.chat-list [data-chat]')?.click();}};

@@ -9,7 +9,8 @@ export const loadGlass = () => {
   if (glassQuality() !== 'full') return Promise.resolve(null);
   // The app bundle starts from a blob URL, which cannot resolve a root-relative import.
   // document.baseURI stays the page, so the vendor loads from this origin.
-  const href = new URL('liquid-glass-vendor.js', document.baseURI).href;
+  const boot = document.querySelector('script[src^="/v/"][src$="/boot.js"]');
+  const href = new URL('liquid-glass-vendor.js', boot?.src || document.baseURI).href;
   return modulePromise ??= import(href).catch(() => null);
 };
 export {glassEnabled, syncGlassQuality, glassQuality};
@@ -45,6 +46,10 @@ function shown(el) {
 }
 
 function sourceFor(el) {
+  if (!canSvgBackdrop() || !el) {
+    delete document.body.dataset.glassSource;
+    return null;
+  }
   const conversation = el.closest?.('.conversation');
   const messages = conversation?.querySelector('.messages') || live('.shell.show-chat .messages');
   const page = live('.workspace .settings-page, .workspace .panel-page, .workspace');
@@ -62,10 +67,10 @@ function sourceFor(el) {
         || document.body;
   // Chromium bends the live page. Safari frosts it and must not be given a copy.
   if (document.body) {
-    if (canSvgBackdrop() && source?.id) document.body.dataset.glassSource = '#' + source.id;
+    if (source?.id) document.body.dataset.glassSource = '#' + source.id;
     else delete document.body.dataset.glassSource;
   }
-  return canSvgBackdrop() ? source : null;
+  return source;
 }
 
 const TAB_LOOK = {
@@ -75,10 +80,13 @@ const TAB_LOOK = {
   depth: 22,
   gap: 8,
   shine: 0.7,
-  rainbow: 0.45,
+  rainbow: 0.16,
   saturate: 1.25,
   fixedLabels: true,
-  drop: {stretch: 1, frost: 0.08, veil: 0.18, zoom: 1.12, rainbow: 0.7, grow: 0.18}
+  drop: {
+    kind: 'loupe', persistent: true, stretch: 1.08, frost: 0.08, veil: 0.16,
+    zoom: 1.09, rainbow: 0.21, rush: 1.35, grow: 0.14, shine: 0.85
+  }
 };
 
 let watchingNav = false;
@@ -89,6 +97,7 @@ export function installGlassNav(app) {
   const unmount = () => {
     if (!mounted) return;
     mounted.lib?.glass.remove(mounted.nav);
+    delete mounted.nav.dataset.glass;
     mounted.nav.classList.remove('ci-glass-nav');
     mounted = null;
   };
@@ -112,13 +121,15 @@ export function installGlassNav(app) {
     const lib = await loadGlass();
     loading = false;
     if (!lib || !shouldMount(nav) || mounted) return;
-    if (!nav.offsetWidth || !nav.offsetHeight) { schedule(); return; }
+    if (!nav.offsetWidth || !nav.offsetHeight) return;
+    nav.dataset.glass = 'tabs';
     nav.classList.add('ci-glass-nav');
     try {
       lib.glass(nav, canSvgBackdrop() ? {...TAB_LOOK, source} : {...TAB_LOOK});
       mounted = {nav, lib, source};
     } catch {
       lib.glass.remove(nav);
+      delete nav.dataset.glass;
       nav.classList.remove('ci-glass-nav');
     }
   };
@@ -129,6 +140,7 @@ export function installGlassNav(app) {
   };
   new MutationObserver(schedule).observe(app, {childList: true, subtree: true, attributes: true, attributeFilter: ['class']});
   new MutationObserver(schedule).observe(document.body, {attributes: true, attributeFilter: ['class']});
+  window.addEventListener('resize', schedule);
   media('(prefers-reduced-motion: reduce)')?.addEventListener?.('change', schedule);
   media('(forced-colors: active)')?.addEventListener?.('change', schedule);
   schedule();
@@ -143,11 +155,11 @@ const CONTROL_SEL = [
 const SURFACE_SEL = '.ctx-menu, dialog#modal, .composer-ai-panel, .incoming';
 
 let chromeWatching = false;
-const mountedChrome = new WeakMap();
+const mountedChrome = new Map();
 
 function lookFor(el) {
-  if (el.matches(SURFACE_SEL)) return {type: 'panel', blur: 0.45, bezel: 12, depth: 18, shine: 0.55, rainbow: 0.25};
-  return {type: 'button', blur: 0.12, bezel: 8, depth: 16, shine: 0.68, rainbow: 0.28};
+  if (el.matches(SURFACE_SEL)) return {type: 'panel', blur: 0.45, bezel: 12, depth: 18, shine: 0.55, rainbow: 0.12};
+  return {type: 'button', blur: 0.12, bezel: 8, depth: 16, shine: 0.68, rainbow: 0.14};
 }
 
 async function paintChrome(lib) {
@@ -167,12 +179,13 @@ async function paintChrome(lib) {
   }
 }
 
-function clearChrome() {
-  document.querySelectorAll('.ci-millkivey').forEach(el => {
-    mountedChrome.get(el)?.glass.remove(el);
+function clearChrome(all) {
+  for (const [el, lib] of mountedChrome) {
+    if (!all && el.isConnected) continue;
+    lib.glass.remove(el);
     mountedChrome.delete(el);
     el.classList.remove('ci-millkivey');
-  });
+  }
 }
 
 export function installGlassChrome() {
@@ -182,7 +195,9 @@ export function installGlassChrome() {
   let queued = false;
   const scan = () => {
     queued = false;
-    if (!fullOptics() || calmMotion()) { clearChrome(); return; }
+    const disabled = !fullOptics() || calmMotion();
+    clearChrome(disabled);
+    if (disabled) return;
     loadGlass().then(paintChrome).catch(() => {});
   };
   const schedule = () => {
@@ -190,8 +205,11 @@ export function installGlassChrome() {
     queued = true;
     (globalThis.requestAnimationFrame || (fn => setTimeout(fn, 16)))(scan);
   };
-  new MutationObserver(schedule).observe(document.body, {childList: true, subtree: true});
+  new MutationObserver(records => {
+    if (records.some(r => !r.target.closest?.('lg-layer,svg'))) schedule();
+  }).observe(document.body, {childList: true, subtree: true});
   new MutationObserver(schedule).observe(document.body, {attributes: true, attributeFilter: ['class']});
+  window.addEventListener('resize', schedule);
   media('(prefers-reduced-motion: reduce)')?.addEventListener?.('change', () => { syncGlassQuality(); schedule(); });
   media('(prefers-reduced-transparency: reduce)')?.addEventListener?.('change', () => { syncGlassQuality(); schedule(); });
   media('(forced-colors: active)')?.addEventListener?.('change', () => { syncGlassQuality(); schedule(); });

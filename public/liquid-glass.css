@@ -15,7 +15,7 @@ input.lg-hot{transition:none!important}
   transform:translateX(var(--kx)) scale(var(--ks),var(--ky));
   background:
     radial-gradient(circle at 32% 28%,rgba(255,255,255,var(--flash)),transparent 60%),
-    linear-gradient(180deg,#fff,rgba(255,255,255,.62));
+    linear-gradient(138deg,#fff 5%,rgba(255,255,255,.68) 52%,rgba(255,255,255,.92));
   -webkit-backdrop-filter:blur(8px) saturate(1.6);
   backdrop-filter:blur(8px) saturate(1.6);
   box-shadow:inset 0 1px 0 #fff,inset 0 -5px 8px rgba(255,255,255,.35),0 2px 6px rgba(0,0,0,.22);

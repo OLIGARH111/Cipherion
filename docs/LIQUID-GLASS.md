@@ -27,17 +27,21 @@ dragged, and springs into place. The library is served from this origin and
 loaded only in the full tier. MIT and Apache 2.0 notices are in
 `public/liquid-glass-license.txt`.
 
-Chromium bends the live page under the glass. Safari and Firefox cannot put
-an SVG filter in `backdrop-filter`. Cipherion does not clone the page into
-the glass there: a copy goes stale as soon as the list scrolls, and the old
-text shows through the bar and the composer. Those browsers frost the live
-backdrop instead, with blur, saturation and the same rim. A PWA uses that
-frosted path.
+Chromium bends the live page. WebKit and Firefox can parse a URL in
+backdrop-filter without applying that displacement to the live page.
+The vendor and the app both restrict that path to Chromium. In copy mode
+sourceOf returns null even when an ancestor sets data-glass-source. The
+tab loupe applies boxLoupe through an SVG filter to a small local surface
+using the wallpaper, accent and highlights. Scrolling DOM content contributes
+through the translucent bar. Its actual pixels cannot be refracted here.
+
+The loupe keeps 72% optical strength at rest. The spring still settles at
+zero lift and stops requesting frames. Fixed labels keep the original
+buttons visible without a second layer of icons. The copy path omits
+chromatic separation to limit the cost of software rendering.
 
 ## What differs on iPhone Safari
 
-- The glass is frosted. It does not refract, and it does not keep a copy of
-  the chat list, the open page, or the messages.
 - The tab drop still stretches, travels and can be dragged. It is measured
   against the tab buttons and stays inside the bar, including above the
   home indicator.
@@ -71,7 +75,7 @@ frosted path.
 - `public/glass-surfaces.js` / `.css` — navigation lens and control chrome
 - `public/clear-glass.js` / `.css` — chat islands and message flow
 - `public/liquid-glass.js` — switch and slider knobs
-- `public/liquid-glass-vendor.js` — millkivey/liquid-glass 1.4.1, with two local
-  changes: a resize or theme refresh re-aims the tab drop while it is travelling
-  and does not jump it to the destination, and Safari does not clone the page
-  into the glass
+- `public/liquid-glass-vendor.js` — millkivey/liquid-glass 1.4.1
+  ([upstream](https://github.com/millkivey/liquid-glass/tree/b707f7e5c877f9b871b76874a35d83ed52630fe9)).
+  Local patches cover fixed labels, resize handling, source isolation,
+  persistent loupe strength and the single-pass wallpaper filter.

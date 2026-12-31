@@ -19,7 +19,7 @@ export function canBackdrop() {
 
 // Chromium can put an SVG filter in backdrop-filter. Safari cannot.
 export function canSvgBackdrop() {
-  try { return !!globalThis.CSS?.supports?.('backdrop-filter', 'url(#lg-refract)'); }
+  try { return /Chrom(e|ium)\//.test(navigator.userAgent) && !!globalThis.CSS?.supports?.('backdrop-filter', 'url(#lg-refract)'); }
   catch { return false; }
 }
 
