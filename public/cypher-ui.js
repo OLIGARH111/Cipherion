@@ -65,13 +65,39 @@ export async function cypherPage(state,save,openChat,{aiSettings,cypherDesktop})
     return {chat,pc};
   }
   const split=splitHistory(history);
-  const messages=split.chat.map(m=>({role:m.role,text:m.body}));
+  let thread=crypto.randomUUID(),messages=[],switching=false;
+  function switchChat(id=crypto.randomUUID(),rows=[]){
+    stop();
+    for(const f of [...attachments,...messages.flatMap(m=>m.files||[])])if(f.url)URL.revokeObjectURL(f.url);
+    attachments=[];
+    thread=id;
+    messages=rows.map(m=>({role:m.role,text:m.body}));
+    render();
+  }
+  async function showChats(){
+    const items=await api('/ai/threads');
+    if(!root.isConnected||view!=='chat')return;
+    const dialog=modal(tr('Мои чаты'),items.length?items.map(item=>
+      `<button class="btn cy-thread" type="button" data-thread="${esc(item.thread)}" aria-current="${thread===item.thread}">
+        <span>${esc(item.thread==='legacy'?tr('Прежняя переписка'):item.title)}</span>
+        <small>${esc(new Date(item.updated).toLocaleString())}</small></button>`).join(''):tx`<p>Здесь появятся ваши разговоры с Cypher.</p>`);
+    dialog.querySelectorAll('[data-thread]').forEach(button=>button.onclick=guard(async()=>{
+      if(switching||controller||voice)return;
+      const id=button.dataset.thread;
+      if(id===thread){dialog.close();return;}
+      switching=true;
+      try{
+        const rows=await api('/ai/threads/'+id);
+        if(dialog.open&&button.isConnected&&root.isConnected){dialog.close();switchChat(id,rows);}
+      }finally{switching=false;}
+    }));
+  }
   const pcLog=split.pc;
   const pcText=row=>String(row?.body||'').replace(/^💻 [^:]+:\s*/,'');
   const bubble=m=>`<article class="cy-msg ${m.role==='user'?'user':'assistant'}"><small>${m.role==='user'?esc(m.label||tr('Вы')):esc(m.label||name)}${m.voice?' · 🎙':''}</small>${m.files?.length?`<div class="cy-msg-media">${m.files.map(f=>f.url?`<img src="${esc(f.url)}" alt="${esc(f.name)}">`:`<span class="cy-msg-doc">📄 ${esc(f.name)}</span>`).join('')}</div>`:''}<div class="cy-msg-text">${esc(m.text)}</div></article>`;
   // opts.voice: the question came from voice mode; opts.onDelta gets the answer as it streams. Returns the answer.
   async function ask(text,context,opts={}){
-    if((!text&&!attachments.length)||controller)return '';
+    if((!text&&!attachments.length)||controller||switching)return '';
     const pc=context?.startsWith('pc:')?links.find(l=>'pc:'+l.id===context):null;
     if(pc){pcTarget=pc.id;view='pc';render();await command(text);return;}
     if(!config.configured){view='chat';render();return;}
@@ -84,7 +110,7 @@ export async function cypherPage(state,save,openChat,{aiSettings,cypherDesktop})
     controller=new AbortController();setStatus('thinking');
     try{
       if(context&&!confirm(tr('Передать разрешённые сообщения выбранного чата AI-провайдеру для этого запроса?')))throw Object.assign(new Error(tr('Запрос отменён')),{name:'AbortError'});
-      const r=await accountFetch('/api/ai/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,chat:context||undefined,media:sent.length?sent.map(f=>f.id):undefined}),signal:controller.signal});
+      const r=await accountFetch('/api/ai/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({thread,text,chat:context||undefined,media:sent.length?sent.map(f=>f.id):undefined}),signal:controller.signal});
       if(!r.ok)throw new Error((await r.json()).error);const reader=r.body.getReader(),decoder=new TextDecoder();let buffer='',done=false;
       while(true){const part=await reader.read();if(part.done)break;buffer+=decoder.decode(part.value,{stream:true});let index;
         while((index=buffer.indexOf('\n\n'))>=0){const block=buffer.slice(0,index);buffer=buffer.slice(index+2);const line=block.split('\n').find(l=>l.startsWith('data:'));if(!line)continue;
@@ -102,7 +128,7 @@ export async function cypherPage(state,save,openChat,{aiSettings,cypherDesktop})
   // ---- attachments: photos of a task, PDFs and text files go with the next question ---------------
   function pickFiles(capture){const input=document.createElement('input');input.type='file';input.multiple=true;input.accept='image/*,application/pdf,text/plain';if(capture)input.capture='environment';input.onchange=()=>addFiles([...input.files]);input.click();}
   async function addFiles(files){
-    const note=q('.cy-file');
+    const target=thread,note=q('.cy-file');
     for(const file of files){
       if(attachments.length>=4){toast(tr('Можно прикрепить до 4 файлов'));break;}
       const image=/^image\//.test(imageType(file)||file.type),type=file.type;
@@ -110,6 +136,7 @@ export async function cypherPage(state,save,openChat,{aiSettings,cypherDesktop})
       try{
         if(note)note.textContent=image?tr('Загружаю фото…'):tr('Загружаю файл…');
         const ready=image?await preparePhoto(file):file,media=await upload(ready);
+        if(thread!==target)return;
         attachments.push({id:media.id,name:file.name||media.name||tr('Фото'),type:ready.type,url:image?URL.createObjectURL(ready):''});
       }catch(error){toast(error.message||tr('Не удалось загрузить файл'));}
     }
@@ -232,7 +259,7 @@ export async function cypherPage(state,save,openChat,{aiSettings,cypherDesktop})
   }
   function chatView(){
     if(!config.configured)return tr(tx`<section class="cy-page"><h1>Чат</h1><p class="cy-sub">Модель не подключена.</p><button type="button" class="btn btn-primary" data-go="pc">К компьютеру</button></section>`);
-    return tx`<section class="cy-chat"><div class="cy-chat-head"><div><h2>Чат</h2><small>${esc(name)} отвечает на вопросы. Команды компьютера — во вкладке «Управление ПК».</small></div><div class="cy-row">${contextSelect()}<button type="button" class="btn" data-clear>Очистить</button></div></div>
+    return tx`<section class="cy-chat"><div class="cy-chat-head"><div><h2>Чат</h2><small>${esc(name)} отвечает на вопросы. Команды компьютера — во вкладке «Управление ПК».</small></div><div class="cy-row"><button type="button" class="btn btn-primary" data-new>+ Новый чат</button><button type="button" class="btn" data-threads>Мои чаты</button><button type="button" class="btn" data-clear>Удалить</button>${contextSelect()}</div></div>
       <div class="cy-messages" aria-live="polite">${messages.length?messages.map(bubble).join(''):tx`<div class="cy-empty"><canvas class="cy-orb cy-orb-small"></canvas><p>Начните разговор. ${esc(name)} запоминает историю этого чата.</p><div class="cy-tips"><button type="button" class="btn" data-attach>${svg('camera',16)} Фото задания — решу</button><button type="button" class="btn" data-voice>${svg('wave',16)} Поговорить голосом</button></div></div>`}</div>
       <div class="cy-attach-row" hidden></div>
       <form class="cy-composer holo holo-edge"><button type="button" class="cy-icon-btn" data-attach title="Прикрепить фото или файл" aria-label="Прикрепить фото или файл">${svg('clip')}</button><textarea name="text" rows="1" maxlength="8000" placeholder="Сообщение…"></textarea><button type="button" class="cy-icon-btn" data-mic title="Диктовка" aria-label="Диктовка">${svg('mic')}</button><button type="button" class="cy-icon-btn cy-voice-btn" data-voice title="Голосовой режим: разговор с ${esc(name)}" aria-label="Голосовой режим">${svg('wave')}</button><button class="cy-icon-btn cy-send" title="Отправить" aria-label="Отправить">${svg('up')}</button></form><small class="cy-file"></small></section>`;
@@ -292,13 +319,21 @@ export async function cypherPage(state,save,openChat,{aiSettings,cypherDesktop})
       if(pcTarget&&sessionStorage.getItem('cypher-context')?.startsWith('pc:'))context.value=sessionStorage.getItem('cypher-context');
       context.onchange=()=>{sessionStorage.setItem('cypher-context',context.value);area.placeholder=context.value.startsWith('pc:')?tr('Команда для компьютера…'):tr('Сообщение…');};context.onchange();
       area.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();composer.requestSubmit();}};area.oninput=()=>{area.style.height='auto';area.style.height=Math.min(area.scrollHeight,160)+'px';};
-      composer.onsubmit=guard(async e=>{e.preventDefault();const text=area.value.trim();area.value='';area.oninput();await ask(text,context.value);});
+      composer.onsubmit=guard(async e=>{e.preventDefault();if(controller||switching)return;const text=area.value.trim();area.value='';area.oninput();await ask(text,context.value);});
       area.addEventListener('paste',e=>{const files=[...(e.clipboardData?.files||[])];if(files.length){e.preventDefault();addFiles(files);}});
       const chat=q('.cy-chat');chat.addEventListener('dragover',e=>{if([...(e.dataTransfer?.types||[])].includes('Files')){e.preventDefault();chat.classList.add('cy-drop');}});
       chat.addEventListener('dragleave',e=>{if(!chat.contains(e.relatedTarget))chat.classList.remove('cy-drop');});
       chat.addEventListener('drop',e=>{e.preventDefault();chat.classList.remove('cy-drop');addFiles([...(e.dataTransfer?.files||[])]);});
       drawAttachments();
-      q('[data-clear]').onclick=guard(async()=>{if(!confirm(tr('Очистить историю чата с ')+name+'?'))return;await api('/ai/history','DELETE');messages.length=0;render();});
+      const busy=()=>{if(controller||voice||switching){toast(tr('Сначала завершите текущий запрос'));return true;}return false;};
+      q('[data-new]').onclick=()=>{if(!busy())switchChat();};
+      q('[data-threads]').onclick=guard(async()=>{if(!busy())await showChats();});
+      q('[data-clear]').onclick=guard(async()=>{
+        if(busy()||!messages.length||!confirm(tr('Удалить этот чат?')))return;
+        switching=true;
+        try{await api('/ai/threads/'+thread,'DELETE',{});switchChat();}
+        finally{switching=false;}
+      });
       const list=q('.cy-messages');list.scrollTop=list.scrollHeight;}
     root.querySelectorAll('[data-mic]').forEach(b=>b.onclick=()=>listen(b.closest('form').elements.text));
     root.querySelectorAll('[data-attach]').forEach(b=>b.onclick=()=>pickFiles());

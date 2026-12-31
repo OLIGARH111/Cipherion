@@ -73,3 +73,31 @@ test('AI section serves the verified Cypher release and Cypher answers through C
   await (await fetch(base+'/api/ai/chat',{method:'POST',headers:{Cookie:a.cookie,'Content-Type':'application/json'},body:JSON.stringify({text:'Привет'})})).text();
   assert.match(received[0].data.messages[0].content,/You are Cipherion AI/);
 });
+
+test('Cypher threads isolate context, history and deletion per account',async()=>{
+  const a=await account('thread_alice'),b=await account('thread_bob');
+  const chat=(await req('/chats',a.cookie,'POST',{users:[b.data.user.id]})).data;
+  await req('/me',a.cookie,'PATCH',{settings:{ai:{enabled:true,direct:true,chatIds:[chat.id]}}});
+  const first=crypto.randomUUID(),second=crypto.randomUUID();
+  async function send(thread,text){
+    received=[];
+    const r=await fetch(base+'/api/ai/chat',{method:'POST',headers:{Cookie:a.cookie,'Content-Type':'application/json'},body:JSON.stringify({thread,text})});
+    assert.match(await r.text(),/event: done/);
+    return received[0].data.messages.filter(m=>m.role==='user').map(m=>m.content);
+  }
+  await send(undefined,'Старый вопрос');
+  assert.deepEqual(await send(first,'Первый'),['Первый']);
+  assert.deepEqual(await send(second,'Второй'),['Второй']);
+  assert.deepEqual(await send(first,'Уточнение'),['Первый','Уточнение']);
+  const list=(await req('/ai/threads',a.cookie)).data;
+  assert.deepEqual(list.map(t=>t.thread),[first,second,'legacy']);
+  assert.equal(list[0].title,'Первый');
+  const path='/ai/threads/'+first;
+  assert.deepEqual((await req(path,b.cookie)).data,[]);
+  await req(path,b.cookie,'DELETE',{});
+  assert.equal((await req(path,a.cookie)).data.length,4);
+  await req(path,a.cookie,'DELETE',{});
+  assert.deepEqual((await req(path,a.cookie)).data,[]);
+  assert.equal((await req('/ai/threads/'+second,a.cookie)).data.length,2);
+  assert.equal((await req('/ai/history',a.cookie)).data.length,2);
+});

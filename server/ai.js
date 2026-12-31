@@ -14,6 +14,10 @@ export function createAI({db,one,all,run,fail,now,id,rate,membership,family,vip,
     CREATE TABLE IF NOT EXISTS ai_memory(id TEXT PRIMARY KEY,user_id TEXT REFERENCES users(id),body TEXT,created INTEGER);
     CREATE TABLE IF NOT EXISTS ai_usage(user_id TEXT,day TEXT,n INTEGER,PRIMARY KEY(user_id,day));`);
   if(!all('PRAGMA table_info(ai_history)').some(c=>c.name==='scope'))db.exec("ALTER TABLE ai_history ADD COLUMN scope TEXT DEFAULT ''");
+  if(!all('PRAGMA table_info(ai_history)').some(c=>c.name==='thread'))
+    db.exec("ALTER TABLE ai_history ADD COLUMN thread TEXT NOT NULL DEFAULT 'legacy'");
+  db.exec('CREATE INDEX IF NOT EXISTS ai_history_thread ON ai_history(user_id,thread,created)');
+  const validThread=value=>typeof value==='string'&&/^(legacy|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/.test(value);
   if(!all('PRAGMA table_info(ai_memory)').some(c=>c.name==='used'))db.exec('ALTER TABLE ai_memory ADD COLUMN used INTEGER DEFAULT 0');
   const base=()=>process.env.AI_BASE_URL||'https://api.openai.com/v1';
   const models=()=> (process.env.AI_MODELS||process.env.AI_MODEL||'gpt-4.1-mini').split(',').map(s=>s.trim());
@@ -85,7 +89,28 @@ export function createAI({db,one,all,run,fail,now,id,rate,membership,family,vip,
     }
     // The signed Cypher for Windows release; fetched from the public update channel, never from user input.
     if(path==='/api/ai/cypher'&&req.method==='GET'){const {release,error}=await cypherRelease.get();json({release,error});return true;}
-    if(path==='/api/ai/history'&&req.method==='GET'){json(all("SELECT id,role,body,created,COALESCE(scope,'') scope FROM ai_history WHERE user_id=? ORDER BY created DESC LIMIT 100",user.id).reverse());return true;}
+    if(path==='/api/ai/threads'&&req.method==='GET'){
+      json(all(`WITH titles AS (
+        SELECT thread,substr(body,1,72) title,ROW_NUMBER() OVER(PARTITION BY thread ORDER BY created,id) pos,
+          MAX(created) OVER(PARTITION BY thread) updated
+        FROM ai_history WHERE user_id=? AND role='user' AND COALESCE(scope,'')!='pc'
+      ) SELECT thread,title,updated FROM titles WHERE pos=1 ORDER BY updated DESC`,user.id));
+      return true;
+    }
+    if(path.startsWith('/api/ai/threads/')){
+      const thread=path.slice('/api/ai/threads/'.length);
+      if(!validThread(thread))fail(400,'Некорректный чат');
+      const filter="WHERE user_id=? AND thread=? AND COALESCE(scope,'')!='pc'";
+      if(req.method==='GET'){
+        json(all(`SELECT role,body FROM ai_history ${filter} ORDER BY created,id`,user.id,thread));
+        return true;
+      }
+      if(req.method==='DELETE'){
+        run(`DELETE FROM ai_history ${filter}`,user.id,thread);
+        json({ok:true});return true;
+      }
+    }
+    if(path==='/api/ai/history'&&req.method==='GET'){json(all("SELECT id,role,body,created,COALESCE(scope,'') scope FROM ai_history WHERE user_id=? AND thread='legacy' ORDER BY created DESC LIMIT 100",user.id).reverse());return true;}
     if(path==='/api/ai/history'&&req.method==='DELETE'){run("DELETE FROM ai_history WHERE user_id=? AND COALESCE(scope,'')!='pc'",user.id);json({ok:true});return true;}
     if(path==='/api/ai/memory'){
       if(req.method==='GET')json(all('SELECT id,body,created,COALESCE(used,0) used FROM ai_memory WHERE user_id=? ORDER BY created DESC',user.id));
@@ -136,8 +161,10 @@ export function createAI({db,one,all,run,fail,now,id,rate,membership,family,vip,
     const text=String(b.text||'').trim()||(mediaIds.length?'Посмотри на вложение. Если на нём задание — реши его по шагам и дай ответ.':'');if(!text||text.length>8000)fail(400,'Вопрос должен содержать 1–8000 символов');
     let model=models().includes(s.model)&&(vip.active(user.id)||s.model===models()[0])?s.model:models()[0];
     const chats=(Array.isArray(s.chatIds)?s.chatIds:[]).slice(0,100).flatMap(key=>{try{const c=permitted(user.id,key);return[{id:c.id,title:c.title,kind:c.kind}];}catch{return[];}});
+    const thread=b.thread===undefined?'legacy':b.thread;
+    if(!validThread(thread))fail(400,'Некорректный чат');
     const scope=JSON.stringify({chats:chats.map(c=>c.id).sort(),permissions:s});
-    const input=all('SELECT role,body FROM ai_history WHERE user_id=? AND scope=? ORDER BY created DESC LIMIT 12',user.id,scope).reverse().map(m=>({role:m.role,content:m.body}));
+    const input=all('SELECT role,body FROM ai_history WHERE user_id=? AND thread=? AND scope=? ORDER BY created DESC LIMIT 12',user.id,thread,scope).reverse().map(m=>({role:m.role,content:m.body}));
     // History is only the user's direct AI dialogue; imported chat context is never persisted into user turns.
     // After permissions change, old model answers may contain quoted data, so do not replay them automatically.
     input.push({role:'user',content:text});const questionAt=input.length-1;
@@ -181,7 +208,11 @@ export function createAI({db,one,all,run,fail,now,id,rate,membership,family,vip,
       }}finally{clearInterval(ping);}
       if(!completed)fail(502,'Достигнут лимит инструментов AI');
       if(controller.signal.aborted)fail(409,'Запрос отменён');
-      run('INSERT INTO ai_history VALUES(?,?,?,?,?,?)',id(),user.id,'user',(parts.length?'📎 ':'')+text,now(),scope);run('INSERT INTO ai_history VALUES(?,?,?,?,?,?)',id(),user.id,'assistant',answer,now()+1,scope);
+      const created=now();
+      run(`INSERT INTO ai_history(id,user_id,role,body,created,scope,thread)
+           VALUES(?,?,?,?,?,?,?),(?,?,?,?,?,?,?)`,
+          id(),user.id,'user',(parts.length?'📎 ':'')+text,created,scope,thread,
+          id(),user.id,'assistant',answer,created+1,scope,thread);
       if(memoryRows.length&&answer){const hay=answer.toLowerCase();for(const m of memoryRows){const needle=String(m.body||'').trim().toLowerCase();if(needle.length>=8&&hay.includes(needle))run('UPDATE ai_memory SET used=? WHERE id=? AND user_id=?',now(),m.id,user.id);}}
       send('done',{});
     }catch(error){send('error',{error:error.status?error.message:'AI временно недоступен. Проверьте подключение и повторите запрос.'});}finally{clearTimeout(timeout);active.get(user.id)?.delete(controller);if(!active.get(user.id)?.size)active.delete(user.id);res.end();}return true;
