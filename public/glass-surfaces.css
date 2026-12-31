@@ -3,15 +3,6 @@
 
 body.glass-ui .nav {
   --glass-accent: var(--accent);
-  --glass-blur: 0.2;
-  --glass-bezel: 10;
-  --glass-depth: 22;
-  --glass-shine: .7;
-  --glass-rainbow: .45;
-  --glass-drop-stretch: 1;
-  --glass-drop-frost: .08;
-  --glass-drop-veil: .18;
-  --glass-drop-zoom: 1.12;
 }
 body.glass-ui:not(.nav-filled) .nav:not(.lg-tabs) > button.active {
   background: color-mix(in srgb, var(--accent) 15%, transparent);
@@ -23,20 +14,52 @@ body.glass-ui .nav.lg-tabs {
   background: transparent !important;
   border-color: transparent;
   border-radius: 999px;
-  --glass-tint: color-mix(in srgb, var(--bg) 46%, transparent);
-  --glass-pill: color-mix(in srgb, var(--accent) 34%, transparent);
+  --glass-tint: color-mix(in srgb, var(--bg) 60%, transparent);
+  --glass-pill: color-mix(in srgb, var(--accent) 18%, transparent);
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
   box-shadow: 0 8px 22px rgba(0, 0, 0, .16);
 }
 body.glass-ui .nav.lg-tabs::before { content: none; }
+body.glass-ui .nav.lg-tabs > .lg-pane > .lg-tint {
+  background: var(--glass-tint) !important;
+  -webkit-backdrop-filter: blur(5px) saturate(135%);
+  backdrop-filter: blur(5px) saturate(135%);
+}
 body.glass-ui .lg-bent {
   overflow: hidden;
   border-radius: inherit;
 }
-/* Safari cannot bend the live page. Frost the pane, keep the rim, and never
-   show a cloned page inside the glass. */
-body.glass-ui[data-glass-engine="safari"] .lg-bent,
+/* Filter the wallpaper and reflected accent in local coordinates on WebKit.
+   The live page remains visible through the translucent pane. */
+.nav.lg-tabs .ci-optical-source {
+  background-image: var(--wallpaper, none),
+    repeating-linear-gradient(117deg, transparent 0 34px, #fff5 38px, transparent 45px 82px),
+    radial-gradient(ellipse at 42% 100%, var(--accent), transparent 68%);
+  background-size: 100vw 100vh, 100vw 100%, 100vw 100%;
+  background-position: var(--ci-x) bottom;
+  opacity: .30;
+}
+body.glass-ui[data-glass-engine="safari"] .nav.lg-tabs .lg-view {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.nav.lg-tabs .lg-drop::before,
+body.glass-ui:not(.nav-filled):not(.glass-solid) .nav:not(.lg-tabs) > button.active::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(var(--ci-light,125deg), #fff5, transparent 34% 72%, #fff3),
+    color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: inset 0 1px 1px #fffd, inset 0 -1px 2px #fff8,
+    inset 2px -3px 6px #001c2230, 0 3px 7px #001b2526;
+}
+body.glass-ui.glass-full :is(.ci-millkivey,.ci-glass-pane) .lg-view {
+  box-shadow: inset 0 1px 1px #ffffff57, inset 0 -1px 1px #ffffff21;
+}
+body.glass-ui[data-glass-engine="safari"] .lg-bent:not(.ci-optical-source),
 body.glass-ui[data-glass-engine="safari"] .lg-ghost {
   display: none !important;
 }
@@ -58,8 +81,8 @@ body.glass-ui[data-glass-engine="safari"] .nav .lg-drop {
 }
 body.glass-ui.light .nav.ci-glass-nav,
 body.glass-ui.light .nav.lg-tabs {
-  --glass-tint: rgb(255 255 255 / .55);
-  --glass-pill: color-mix(in srgb, var(--accent) 28%, rgb(255 255 255 / .2));
+  --glass-tint: rgb(255 255 255 / .70);
+  --glass-pill: color-mix(in srgb, var(--accent) 16%, rgb(255 255 255 / .2));
   box-shadow: 0 8px 20px rgba(16, 50, 36, .10);
 }
 body:not(.light) .nav.lg-tabs {
@@ -87,18 +110,6 @@ body.glass-ui.light .nav.lg-tabs > button .nav-label {
 body.glass-ui.light .nav.lg-tabs > button svg {
   filter: drop-shadow(0 0 4px #fff) drop-shadow(0 1px 1px rgb(255 255 255 / .7));
 }
-/* The Safari copy sits inside the tab bar. Keep the copied rows on their own layout. */
-.nav .lg-bent .chat-item,
-.nav .lg-pane .chat-item {
-  flex: none;
-  width: 100%;
-  height: auto;
-  min-height: 72px;
-  flex-direction: row;
-  justify-content: flex-start;
-  border-radius: 16px;
-}
-
 body.glass-ui .cg-flow .conversation-header.lg-host,
 body.glass-ui .cg-flow .conversation-title.lg-host,
 body.glass-ui .cg-flow .composer-field.lg-host,

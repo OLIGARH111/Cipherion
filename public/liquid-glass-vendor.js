@@ -464,7 +464,7 @@ function sourceOf(el, own) {
   var _a;
   // Cipherion: only Chromium can bend the live backdrop. Elsewhere a cloned
   // page stays put while the real page scrolls and shows up as ghost text.
-  if (typeof CSS !== "undefined" && !CSS.supports("backdrop-filter", "url(#a)")) return null;
+  if (config.engine !== "live") return null;
   const s = own || (((_a = el.closest("[data-glass-source]")) == null ? void 0 : _a.dataset.glassSource) ?? config.source);
   if (typeof s !== "string") return s || null;
   for (let p = s && el.parentElement; p; p = p.parentElement) {
@@ -4156,7 +4156,7 @@ var BAND = 0.46;
 var RING = 0.38;
 var Eye = class {
   /** maps: see boxLoupe. melt: a last blur that hides the single pixels. */
-  constructor({ W, H }, maps, melt) {
+  constructor({ W, H }, maps, melt, singlePass = false) {
     const id = nextId(), kids = document.createDocumentFragment(), all3 = { x: 0, y: 0, width: W + BLEED * 2, height: H + BLEED * 2 };
     const set = (tag, a) => node(tag, a, kids), matrix = (from, values, result) => set("feColorMatrix", { in: from, values, result }), alpha = (blue) => `0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ${blue}`;
     const mix4 = (a, operator, b, result) => set("feComposite", { in: a, in2: b, operator, result, ...operator === "arithmetic" && { k1: 0, k2: 1, k3: 1, k4: 0 } });
@@ -4164,9 +4164,15 @@ var Eye = class {
     this.url = `url(#${id})`;
     this.scale = maps.bend.scale;
     this.el = node("filter", { id, ...all3, filterUnits: "userSpaceOnUse", primitiveUnits: "userSpaceOnUse", "color-interpolation-filters": "sRGB" }, shelf2());
-    for (const name of ["bend", "turn"]) for (const [, , el] of pictures(maps[name], name, kids)) for (const n2 in all3) el.setAttribute(n2, all3[n2]);
+    for (const name of singlePass ? ["bend"] : ["bend", "turn"]) for (const [, , el] of pictures(maps[name], name, kids)) for (const n2 in all3) el.setAttribute(n2, all3[n2]);
     this.bent = push("SourceGraphic", "bend", "bent");
     this.taps = [];
+    // Cipherion: the local source is clipped by the view. A single Snell
+    // displacement avoids per-channel passes on software SVG renderers.
+    if (singlePass) {
+      this.el.replaceChildren(kids);
+      return;
+    }
     READINGS2.forEach(([at, ...rgb], i) => {
       if (at) this.taps.push([at, push("bent", "turn", "b" + i)]);
       matrix(at ? "b" + i : "bent", rgb.map((v, c) => [0, 1, 2, 3, 4].map((n2) => n2 === c ? +v.toFixed(4) : 0).join(" ")).join(" ") + " 0 0 0 1 0", "c" + i);
@@ -4220,7 +4226,7 @@ var Loupe = class extends Drop {
   };
   constructor(...a) {
     super(...a);
-    if (this.way === "copy") {
+    if (this.way === "copy" && !this.o.persistent) {
       this.bent.style.display = "none";
       this.piece = new Eyepiece(this);
     }
@@ -4296,7 +4302,7 @@ var Loupe = class extends Drop {
     if (!s) {
       const a = this.o, o = { ...a, bezel: Math.min(a.bezel * z, W / 2, H / 2), depth: a.depth * z, gap: a.gap * z, rainbow: a.rainbow * z }, band = o.bezel * BAND, ring = o.bezel * RING;
       const k = a.fine || Math.max(0.75, Math.min(2, dpr()) / 2);
-      s = { W, H, R, o, z: 1, key, pad: BLEED, band, ring, out: -bendTable(o).at(ring), lens: this.way === "live" ? new Eye({ W, H }, boxLoupe(W, H, R, o, band, k, BLEED), Math.max(0.4, a.melt / dpr())) : null, light: boxLight(W, H, R, a, dpr(), true) };
+      s = { W, H, R, o, z: 1, key, pad: BLEED, band, ring, out: -bendTable(o).at(ring), lens: this.way === "live" || this.o.persistent ? new Eye({ W, H }, boxLoupe(W, H, R, o, band, k, BLEED), Math.max(0.4, a.melt / dpr()), this.way !== "live") : null, light: boxLight(W, H, R, a, dpr(), true) };
       this.shapes.set(key, s);
       if (this.shapes.size > 40) {
         const [old] = this.shapes.keys();
@@ -4321,13 +4327,26 @@ var Loupe = class extends Drop {
     if (s.lens) {
       this.bent.style.inset = -BLEED + "px";
       this.view.classList.add("lg-shaped");
-      setBackdrop(this.bent, s.lens.url);
+      if (this.way === "live") setBackdrop(this.bent, s.lens.url);
+      else {
+        // Cipherion: filter only the local material, never a DOM copy.
+        this.view.classList.remove("lg-shaped");
+        this.bent.classList.add("ci-optical-source");
+        this.bent.style.filter = s.lens.url;
+      }
     }
   }
   draw() {
     var _a, _b, _c, _d, _e;
     if (!this.placed) return;
-    const { box, k, s } = this.put(), { piece, inks } = this, up = k > 4e-3, hue = s.o.rainbow * k * (1 + (this.o.rush - 1) * this.rush);
+    const { box, k: lift, s } = this.put();
+    // Keep optical strength separate from spring lift and its rest callback.
+    const k = this.o.persistent ? 0.72 + 0.28 * lift : lift;
+    if (this.o.persistent) {
+      this.el.style.setProperty("--ci-x", (-box.x).toFixed(1) + "px");
+      this.el.style.setProperty("--ci-light", (box.x * 0.31 + 112).toFixed(1) + "deg");
+    }
+    const { piece, inks } = this, up = k > 4e-3, hue = s.o.rainbow * k * (1 + (this.o.rush - 1) * this.rush);
     const drawn = !!piece && (up || !!this.inked) && (((_a = this.pane) == null ? void 0 : _a.bed) ? this.pane.bed.sees : piece.ready), seen = up || drawn;
     if (seen !== this.seen || drawn !== this.lit) {
       if (seen && !this.seen) this.paints = null;

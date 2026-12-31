@@ -112,7 +112,7 @@ if (typeof document !== 'undefined') {
 
 // ---------- Long press (touch) ----------
 // Calls handler(event, target) after holding a finger still; suppresses the following click.
-export function longPress(root, selector, handler, delay = 450) {
+export function longPress(root, selector, handler, delay = 450, tolerance = 10) {
   let timer, start, target, fired = false;
   const cancel = () => { clearTimeout(timer); timer = null; };
   root.addEventListener('pointerdown', e => {
@@ -122,7 +122,7 @@ export function longPress(root, selector, handler, delay = 450) {
     cancel();
     timer = setTimeout(() => { fired = true; navigator.vibrate?.(12); handler({clientX: start.x, clientY: start.y}, target); }, delay);
   });
-  root.addEventListener('pointermove', e => { if (timer && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) cancel(); });
+  root.addEventListener('pointermove', e => { if (timer && Math.hypot(e.clientX - start.x, e.clientY - start.y) > tolerance) cancel(); });
   root.addEventListener('pointerup', cancel);
   root.addEventListener('pointercancel', cancel);
   root.addEventListener('click', e => { if (fired) { e.preventDefault(); e.stopPropagation(); fired = false; } }, true);

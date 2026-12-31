@@ -8,7 +8,7 @@ test('iPhone keeps the millkivey tab drop, tracks tabs and respects user setting
   t.after(()=>dom.window.close());
   for(const key of ['window','document','navigator','MutationObserver'])
     Object.defineProperty(globalThis,key,{configurable:true,value:dom.window[key]});
-  Object.defineProperty(navigator,'userAgent',{value:'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15'});
+  Object.defineProperty(navigator,'userAgent',{configurable:true,value:'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15'});
   globalThis.ResizeObserver=class {observe(){} disconnect(){}};
   globalThis.requestAnimationFrame=dom.window.requestAnimationFrame.bind(dom.window);
   globalThis.cancelAnimationFrame=dom.window.cancelAnimationFrame.bind(dom.window);
@@ -29,9 +29,9 @@ test('iPhone keeps the millkivey tab drop, tracks tabs and respects user setting
   assert.match(glass,/mounted\.source = source/,'a new page behind the tabs leaves the drop mounted');
   assert.doesNotMatch(glass,/tabs\.refresh\(\)/,'a page change does not remeasure the bar while the drop is moving');
   assert.match(glass,/delete document\.body\.dataset\.glassSource/,'Safari drops the named copy source');
-  assert.match(glass,/canSvgBackdrop\(\) && source\?\.id/,'only Chromium names a page for the glass to bend');
+  assert.match(glass,/!canSvgBackdrop\(\) \|\| !el/,'only Chromium names a page for the glass to bend');
   const vendor=await readFile(new URL('../public/liquid-glass-vendor.js',import.meta.url),'utf8');
-  assert.match(vendor,/backdrop-filter", "url\(#a\)"\)\) return null/,'Safari does not clone the page into the glass');
+  assert.match(vendor,/if \(config.engine !== "live"\) return null/,"copy mode rejects DOM sources even if CSS parses url()");
   document.body.classList.add('no-motion');
   await waitFor(()=>!nav.classList.contains('lg-tabs'));
   assert.equal(nav.querySelectorAll('button[data-tab]').length,2,'reduced motion keeps the real tab buttons');
@@ -41,4 +41,21 @@ test('iPhone keeps the millkivey tab drop, tracks tabs and respects user setting
   document.body.classList.remove('nav-filled');
   document.body.classList.remove('glass-ui');
   await waitFor(()=>!nav.classList.contains('ci-glass-nav'));
+});
+
+test('SVG syntax support alone does not imply live backdrop refraction', async () => {
+  const {canSvgBackdrop} = await import('../public/liquid-glass-core.js');
+  const css = globalThis.CSS;
+  const ua = Object.getOwnPropertyDescriptor(navigator, 'userAgent');
+  try {
+    globalThis.CSS = {supports: () => true};
+    for (const [value, live] of [['AppleWebKit/605.1.15 Safari/605.1.15',false],['Firefox/153',false],['Chrome/145',true]]) {
+      Object.defineProperty(navigator,'userAgent',{configurable:true,value});
+      assert.equal(canSvgBackdrop(), live);
+    }
+  } finally {
+    globalThis.CSS = css;
+    if (ua) Object.defineProperty(navigator,'userAgent',ua);
+    else delete navigator.userAgent;
+  }
 });
