@@ -15,11 +15,25 @@ const b64=buffer=>{const bytes=new Uint8Array(buffer);let s='';for(let i=0;i<byt
 const unb64=text=>Uint8Array.from(atob(text),c=>c.charCodeAt(0));
 const random=n=>crypto.getRandomValues(new Uint8Array(n));
 const ECDH={name:'ECDH',namedCurve:'P-256'},ECDSA={name:'ECDSA',namedCurve:'P-256'},SIGN={name:'ECDSA',hash:'SHA-256'};
-export const notices={locked:tr('🔒 Сообщение зашифровано для другого устройства. Перенесите историю: Настройки → Устройства → Перенос истории'),broken:tr('⚠️ Не удалось расшифровать или проверить сообщение')};
+export const notices={locked:tr('🔒 Сообщение зашифровано для другого устройства. Перенесите историю: Настройки → Устройства → Перенос истории'),broken:tr('⚠️ Не удалось расшифровать или проверить сообщение'),unavailable:tr('⚠️ Ключи этого устройства недоступны. Обновите страницу или перенесите историю: Настройки → Устройства → Перенос истории')};
+
+const markerKey=user=>'cipherion-e2e-pub:'+user;
+const readMarker=user=>{try{return localStorage.getItem(markerKey(user))||'';}catch{return '';}};
+const writeMarker=(user,raw)=>{try{if(raw)localStorage.setItem(markerKey(user),raw);else localStorage.removeItem(markerKey(user));}catch{}};
+export function clearDeviceMarker(user){writeMarker(user,'');}
 
 let connection;
-function database(){return connection||=new Promise((resolve,reject)=>{const r=indexedDB.open('cipherion-e2e',2);r.onupgradeneeded=()=>{const db=r.result,has=name=>!!db.objectStoreNames?.contains?.(name);if(!has('devices'))db.createObjectStore('devices',{keyPath:'user'});if(!has('history'))db.createObjectStore('history',{keyPath:'user'});};r.onsuccess=()=>resolve(r.result);r.onerror=()=>{connection=null;reject(r.error);};});}
-async function store(mode,action,name='devices'){const db=await database();return new Promise((resolve,reject)=>{const tx=db.transaction(name,mode);const r=action(tx.objectStore(name));tx.oncomplete=()=>resolve(r?.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});}
+function database(){return connection||=new Promise((resolve,reject)=>{const r=indexedDB.open('cipherion-e2e',2);r.onupgradeneeded=()=>{const db=r.result,has=name=>!!db.objectStoreNames?.contains?.(name);if(!has('devices'))db.createObjectStore('devices',{keyPath:'user'});if(!has('history'))db.createObjectStore('history',{keyPath:'user'});};r.onsuccess=()=>{const db=r.result;db.onclose=()=>{connection=null;};db.onversionchange=()=>{try{db.close();}catch{}connection=null;};resolve(db);};r.onerror=()=>{connection=null;reject(r.error);};});}
+async function store(mode,action,name='devices'){
+  const run=async()=>{const db=await database();return new Promise((resolve,reject)=>{try{const tx=db.transaction(name,mode);const r=action(tx.objectStore(name));tx.oncomplete=()=>{try{resolve(r?.result);}catch(error){reject(error);}};tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);}catch(error){reject(error);}})};
+  try{return await run();}
+  catch(error){
+    // iOS can close a backgrounded IndexedDB connection; reopen once instead of treating keys as missing.
+    if(error&&(error.name==='InvalidStateError'||error.name==='UnknownError')){connection=null;return run();}
+    throw error;
+  }
+}
+const keysUsable=record=>!!(record?.ecdh?.privateKey&&record?.ecdsa?.privateKey&&record.ecdhRaw&&record.ecdsaRaw);
 
 const devices=new Map();
 // Loads or creates this device's keys for an account and binds them to the current session.
@@ -27,13 +41,17 @@ export function ensureDevice(user){
   if(!user||!subtle||!globalThis.indexedDB)return Promise.resolve(null);
   if(!devices.has(user))devices.set(user,(async()=>{
     let record=await store('readonly',s=>s.get(user));
+    if(record&&!keysUsable(record))throw new Error('device keys unreadable');
     if(!record){
       const [ecdh,ecdsa]=await Promise.all([subtle.generateKey(ECDH,false,['deriveBits']),subtle.generateKey(ECDSA,false,['sign','verify'])]);
       record={user,ecdh,ecdsa,ecdhRaw:b64(await subtle.exportKey('raw',ecdh.publicKey)),ecdsaRaw:b64(await subtle.exportKey('raw',ecdsa.publicKey))};
       await store('readwrite',s=>s.put(record));
+      const saved=await store('readonly',s=>s.get(user));
+      if(!keysUsable(saved))throw new Error('device keys not persisted');
     }
     const {id}=await api('/e2e/devices','POST',{ecdh:record.ecdhRaw,ecdsa:record.ecdsaRaw},undefined,user);
     if(record.id!==id){record={...record,id};await store('readwrite',s=>s.put(record));}
+    writeMarker(user,record.ecdhRaw);
     return record;
   })().catch(error=>{devices.delete(user);throw error;}));
   return devices.get(user);
@@ -106,7 +124,7 @@ async function decrypt(user,m){
   }else{
     // Written before this device existed: open it through a history grant, if the key was transferred.
     const h=m.grant&&await historyKey(user);
-    if(!h||h.keyId!==m.grant.key)return {state:'locked',body:notices.locked};
+    if(!h||h.keyId!==m.grant.key)return me?.id?{state:'locked',body:notices.locked}:{state:'unavailable',body:notices.unavailable};
     raw=await subtle.decrypt({name:'AES-GCM',iv:unb64(m.grant.iv),additionalData:enc.encode('cipherion-grant-v1|'+m.id)},h.key,unb64(m.grant.k));
   }
   const content=await subtle.importKey('raw',raw,'AES-GCM',false,['decrypt','encrypt']);

@@ -198,7 +198,12 @@ body.glass-ui .conversation{background:transparent}
 .selection-bar .icon-button:disabled{opacity:.35;cursor:default}
 .spacer{flex:1}
 
-#chat-find-bar,#pinned-bar{position:relative;z-index:5;flex:none;margin:0 12px}
+#chat-find-bar,#pinned-bar,#history-bar{position:relative;z-index:5;flex:none;margin:0 12px}
+.history-lock-bar{display:flex;align-items:flex-start;gap:12px;width:100%;margin-bottom:6px;padding:10px 14px;border:1px solid var(--ci-hairline);border-radius:16px;background:var(--ci-island);box-shadow:var(--ci-island-shadow);color:var(--text);text-align:left}
+.history-lock-bar svg{width:18px;height:18px;flex:none;margin-top:2px;color:var(--accent)}
+.history-lock-bar span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.history-lock-bar b{font-size:13px;font-weight:650}
+.history-lock-bar small{font-size:12px;color:var(--muted);line-height:1.35}
 .find-bar,.pinned-bar{margin-bottom:6px;border:1px solid var(--ci-hairline);border-radius:16px;background:var(--ci-island);box-shadow:var(--ci-island-shadow);backdrop-filter:blur(18px) saturate(140%)}
 .find-bar{display:flex;align-items:center;gap:4px;padding:6px 8px 6px 10px}
 .find-bar .search{flex:1}
@@ -513,7 +518,7 @@ dialog.sheet header>div{flex:1}
   .conversation-peer{gap:10px}
   .conversation-header .avatar{width:38px;height:38px}
   .header-actions #chat-find{display:none}
-  #chat-find-bar,#pinned-bar{margin:0 calc(8px + env(safe-area-inset-right,0px)) 0 calc(8px + env(safe-area-inset-left,0px))}
+  #chat-find-bar,#pinned-bar,#history-bar{margin:0 calc(8px + env(safe-area-inset-right,0px)) 0 calc(8px + env(safe-area-inset-left,0px))}
   .messages{padding:4px calc(10px + env(safe-area-inset-right,0px)) 6px calc(10px + env(safe-area-inset-left,0px))}
   .message{max-width:86%}
   .selecting .message .bubble{max-width:80%}

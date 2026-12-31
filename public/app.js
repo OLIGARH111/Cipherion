@@ -324,7 +324,7 @@ export async function openChat(chatId,fresh=false){
   if($('#audio-call'))$('#audio-call').onclick=guard(()=>startCall(c,false));
   if($('#video-call'))$('#video-call').onclick=guard(()=>startCall(c,true));
   if(state.topic){const title=state.topicInfo?.title||tr('Общее');$('.conversation-title h3').innerHTML=`${esc(state.topicInfo?.icon||'💬')} ${esc(title)}`;$('#chat-status').textContent=c.title;$('#chat-back').onclick=()=>{state.topic=null;openChat(chatId);};$('.conversation-title').onclick=()=>topicMenu(c,state.topicInfo,async removed=>{if(removed){state.topic=null;await openChat(chatId);}else{await openChat(chatId);}});}
-  $('#pinned-bar').insertAdjacentHTML('afterend',`<div id="mode-bar">${modeNotice(c)}</div><div id="room-bar"></div>`);
+  $('#pinned-bar').insertAdjacentHTML('afterend',`<div id="history-bar"></div><div id="mode-bar">${modeNotice(c)}</div><div id="room-bar"></div>`);
   if(c.kind==='group'||c.kind==='channel')loadRoomBar(c.id);
   mentions?.dispose();mentions=createMentionNavigator({chatId,topic:()=>state.topic,find:id=>state.messages.some(m=>m.id===id),loadOlder,jump:id=>jumpTo(id)});
   bindMessageList();mentions.install();mentions.load();
@@ -499,7 +499,7 @@ function renderMessages(scroll){
   box.querySelectorAll('.transcribe').forEach(el=>el.onclick=guard(async()=>{const m=state.messages.find(m=>m.id===el.dataset.message);if(m.transcript){el.nextElementSibling.classList.toggle('hidden');return;}if(!confirm(tr('Отправить запись в подключённый сервис распознавания речи?')))return;el.disabled=true;el.textContent=tr('Распознаём…');try{await api(`/messages/${m.id}/transcribe`,'POST',{consent:true});await loadMessages(false);}finally{el.disabled=false;el.textContent=tr('Расшифровать');}}));
   box.querySelectorAll('audio').forEach(audio=>{audio.onplay=()=>audio.closest('.bubble').classList.add('playing');audio.onpause=()=>audio.closest('.bubble').classList.remove('playing');const speed=audio.nextElementSibling;speed.onclick=()=>{audio.playbackRate=audio.playbackRate===1?1.5:audio.playbackRate===1.5?2:1;speed.textContent=audio.playbackRate+'×';};});
   if($('#older'))$('#older').onclick=guard(loadOlder);
-  renderPinned();updateScrollDown();
+  renderPinned();renderHistoryBanner();updateScrollDown();
   const fresh=afterMessagesRender(box);if(fresh.some(el=>!el.classList.contains('own')))pulseBackdrop();
   bindJumbo(box);trackBubbleGradient(box);watchEffects(box,()=>state.messages,state.user.id);
 }
@@ -953,11 +953,23 @@ async function openNotificationLink(href){
  if(!state.messages.some(m=>m.id===key)){const m=await api('/messages/'+encodeURIComponent(key));if(m.chat_id===state.chat){acceptMessages(m.chat_id,[m]);}}
  const target=document.querySelector('[data-id="'+CSS.escape(key)+'"]');target?.scrollIntoView({block:'center'});
 }
-// The history key is created (or checked) at start, and old history is wrapped for transfer in the
-// background at most every three days, so a new phone can read it later.
+// The history key is created (or checked) at start, and recent history is wrapped for transfer
+// in the background at most once a day, so a new phone can read messages from today.
 function scheduleHistory(user){
- historyKey(user).then(h=>{if(!h)return;const key='accounts/'+user+'/history-prepared';let last=0;try{last=Number(localStorage.getItem(key)||0);}catch{}
-  if(Date.now()-last<3*86400000)return;setTimeout(()=>{if(state.user?.id!==user)return;prepareHistory(user).then(()=>{try{localStorage.setItem(key,String(Date.now()));}catch{}}).catch(()=>{});},30000);}).catch(()=>{});
+ historyKey(user).then(h=>{
+  if(!h)return;
+  const key='accounts/'+user+'/history-prepared';let last=0;try{last=Number(localStorage.getItem(key)||0);}catch{}
+  // Grants must exist before another phone asks for a transfer, including messages from today.
+  if(Date.now()-last<86400000)return;
+  setTimeout(()=>{if(state.user?.id!==user)return;prepareHistory(user).then(()=>{try{localStorage.setItem(key,String(Date.now()));}catch{}}).catch(()=>{});},8000);
+ }).catch(()=>{});
+}
+function renderHistoryBanner(){
+  const bar=$('#history-bar');if(!bar)return;
+  const locked=state.messages.some(m=>m.e2e&&(m.e2eState==='locked'||m.e2eState==='unavailable'));
+  if(!locked){bar.innerHTML='';return;}
+  bar.innerHTML=tx`<button type="button" class="history-lock-bar" id="history-lock-bar">${icon('lock')}<span><b>Часть сообщений недоступна на этом устройстве</b><small>Safari и приложение с экрана «Домой» хранят разные ключи. Перенесите историю с устройства, где переписка открывается.</small></span></button>`;
+  $('#history-lock-bar').onclick=guard(()=>historyPage(state));
 }
 window.addEventListener('folders-changed',()=>renderChats());
 window.addEventListener('e2e-history',e=>{if(e.detail?.user!==state.user?.id)return;messagesByChat.clear();refresh().catch(()=>{});if(state.chat)loadMessages(false).catch(()=>{});});
@@ -1005,7 +1017,7 @@ try{const remembered=localStorage.getItem('cipherion-active-account');if(remembe
   const snap=readSnapshot(remembered);if(snap){Object.assign(state,{user:snap.user,settings:snap.settings||{},halloween:snap.halloween||null,newYear:snap.newYear||null,chats:snap.chats});applyTheme(state.settings);shell();setConnection(false);shownAccount=remembered;let finish;bootDone=new Promise(r=>finish=r);bootDone.finish=finish;const launch=document.getElementById('launch');if(launch){launch.dataset.quick='1';launch.remove();}}}}catch{shownAccount=null;}
 // The passcode screen covers the app before anything is drawn. Forgetting the code signs every
 // account out of this device.
-initPasscode(async()=>{for(let i=0;i<10;i++){const list=await accountManager.refresh().catch(()=>[]);if(!list.length)break;await accountManager.logout().catch(()=>{});}try{indexedDB.deleteDatabase('cipherion-e2e');}catch{}location.reload();});
+initPasscode(async()=>{for(let i=0;i<10;i++){const list=await accountManager.refresh().catch(()=>[]);if(!list.length)break;await accountManager.logout().catch(()=>{});}try{indexedDB.deleteDatabase('cipherion-e2e');}catch{}try{for(const key of Object.keys(localStorage))if(key.startsWith('cipherion-e2e-pub:'))localStorage.removeItem(key);}catch{}location.reload();});
 function start(){
   accountManager.initialize().then(async id=>{if(shownAccount&&id!==shownAccount){shownAccount=null;await resetAccount();}return id?boot():auth();}).catch(error=>{
     if(error.status===401){shownAccount=null;resetAccount().finally(auth);return;}
