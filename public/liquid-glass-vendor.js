@@ -1471,12 +1471,16 @@ var asked = /* @__PURE__ */ new Set();
 var frame = 0;
 var last = 0;
 function tick(now) {
-  const dt = (last ? Math.max(1e-3, Math.min(0.05, (now - last) / 1e3)) : 1 / 60) * config.speed;
+  const elapsed = last ? Math.max(1e-3, (now - last) / 1e3) : 1 / 60;
+  const dt = Math.min(0.05, elapsed) * config.speed;
+  // Cipherion: the loupe uses analytic springs. Let it catch up after a
+  // missed paint, while still bounding the first step after a long pause.
+  const loupeDt = Math.min(0.18, elapsed) * config.speed;
   last = now;
   frame = 0;
   running.forEach((task) => {
     asked.delete(task);
-    if (!task.tick(dt) && !asked.has(task)) running.delete(task);
+    if (!task.tick(task.o?.persistent ? loupeDt : dt) && !asked.has(task)) running.delete(task);
   });
   if (!running.size) last = 0;
   else if (!frame) frame = requestAnimationFrame(tick);
@@ -3015,6 +3019,16 @@ var Pane = class {
       this.mirror = this.bent = null;
       return setBackdrop(this.view, "none");
     }
+    // Cipherion: use the same local displacement map for the whole bar in
+    // WebKit. Only a clipped CSS wallpaper is sampled, never a DOM mirror.
+    if (this.way === "copy" && o.wallpaper && this.lens) {
+      this.bent ||= make("lg-bent ci-optical-source", this.view);
+      this.bent.style.inset = -this.pad + "px";
+      this.bent.style.setProperty("--ci-pad", this.pad + "px");
+      this.lens.frost(f2.blur);
+      this.bent.style.filter = filterCss({ ...f2, blur: 0 }, this.lens.url);
+      return;
+    }
     const source = this.way === "copy" && sourceOf(this.el, o.source);
     if (source) return this.reflect(source, f2);
     setBackdrop(this.view, k === 0 ? "none" : filterCss(this.frost(f2), this.way === "live" && this.lens ? this.lens.url : ""));
@@ -4170,6 +4184,10 @@ var Eye = class {
     // Cipherion: the local source is clipped by the view. A single Snell
     // displacement avoids per-channel passes on software SVG renderers.
     if (singlePass) {
+      // WebKit measures the filter against the clipped wallpaper surface.
+      this.el.setAttribute("filterUnits", "objectBoundingBox");
+      this.el.setAttribute("width", "1");
+      this.el.setAttribute("height", "1");
       this.el.replaceChildren(kids);
       return;
     }
@@ -4339,11 +4357,18 @@ var Loupe = class extends Drop {
   draw() {
     var _a, _b, _c, _d, _e;
     if (!this.placed) return;
-    const { box, k: lift, s } = this.put();
+    const { box, k: lift, s, sx, sy } = this.put();
     // Keep optical strength separate from spring lift and its rest callback.
-    const k = this.o.persistent ? 0.72 + 0.28 * lift : lift;
+    const k = this.o.persistent ? 0.35 + 0.65 * lift : lift;
     if (this.o.persistent) {
-      this.el.style.setProperty("--ci-x", (-box.x).toFixed(1) + "px");
+      if (this.way === "copy" && sx > 0 && sy > 0) {
+        // Undo the spring's non-uniform stretch before sampling the wallpaper.
+        // The small remaining magnification is centred on the moving lens.
+        const z = 1 + (this.o.zoom - 1) * lift;
+        const x = BLEED + s.W / 2 - (box.x + box.w / 2) * z / sx;
+        const y = BLEED + s.H / 2 - (box.y + box.h / 2) * z / sy;
+        this.bent.style.setProperty("--ci-sample", `translate(${x}px,${y}px) scale(${z / sx},${z / sy})`);
+      }
       this.el.style.setProperty("--ci-light", (box.x * 0.31 + 112).toFixed(1) + "deg");
     }
     const { piece, inks } = this, up = k > 4e-3, hue = s.o.rainbow * k * (1 + (this.o.rush - 1) * this.rush);
@@ -4389,7 +4414,7 @@ var Loupe = class extends Drop {
       ink2.style.clipPath = still ? `path(evenodd,"${all3}${within(box, s, s.ring - s.out * k + 1)}")` : `path("${all3}")`;
       if (still) still.style.clipPath = `path("${within(box, s, s.ring)}")`;
     }
-    (_e = this.onframe) == null ? void 0 : _e.call(this, box, k, s.pad);
+    (_e = this.onframe) == null ? void 0 : _e.call(this, box, lift, s.pad);
   }
   /** What a shader has to know, see eyepiece.js. In px of the bar. */
   sight(box, k) {
@@ -4793,6 +4818,18 @@ var Tabs = class {
   }
   frame(rect, k) {
     var _a;
+    // Magnify only the original label under the lens. Cached tab centres
+    // avoid a layout read and keep hit targets stationary during the drag.
+    if (this.fixedLabels && this.drop.o.persistent) {
+      for (const t of this.items) {
+        const dx = (t.x + t.w / 2 - rect.x - rect.w / 2) / Math.max(1, t.w);
+        const dy = (t.y + t.h / 2 - rect.y - rect.h / 2) / Math.max(1, t.h);
+        const weight = Math.max(0, 1 - Math.hypot(dx, dy) * 1.55);
+        const zoom = 1 + weight * k * (this.drop.o.zoom - 1);
+        if (zoom > 1.001) t.el.style.setProperty("--ci-zoom", zoom.toFixed(3));
+        else if (t.el.style.getPropertyValue("--ci-zoom")) t.el.style.removeProperty("--ci-zoom");
+      }
+    }
     if (this.el.dataset.lgLive === "") {
       for (const e of this.drop.inks) e.style.setProperty("--lg-big", (1 + (this.drop.o.zoom - 1) * k).toFixed(3));
       for (const t of this.items) {
@@ -5065,6 +5102,7 @@ var Tabs = class {
     clearTimeout(this.lost);
     this.items.forEach((t) => {
       cut(t.el, null);
+      t.el.style.removeProperty("--ci-zoom");
       if (!t.el.getAttribute("style")) t.el.removeAttribute("style");
       delete t.el.dataset.lgItem;
       delete t.el.dataset.lgOn;

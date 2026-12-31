@@ -59,3 +59,38 @@ test('SVG syntax support alone does not imply live backdrop refraction', async (
     else delete navigator.userAgent;
   }
 });
+
+test('wallpaper follows a resized rail and releases its observers without copying content', async t => {
+  const dom = new JSDOM('<div class="ambient"></div><aside class="rail"><nav></nav></aside>');
+  const {document, Event} = dom.window;
+  const background = document.querySelector('.ambient'), nav = document.querySelector('nav');
+  const previous = globalThis.ResizeObserver;
+  t.after(() => { globalThis.ResizeObserver = previous; dom.window.close(); });
+  let resize, disconnected = false;
+  const observed = [];
+  globalThis.ResizeObserver = class {
+    constructor(fn) { resize = fn; }
+    observe(el) { observed.push(el); }
+    disconnect() { disconnected = true; }
+  };
+  background.getBoundingClientRect = () => ({left: 0, top: 0, width: 390, height: 844});
+  let top = 773.25;
+  nav.getBoundingClientRect = () => ({left: 18, top});
+  const {alignWallpaper} = await import('../public/glass-surfaces.js');
+  const wallpaper = alignWallpaper(nav, background);
+  const values = () => ['left', 'top', 'width', 'height'].map(k => nav.style.getPropertyValue('--ci-bg-' + k));
+  assert.deepEqual(observed, [nav, background]);
+  assert.deepEqual(values(), ['-18px', '-773.25px', '390px', '844px']);
+  top = 700;
+  resize();
+  assert.equal(values()[1], '-700px');
+  const settle = () => nav.parentNode.dispatchEvent(Object.assign(new Event('transitionend'), {propertyName: 'transform'}));
+  top = 735;
+  settle();
+  assert.equal(values()[1], '-735px');
+  assert.equal(nav.childElementCount, 0);
+  wallpaper.release();
+  settle();
+  assert.equal(disconnected, true);
+  assert.deepEqual(values(), ['', '', '', '']);
+});
