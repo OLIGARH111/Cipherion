@@ -181,7 +181,9 @@ const CONTROL_SEL = [
   '.call-btn', '#accept-call', '#reject-call', '.scroll-down',
   '[data-profile-action="call"]', '[data-profile-action="video"]', '[data-profile-action="search"]'
 ].join(',');
-const SURFACE_SEL = '.ctx-menu, dialog#modal, .composer-ai-panel, .incoming';
+// A scrolling dialog owns its background. An absolute lens scrolls out of view
+// and modal() replaces its children whenever the user opens a nested screen.
+const SURFACE_SEL = '.ctx-menu, .composer-ai-panel, .incoming';
 
 let chromeWatching = false;
 const mountedChrome = new Map();

@@ -12,8 +12,18 @@ dialog.tgp-modal header{border-bottom:0}
 .tgp-avatar.has-stories .avatar{outline:3px solid rgba(0,0,0,.25)}
 .tgp-hero.has-cover .tgp-avatar .avatar{width:84px!important;height:84px!important}
 .tgp-name{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;margin:12px 0 0;font-size:28px;font-weight:700;line-height:1.15;letter-spacing:-.01em;text-shadow:0 1px 8px rgba(0,0,0,.18)}
-.tgp-name .gradient-name{background:linear-gradient(90deg,var(--name-color,#fff),var(--profile-accent));-webkit-background-clip:text;background-clip:text;color:transparent}
-.tgp-name>span[style*="--name-color"]:not(.gradient-name){color:var(--name-color)}
+.tgp-name>span{
+  --profile-name:var(--name-color,#fff);
+  --profile-end:var(--profile-accent,#fff);
+}
+@supports (color:oklch(from red l c h)){
+  .tgp-name>span{
+    --profile-name:oklch(from var(--name-color,#fff) max(l,.84) c h);
+    --profile-end:oklch(from var(--profile-accent,#fff) max(l,.84) c h);
+  }
+}
+.tgp-name .gradient-name{background:linear-gradient(90deg,var(--profile-name),var(--profile-end));-webkit-background-clip:text;background-clip:text;color:transparent}
+.tgp-name>span[style*="--name-color"]:not(.gradient-name){color:var(--profile-name)}
 .tgp-sub{margin:4px 0 0;font-size:16px;opacity:.78}
 .tgp-sub.online{color:color-mix(in srgb,var(--profile-accent,#83d9b5) 70%,#fff);opacity:1}
 .tgp-status-text{margin:6px 0 0;padding:3px 12px;border-radius:999px;background:rgba(255,255,255,.14);font-size:14px}
@@ -176,10 +186,27 @@ dialog .tgp header.tgp-hero{position:relative;top:auto;z-index:auto;margin:0;fle
 
 /* Profile 2.0: the colours fill the whole screen (VIP appearance, or the photo's colours), and pulling the
    profile down opens the photo across the full width with its colours spreading over the page. */
-dialog#modal.tgp-modal.tgp-modal{background:var(--tgp-bg,var(--bg))!important;background-color:var(--bg)!important;color:#fff}
+/* Profile and channel artwork can be nearly white even in dark mode. */
+dialog#modal.tgp-modal[open]{
+  background:linear-gradient(#07132270,#07132296 28%,#0713229e),var(--tgp-bg,#162735)!important;
+  color:#fff;
+}
+#modal.tgp-modal .tgp{
+  --text:#fff;
+  --muted:#e1e9f1;
+  --ci-island:rgba(0,0,0,.2);
+  --ci-line:rgba(255,255,255,.16);
+  --ci-hairline:rgba(255,255,255,.19);
+}
+#modal.tgp-modal .tgp-field small,#modal.tgp-modal .tgp-action small,
+#modal.tgp-modal .tgp-row small,#modal.tgp-modal .tgp-sub{color:#fff;opacity:.9}
+#modal.tgp-modal .tgp-tabs button.active{background:#ffffff30;color:#fff}
+#modal.tgp-modal .chat-sheet-actions{background:var(--bg);color:var(--text)}
+#modal.tgp-modal .cp-edit{background-color:rgba(10,20,36,.46)}
+#modal.tgp-modal .cp-row>em{opacity:.85}
 dialog#modal.tgp-modal>header{position:sticky;top:0;z-index:8;display:block;height:0;min-height:0;margin:0;padding:0;border:0;background:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none}
 dialog#modal.tgp-modal>header>div{display:none}
-dialog#modal.tgp-modal>header #modal-close{position:absolute;left:0;top:0;width:44px;height:44px;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.22);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:0 4px 16px rgba(0,0,0,.18)}
+dialog#modal.tgp-modal>header #modal-close{position:absolute;left:0;top:0;width:44px;height:44px;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(10,20,36,.46);border:1px solid rgba(255,255,255,.22);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:0 4px 16px rgba(0,0,0,.18)}
 .tgp.painted{container-type:inline-size;color:#fff;--photo-h:min(112cqw,72dvh)}
 dialog .tgp.painted header.tgp-hero{margin:calc(-1 * var(--pt,0px)) calc(-1 * var(--px,0px)) 0;padding:calc(var(--pt,0px) + 40px) calc(var(--px,0px) + 14px) 10px;border-radius:0;box-shadow:none;overflow:visible;background:none;transition:padding .45s cubic-bezier(.2,.8,.2,1),transform .25s}
 .tgp.painted .tgp-pattern{inset:0 0 -20px}
