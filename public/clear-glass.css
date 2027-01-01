@@ -1,6 +1,6 @@
 /* Clear liquid glass, as in Cipherion for Windows (clear-glass.js).
    The message list runs under the chat header and the composer, and the
-   islands are see-through: a faint tint, no blur, a light rim. In Chromium
+   controls retain a translucent tint and a light rim. In Chromium
    clear-glass.js adds --cg-filter, which bends the list at the islands' edges. */
 
 /* The list flows under the floating islands. */
@@ -12,7 +12,19 @@ body.glass-ui .conversation.cg-flow .messages::after{content:"";flex:none;pointe
 body.glass-ui .conversation.cg-flow .messages::before{height:var(--cg-top,0px)}
 body.glass-ui .conversation.cg-flow .messages::after{height:var(--cg-bottom,0px)}
 body.glass-ui .conversation.cg-flow .messages{scroll-padding-top:var(--cg-top,0px);scroll-padding-bottom:var(--cg-bottom,0px)}
-body.glass-ui .conversation.cg-flow .date-divider{top:calc(var(--cg-top,0px) + 4px)}
+@media (max-width:700px){
+  /* Fade the scroll layer behind the floating header. Keep the wallpaper
+     visible to the lenses without showing a second line of text in them. */
+  body.glass-ui .conversation.cg-flow .messages{
+    --chat-fade:linear-gradient(transparent max(0px,var(--cg-top,0px) - 14px),#000 var(--cg-top,0px));
+    -webkit-mask-image:var(--chat-fade);
+    mask-image:var(--chat-fade);
+  }
+  body.glass-ui .conversation.cg-flow .date-divider{position:static}
+}
+@media (min-width:701px){
+  body.glass-ui .conversation.cg-flow .date-divider{top:calc(var(--cg-top,0px) + 4px)}
+}
 body.glass-ui .conversation.cg-flow .scroll-down{bottom:calc(14px + var(--cg-bottom,0px))}
 
 /* Which elements are islands (clear-glass.js reads --cg-island). */
@@ -48,7 +60,6 @@ body.glass-ui.light{
     inset 0 0 14px rgba(255,255,255,.35);
   --cg-backdrop:saturate(1.5) brightness(1.08);
 }
-body.glass-ui .cg-flow .composer-field,
 body.glass-ui .cg-flow .find-bar,
 body.glass-ui .cg-flow .pinned-bar{
   background:var(--cg-wash)!important;
@@ -67,25 +78,13 @@ body.glass-ui .cg-flow .pinned-bar{
   }
 }
 @media (max-width:700px){
-  body.glass-ui .cg-flow .pill-head .conversation-title{
-    background:var(--cg-wash)!important;
-    -webkit-backdrop-filter:var(--cg-backdrop)!important;
-    backdrop-filter:var(--cg-filter,var(--cg-backdrop))!important;
-    border:1px solid var(--cg-edge)!important;
-    box-shadow:var(--cg-shadow)!important;
+  body.glass-ui:not(.glass-solid) .cg-flow .pill-head .conversation-title:not(.lg-host){
+    background:var(--chat-glass)!important;
+    -webkit-backdrop-filter:blur(16px) saturate(155%)!important;
+    backdrop-filter:blur(16px) saturate(155%)!important;
+    box-shadow:var(--chat-rim),0 3px 12px #001c3026!important;
   }
+  body.glass-ui .cg-flow .pill-head .conversation-title h3{color:var(--chat-ink);text-shadow:none}
+  body.glass-ui .cg-flow .pill-head #chat-status{color:var(--chat-hint);text-shadow:none}
   body.glass-ui .cg-flow .pill-head .avatar{box-shadow:0 0 0 3px var(--cg-wash),0 0 0 4px var(--cg-edge),0 8px 24px rgba(0,0,0,.18)}
 }
-
-
-/* Words on clear glass keep a soft halo so they read over any message. */
-body.glass-ui .cg-flow .conversation-title h3,
-body.glass-ui .cg-flow #chat-status,
-body.glass-ui .cg-flow .conversation-header h3,
-body.glass-ui .cg-flow #draft,
-body.glass-ui .cg-flow #draft::placeholder{text-shadow:0 0 3px var(--bg),0 1px 10px var(--bg)}
-body.glass-ui.light .cg-flow .conversation-title h3,
-body.glass-ui.light .cg-flow #chat-status,
-body.glass-ui.light .cg-flow .conversation-header h3,
-body.glass-ui.light .cg-flow #draft,
-body.glass-ui.light .cg-flow #draft::placeholder{text-shadow:0 0 3px #fff,0 1px 10px rgba(255,255,255,.9)}

@@ -126,7 +126,15 @@ body.glass-ui .lg-host.ci-glass-pane {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
-body.glass-ui .composer .send.lg-host .lg-tint { background: var(--ci-grad) !important; }
+body.glass-ui .cg-flow .composer > .send svg {
+  color: var(--on-accent);
+  stroke-width: 2;
+}
+body.glass-ui .composer .send.lg-host .lg-tint {
+  background: var(--ci-grad) !important;
+  opacity: .9;
+  box-shadow: var(--chat-rim);
+}
 /* Menus and sheets carry text. The wash lives on the glass tint so the rim
    can still refract; a host blur would cover that refraction. */
 body.glass-ui .ctx-menu,
@@ -137,15 +145,7 @@ body.glass-ui .incoming.lg-host {
   --glass-tint: color-mix(in srgb, var(--bg) 95%, transparent);
   color: var(--text);
 }
-/* Sheets carry long text. The library reads the wash when the glass mounts,
-   so the stronger tint lives on the dialog itself. */
-body.glass-ui dialog#modal.lg-host,
-body.glass-ui dialog#modal {
-  --glass-tint: color-mix(in srgb, var(--bg) 96%, transparent);
-  color: var(--text);
-}
 body.glass-ui:not(.glass-lite):not(.glass-solid) .ctx-menu.lg-host,
-body.glass-ui:not(.glass-lite):not(.glass-solid) dialog#modal.lg-host,
 body.glass-ui:not(.glass-lite):not(.glass-solid) .composer-ai-panel.lg-host,
 body.glass-ui:not(.glass-lite):not(.glass-solid) .incoming.lg-host {
   background: transparent !important;
@@ -159,18 +159,21 @@ body.glass-ui.light .composer-ai-panel.lg-host {
   --glass-tint: rgb(255 255 255 / .94);
   color: #163028;
 }
-body.glass-ui.light dialog#modal.lg-host,
-body.glass-ui.light dialog#modal {
-  --glass-tint: rgb(255 255 255 / .96);
-  color: #163028;
+/* Keep the sheet opaque through scrolling and keyboard resizes. */
+dialog#modal.sheet:not(.tgp-modal) > header {
+  background: var(--bg);
+}
+body.glass-ui dialog#modal:not(.tgp-modal) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--bg) !important;
 }
 
 /* Lite and reduced transparency: readable frost, no refraction maps. */
 body.glass-lite .nav,
 body.glass-solid .nav,
 body.glass-lite .composer-field,
-body.glass-lite .ctx-menu,
-body.glass-lite dialog#modal {
+body.glass-lite .ctx-menu {
   -webkit-backdrop-filter: blur(14px) saturate(140%);
   backdrop-filter: blur(14px) saturate(140%);
 }
@@ -184,33 +187,48 @@ body.glass-solid .conversation-header {
   backdrop-filter: none !important;
 }
 
-body.glass-ui.light dialog#modal.tgp-modal {
-  background: rgba(16, 28, 24, .84) !important;
-  background-color: rgba(16, 28, 24, .84) !important;
-  color: #fff !important;
+/* Give the lens and the CSS fallback the same material. The tint sits
+   above the refracted wallpaper, so it remains visible on WebKit too. */
+body.glass-ui .cg-flow {
+  --chat-ink: #f8fbff;
+  --chat-hint: #e2eaf2;
+  --chat-glass: linear-gradient(155deg, #ffffff24, transparent 46%, #ffffff0a),
+    rgb(9 20 34 / .69);
+  --chat-rim: inset 0 1px 1px #ffffff9e, inset 0 -1px 1px #ffffff52,
+    inset 2px 0 5px #ffffff1a, inset -2px 0 5px #ffffff14;
 }
-
-/* iPhone: the composer stays one capsule. The field, placeholder and buttons
-   share that capsule; nothing is cloned into it. */
-body.glass-ui[data-glass-engine="safari"] .cg-flow .composer-field:not(.lg-host),
-body.glass-ui[data-glass-engine="safari"] .cg-flow .pill-head .conversation-title:not(.lg-host),
-body.glass-ui[data-glass-engine="safari"] .cg-flow > .conversation-header:not(.pill-head):not(.lg-host) {
-  background: color-mix(in srgb, var(--bg) 46%, transparent) !important;
-  -webkit-backdrop-filter: blur(8px) saturate(145%) !important;
-  backdrop-filter: blur(8px) saturate(145%) !important;
-  box-shadow:
-    0 8px 22px rgba(0, 0, 0, .16),
-    inset 1px 1px 0 rgba(255, 255, 255, .55),
-    inset -1px -1px 0 rgba(255, 255, 255, .18) !important;
+body.glass-ui.light .cg-flow {
+  --chat-ink: #10232c;
+  --chat-hint: #283f49;
+  --chat-glass: linear-gradient(155deg, #ffffff70, transparent 48%, #ffffff24),
+    rgb(245 251 255 / .66);
 }
-body.glass-ui.light[data-glass-engine="safari"] .cg-flow .composer-field:not(.lg-host),
-body.glass-ui.light[data-glass-engine="safari"] .cg-flow .pill-head .conversation-title:not(.lg-host),
-body.glass-ui.light[data-glass-engine="safari"] .cg-flow > .conversation-header:not(.pill-head):not(.lg-host) {
-  background: rgb(255 255 255 / .42) !important;
-  box-shadow:
-    0 8px 20px rgba(16, 50, 36, .10),
-    inset 1px 1px 0 #fff,
-    inset -1px -1px 0 rgba(255, 255, 255, .7) !important;
+body.glass-ui .cg-flow :is(#attach, #record, #chat-back, .composer-field, .conversation-title).lg-host > .lg-pane > .lg-tint {
+  background: var(--chat-glass) !important;
+  box-shadow: var(--chat-rim);
+}
+body.glass-ui .cg-flow :is(#attach, #record, #chat-back, .composer-field, .conversation-title).lg-host {
+  box-shadow: 0 3px 12px #001c3026 !important;
+}
+body.glass-ui:not(.glass-solid) .cg-flow :is(#attach, #record, #chat-back, .composer-field):not(.lg-host) {
+  background: var(--chat-glass) !important;
+  box-shadow: var(--chat-rim), 0 3px 12px #001c3026 !important;
+  -webkit-backdrop-filter: blur(16px) saturate(155%) !important;
+  backdrop-filter: blur(16px) saturate(155%) !important;
+}
+body.glass-solid .cg-flow :is(#attach, #record, #chat-back, .composer-field, .pill-head .conversation-title) {
+  background: var(--bg) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+body.glass-ui .cg-flow :is(#attach, #record, #chat-back, #draft, #emoji) {
+  color: var(--chat-ink);
+  text-shadow: none;
+}
+body.glass-ui .cg-flow #draft::placeholder {
+  color: var(--chat-hint);
+  opacity: 1;
+  text-shadow: none;
 }
 body.glass-ui[data-glass-engine="safari"] .composer-field {
   display: flex;
@@ -274,9 +292,7 @@ body.glass-ui .settings-row {
    gray slabs. Full optics need the live page behind each control. */
 body.glass-ui.glass-full .side,
 body.glass-ui.glass-full .cg-flow > .conversation-header,
-body.glass-ui.glass-full .composer,
-body.glass-ui.glass-full .pill-head > .mobile-back,
-body.glass-ui.glass-full .pill-head .conversation-title {
+body.glass-ui.glass-full .composer {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
