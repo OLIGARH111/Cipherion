@@ -1,3 +1,4 @@
+import {storyEmoji,storyStickers} from '../public/story-reactions.js';
 import {open} from 'node:fs/promises';
 import {resolve} from 'node:path';
 // Background presets shared with public/stories.js; stored as names, never as raw CSS.
@@ -10,7 +11,7 @@ export function createStories({db,one,all,run,fail,now,id,rate,privacy,family,vi
     CREATE TABLE IF NOT EXISTS close_friends(user_id TEXT,target TEXT,PRIMARY KEY(user_id,target));
     CREATE TABLE IF NOT EXISTS story_notifications(id TEXT PRIMARY KEY,user_id TEXT,actor TEXT,story_id TEXT,kind TEXT,created INTEGER,seen INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS story_preferences(user_id TEXT PRIMARY KEY,data TEXT NOT NULL);`);
-  const reactions=['❤️','🔥','😂','😍','😮','😢','👏','👍'];
+  const reactions=[...storyEmoji,...storyStickers.keys()];
   const preferences=u=>({reactions:true,replies:true,subscriptions:[],...JSON.parse(one('SELECT data FROM story_preferences WHERE user_id=?',u)?.data||'{}')});
   function can(s,u){if(!s||s.deleted)return false;if(s.user_id===u)return true;if(s.expires<=now()&&!s.highlight||privacy.blocked(s.user_id,u))return false;try{family.contact(s.user_id,u);const c=family.child(u);if(c){const rules=JSON.parse(c.rules);if(s.media_id&&!rules.media||!rules.links&&/https?:|www\./i.test(s.caption))return false;}}catch{return false;}const targets=JSON.parse(s.targets);return s.audience==='everyone'||s.audience==='contacts'&&!!one('SELECT target FROM contacts WHERE user_id=? AND target=?',s.user_id,u)||s.audience==='friends'&&!!one('SELECT target FROM close_friends WHERE user_id=? AND target=?',s.user_id,u)||s.audience==='selected'&&targets.includes(u)||s.audience==='except'&&!targets.includes(u);}
   function view(s,u){const own=s.user_id===u;return {id:s.id,author:privacy.project(one('SELECT * FROM users WHERE id=?',s.user_id),u),kind:s.kind,media:s.media_id,caption:s.caption,design:JSON.parse(s.design),created:s.created,expires:s.expires,highlight:s.highlight,replies:!!s.replies,own,viewed:!!one('SELECT viewer FROM story_views WHERE story_id=? AND viewer=?',s.id,u),reaction:one('SELECT reaction FROM story_views WHERE story_id=? AND viewer=?',s.id,u)?.reaction||'',...(own?{audience:s.audience,targets:JSON.parse(s.targets),stats:{views:one('SELECT COUNT(*) n FROM story_views WHERE story_id=?',s.id).n,reactions:one("SELECT COUNT(*) n FROM story_views WHERE story_id=? AND reaction!=''",s.id).n,replies:one('SELECT COUNT(*) n FROM story_replies WHERE story_id=?',s.id).n}}:{})};}

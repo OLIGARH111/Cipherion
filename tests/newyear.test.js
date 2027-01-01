@@ -87,10 +87,12 @@ test('the New Year event runs 1 December – 14 February, the year review 28 Dec
   assert.equal(review.until, Date.parse('2027-01-31T21:00:00Z'));
 });
 
+// Keep API fixtures within the reviewed calendar year regardless of CI run date.
+const fixtureTime = Date.parse('2026-12-29T12:00:00Z');
 let server, base, dir;
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'cipherion-newyear-'));
-  server = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, DATA_DIR: dir, PORT: '0', HOST: '127.0.0.1', NEWYEAR: 'on' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  server = spawn(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent('Date.now = () => ' + fixtureTime), 'server/index.js'], { env: { ...process.env, DATA_DIR: dir, PORT: '0', HOST: '127.0.0.1', NEWYEAR: 'on' }, stdio: ['ignore', 'pipe', 'pipe'] });
   base = await new Promise((resolve, reject) => { const timeout = setTimeout(() => reject(new Error('Server startup timed out')), 10000); server.stdout.on('data', chunk => { const match = chunk.toString().match(/http:\/\/127\.0\.0\.1:\d+/); if (match) { clearTimeout(timeout); resolve(match[0]); } }); server.once('exit', code => reject(new Error('Server exit ' + code))); });
 });
 after(async () => { server?.kill(); await new Promise(resolve => server?.exitCode !== null ? resolve() : server.once('exit', resolve)); await rm(dir, { recursive: true, force: true }); });
@@ -102,7 +104,7 @@ test('«Итоги года» through the API', async () => {
   const me = (await request('/me', a.cookie)).data;
   assert.equal(me.newYear.active, true);
   assert.equal(me.newYear.review, true);
-  assert.ok(me.newYear.at > Date.now());
+  assert.equal(me.newYear.at, nextNewYear(fixtureTime));
   const ab = (await request('/chats', a.cookie, 'POST', { kind: 'direct', users: [b.data.user.id] })).data;
   const ac = (await request('/chats', a.cookie, 'POST', { kind: 'direct', users: [c.data.user.id] })).data;
   for (let i = 0; i < 4; i++) await request(`/chats/${ab.id}/messages`, a.cookie, 'POST', { body: 'привет ' + i });
