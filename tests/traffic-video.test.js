@@ -57,6 +57,24 @@ test('only the owner can read traffic statistics',async()=>{
  assert.equal((await fetch(base+'/api/admin/traffic',{headers:{Cookie:user}})).status,403);
 });
 
+test('statistics require owner access and count actual database rows',async()=>{
+ const endpoint=base+'/api/admin/statistics';
+ const owner=await login('serafim_mironov'),other=await login('stats_visitor',true);
+ assert.equal((await fetch(endpoint)).status,401);
+ assert.equal((await fetch(endpoint,{headers:{Cookie:other}})).status,403);
+ const headers={Cookie:owner};
+ assert.equal((await fetch(endpoint+'?period=bogus',{headers})).status,400);
+ const response=await fetch(endpoint+'?q=stats_visitor',{headers});
+ assert.equal(response.status,200);
+ assert.equal(response.headers.get('cache-control'),'no-store');
+ const {summary,rows}=await response.json();
+ const db=database(dir);
+ try{assert.equal(summary.total,db.prepare('SELECT count(*) n FROM users').get().n);}
+ finally{db.close();}
+ assert.equal(rows.length,1);
+ assert.deepEqual(Object.keys(rows[0]).sort(),['created','last','name','online','username','vip']);
+});
+
 test('large videos are re-encoded smaller; small or broken files keep their original bytes',{skip:!ffmpeg&&'ffmpeg not installed'},async()=>{
  const copy=join(dir,'copy.mp4');await copyFile(video,copy);const before=(await stat(copy)).size;
  const packed=await compressVideo(copy);

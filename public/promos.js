@@ -1,3 +1,4 @@
+import {statisticsPage} from './statistics.js';
 import {t as tr,tx} from './i18n.js';
 import {$,esc,api,modal,guard,toast,verifiedBadge} from './ui.js';
 const giftPath='/admin/vip/gift';
@@ -70,7 +71,8 @@ export function trafficCard(t){
 }
 export async function adminAccessPage(){const access=await api('/admin/access');if(!access.admin){toast(tr('Нет доступа к администрированию'));return;}
  const traffic=await api('/admin/traffic').catch(()=>null);
- modal(tr('Администрирование'),tx`${traffic?trafficCard(traffic):tr('<p class="note">Не удалось загрузить данные о трафике.</p>')}<button class="primary" id="admin-gift">🎁 Подарить VIP</button><button class="primary" id="admin-block">Блокировка аккаунтов</button><button class="primary" id="admin-verify">Галочки верификации</button>`);
+ modal(tr('Администрирование'),tx`<button class="primary" id="admin-statistics">Статистика</button>${traffic?trafficCard(traffic):tr('<p class="note">Не удалось загрузить данные о трафике.</p>')}<button class="primary" id="admin-gift">🎁 Подарить VIP</button><button class="primary" id="admin-block">Блокировка аккаунтов</button><button class="primary" id="admin-verify">Галочки верификации</button>`);
+ $('#admin-statistics').onclick=guard(()=>statisticsPage(adminAccessPage));
  $('#admin-gift').onclick=guard(giftVIP);
  $('#admin-block').onclick=guard(()=>blockAdmin());
  $('#admin-verify').onclick=guard(()=>verifyAdmin());
