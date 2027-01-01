@@ -1,3 +1,4 @@
+import {DatabaseSync} from 'node:sqlite';
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -60,6 +61,9 @@ test('Cypher links by code: commands from the AI section, notifications, shared 
   const result=(await waiting).data;assert.deepEqual(result,{status:'done',reply:'Включаю музыку.'});
   assert.equal((await api('/cypher/remote/reply',{token:first.token,method:'POST',data:{id:next[0].id,text:'ещё раз'}})).status,409);
   const history=(await api('/ai/history',{cookie:alice.cookie})).data.slice(-2);
+  const stats=new DatabaseSync(join(dir,'cipherion.sqlite'),{readOnly:true});
+  try{assert.equal(stats.prepare('SELECT sum(n) n FROM stat_cypher').get().n,1);}
+  finally{stats.close();}
   assert.deepEqual(history.map(h=>[h.role,h.body]),[['user','💻 Домашний ПК: включи музыку'],['assistant','Включаю музыку.']]);
   // The PC waiting for commands wakes up as soon as one is sent.
   const poll=api('/cypher/remote/next?timeout=5',{token:first.token});await new Promise(r=>setTimeout(r,200));

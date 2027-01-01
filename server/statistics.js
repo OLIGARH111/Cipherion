@@ -23,6 +23,8 @@ export function createStatistics({db,one,all,run,now,streams}){
     END;`;
   db.exec(`
     CREATE TABLE IF NOT EXISTS stat_state(id INTEGER PRIMARY KEY,started INTEGER,pending INTEGER);
+    CREATE TABLE IF NOT EXISTS stat_coverage(metric TEXT PRIMARY KEY,started INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS stat_cypher(slot INTEGER PRIMARY KEY,n INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS stat_messages(slot INTEGER PRIMARY KEY,n INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS stat_activity(slot INTEGER,uid TEXT REFERENCES users(id) ON DELETE CASCADE,
       hours INTEGER,last INTEGER,PRIMARY KEY(slot,uid)) WITHOUT ROWID;
@@ -43,6 +45,13 @@ export function createStatistics({db,one,all,run,now,streams}){
            FROM sessions WHERE active IS NOT NULL GROUP BY user_id,active/${day}`);
       db.exec('COMMIT');
     }catch(error){db.exec('ROLLBACK');throw error;}
+  }
+  // ai_usage pools several assistants and features. Only count identified requests
+  // from this point forward, even on databases that already have stat_state.
+  run("INSERT OR IGNORE INTO stat_coverage VALUES('cypher',?)",now());
+  const cypherStarted=one("SELECT started FROM stat_coverage WHERE metric='cypher'").started;
+  function countCypher(){
+    run('INSERT INTO stat_cypher VALUES(?,1) ON CONFLICT(slot) DO UPDATE SET n=n+1',bucket(now(),hour));
   }
   const history=new Map();
   // Backfill newest first in small resumable transactions. Never read message bodies.
@@ -74,6 +83,7 @@ export function createStatistics({db,one,all,run,now,streams}){
       `SELECT ${col}/${step}*${step} t,${value} n FROM ${table} WHERE ${col}>=? ${filter} GROUP BY 1`,start
     ).map(r=>[r.t,r.n]));
     const users=group('users','created','count(*)');
+    const cypher=group('stat_cypher','slot','sum(n)');
     const sent=group('stat_messages','slot','sum(n)');
     const visits=step===hour?new Map(all(`WITH RECURSIVE h(i) AS (VALUES(0) UNION ALL SELECT i+1 FROM h WHERE i<23)
       SELECT slot+i*${hour} t,count(*) n FROM stat_activity CROSS JOIN h
@@ -84,7 +94,8 @@ export function createStatistics({db,one,all,run,now,streams}){
     for(let t=start;t<=end;t+=step){
       const registrations=users.get(t)||0;
       total+=registrations;
-      points.push({t,total,registrations,messages:sent.get(t)||0,active:t+step<=started?null:visits.get(t)||0});
+      points.push({t,total,registrations,messages:sent.get(t)||0,
+        cypher:t+step<=cypherStarted?null:cypher.get(t)||0,active:t+step<=started?null:visits.get(t)||0});
     }
     history.set(period,{at:time,points});
     return points;
@@ -104,6 +115,7 @@ export function createStatistics({db,one,all,run,now,streams}){
         count(case when created>=? then 1 end) week,count(case when created>=? then 1 end) month,
         count(case when ${vip} then 1 end) vip,
         (SELECT count(*) FROM blocked_accounts) blocked,
+        (SELECT coalesce(sum(n),0) FROM stat_cypher) cypher,
         (SELECT coalesce(sum(n),0) FROM stat_messages) messages FROM users u`,
         bucket(time,day),time-7*day,time-30*day,time,time),
         ...one(`SELECT count(*) mau,count(case when last>=? then 1 end) dau,count(case when last>=? then 1 end) wau
@@ -119,9 +131,9 @@ export function createStatistics({db,one,all,run,now,streams}){
       (SELECT max(last) FROM stat_activity WHERE uid=u.id) last FROM users u
       ${q?'WHERE u.name GLOB ? OR u.username GLOB ? OR EXISTS(SELECT 1 FROM user_usernames a WHERE a.user_id=u.id AND a.username GLOB ?)':''}
       ORDER BY created ${order},id ${order} LIMIT ? OFFSET ?`,time,time,...(q?Array(3).fill(pattern(q)):[]),pageSize+1,offset);
-    return {started,pending:!!pending,summary:{...summary,online:online.size,messages:pending?null:summary.messages},
+    return {started,cypherStarted,pending:!!pending,summary:{...summary,online:online.size,messages:pending?null:summary.messages},
       points:series(period,time,started),more:rows.length>pageSize,pageSize,
       rows:rows.slice(0,pageSize).map(({id,...r})=>({...r,online:online.has(id)}))};
   }
-  return {report,backfill};
+  return {report,backfill,countCypher};
 }

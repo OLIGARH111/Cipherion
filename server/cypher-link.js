@@ -22,7 +22,7 @@ const TOKEN=/^cyl_[A-Za-z0-9_-]{43}$/;
 const KIND_LABEL={photo:'Фото',video:'Видео',file:'Файл',voice:'Голосовое сообщение',round:'Видеосообщение',audio:'Аудио',poll:'Опрос',sticker:'Стикер',gif:'GIF'};
 const REMOTE_TTL=10*60*1000;
 
-export function createCypherLink({db,one,all,run,fail,now,id,clean,rate,family,bots,vip,broadcast=()=>{}}){
+export function createCypherLink({countCypher,db,one,all,run,fail,now,id,clean,rate,family,bots,vip,broadcast=()=>{}}){
   db.exec(`CREATE TABLE IF NOT EXISTS cypher_link_requests(secret_hash TEXT PRIMARY KEY,code TEXT UNIQUE NOT NULL,device TEXT NOT NULL,created INTEGER NOT NULL,expires INTEGER NOT NULL,user_id TEXT,decision TEXT);
     CREATE TABLE IF NOT EXISTS cypher_links(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),token_hash TEXT UNIQUE NOT NULL,device TEXT NOT NULL,created INTEGER NOT NULL,last_seen INTEGER DEFAULT 0,remote INTEGER DEFAULT 0);
     CREATE INDEX IF NOT EXISTS cypher_links_user ON cypher_links(user_id);
@@ -184,6 +184,7 @@ export function createCypherLink({db,one,all,run,fail,now,id,clean,rate,family,b
       const text=clean(b.text,4000);if(!text)fail(400,'Пустая команда');
       run('DELETE FROM cypher_remote WHERE created<?',now()-24*3600_000);
       const itemId=id();run('INSERT INTO cypher_remote(id,user_id,link_id,text,created) VALUES(?,?,?,?,?)',itemId,user.id,link.id,text,now());
+      countCypher?.();
       run('INSERT INTO ai_history(id,user_id,role,body,created,scope) VALUES(?,?,?,?,?,?)',id(),user.id,'user','💻 '+link.device+': '+text,now(),'pc');
       wakeAll(pickers,link.id);json({id:itemId,device:link.device,online:linkView(link).online},201);return true;
     }

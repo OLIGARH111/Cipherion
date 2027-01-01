@@ -258,7 +258,7 @@ const social=createSocial({db,one,all,run,fail,now,id,membership,requirePermissi
 const usernames=createUsernames({db,one,all,run,fail,now,id,rate,privacy,family,emit,streams});
 const profiles=createProfiles({db,one,all,run,fail,now,id,rate,privacy,family,vip,emit,social,stickers,isAdmin:adminAccess.isAdmin,usernames});
 const music=createMusic({db,one,all,run,fail,now,id,rate,privacy,family,emit});
-const ai=createAI({db,one,all,run,fail,now,id,rate,membership,family,vip,data,storage});
+const ai=createAI({countCypher,db,one,all,run,fail,now,id,rate,membership,family,vip,data,storage});
 const polls=createPolls({db,one,all,run,fail,now,id,rate,membership,requirePermission,family,privacy,broadcast,emit});
 const stories=createStories({db,one,all,run,fail,now,id,rate,privacy,family,vip,emit,broadcast,data,storage});
 const e2e=createE2E({db,one,all,run,fail,now,id,membership,family,isBot:uid=>bots.isBot(uid),unavailableExtra:chat=>antispam.blocksEncryption(chat)});
@@ -273,6 +273,10 @@ pacer.every(5000,IDLE_PERIOD,()=>{try{halloween.sweep();chatFeatures.sweep();}ca
 const delivery=createDelivery({db,one,all,run,fail,now,id,membership,emit,broadcast,sendReceipt,family,projectMessage:message,messageExtras});
 migrate(db);
 const statistics=createStatistics({db,one,all,run,now,streams});
+function countCypher(){
+  try{statistics.countCypher();}
+  catch(error){logFailure('statistics_cypher',error);}
+}
 function migrateStatistics(){
   try{if(statistics.backfill())setTimeout(migrateStatistics,100).unref();}
   catch(error){logFailure('statistics_backfill',error);setTimeout(migrateStatistics,30000).unref();}
@@ -313,7 +317,7 @@ const bots=createBots({db,one,all,run,fail,now,id,clean,rate,family,privacy,broa
 pacer.every(2000,IDLE_PERIOD,()=>bots.tick());
 const miniApps=createMiniApps({db,one,all,run,fail,now,clean,rate,bots,membership,vip:uid=>vip.active(uid)});
 let chessBot=null;try{chessBot=createChessBot({db,one,all,run,now,bots,ownerId:official.botId,emit,broadcast,logFailure});}catch(error){logFailure('chess_bot_setup_failed',error);}
-const cypherLink=createCypherLink({db,one,all,run,fail,now,id,clean,rate,family,bots,vip,broadcast});
+const cypherLink=createCypherLink({countCypher,db,one,all,run,fail,now,id,clean,rate,family,bots,vip,broadcast});
 // Group calls and voice rooms go through the server's SFU when it can be reached (see server/sfu.js).
 const sfuEnabled=()=>process.env.SFU_ENABLED==='1'||(process.env.SFU_ENABLED!=='0'&&(!!process.env.SFU_PUBLIC_IP||rtcConfiguration('sfu').relayConfigured||managedTurnConfigured()));
 const roomSeen=new Map();

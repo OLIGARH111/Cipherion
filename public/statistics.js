@@ -1,7 +1,7 @@
 import {api,esc,guard,modal} from './ui.js';
 import {accountEpoch} from './account-context.js';
 
-const charts={total:'Пользователи',registrations:'Регистрации',active:'Активность',messages:'Сообщения'};
+const charts={total:'Пользователи',registrations:'Регистрации',active:'Активность',messages:'Сообщения',cypher:'Cypher'};
 const periods=[['24h','24 ч'],['7','7 дн'],['30','30 дн'],['90','90 дн'],['all','Всё время']];
 const groups=[
   ['Регистрации',['today','Сегодня'],['week','7 дней'],['month','30 дней']],
@@ -74,7 +74,7 @@ function plot(box,points,key,hours){
 export function statisticsPage(back){
   const dialog=modal('Статистика',`<section class="st">
     <div class="st-bar"><button id="st-back">‹ Управление</button><small id="st-status" role="status">Загрузка…</small></div>
-    <div class="st-totals">${[['total','Пользователи'],['online','Онлайн'],['messages','Сообщения'],['vip','VIP'],['blocked','Блокировки']].map(args=>counter(...args)).join('')}</div>
+    <div class="st-totals">${[['total','Пользователи'],['online','Онлайн'],['messages','Сообщения'],['vip','VIP'],['blocked','Блокировки'],['cypher','Запросы Cypher']].map(args=>counter(...args)).join('')}</div>
     <section class="st-card">
       <div class="st-tabs">${tabs('chart',Object.entries(charts))}</div>
       <div class="st-tabs st-period">${tabs('period',periods)}</div>
@@ -107,7 +107,8 @@ export function statisticsPage(back){
   function draw(){
     for(const b of root.querySelectorAll('[data-period],[data-chart]'))b.setAttribute('aria-pressed',String(b.dataset.period===period||b.dataset.chart===chart));
     const box=find('#st-plot');
-    find('.st-warning').textContent=data&&chart==='active'?'История доступна с '+date(data.started)+' UTC. До этого данных нет.':'';
+    const since=chart==='cypher'?data?.cypherStarted:chart==='active'?data?.started:null;
+    find('.st-warning').textContent=since?'История доступна с '+date(since)+' UTC. До этого данных нет.':'';
     if(!data||chart==='messages'&&data.pending){
       box.textContent=data?'Идёт подсчёт сообщений…':'Загрузка…';
       signature=null;
@@ -120,7 +121,7 @@ export function statisticsPage(back){
   function render(){
     root.querySelectorAll('[data-count]').forEach(el=>animate(el,data.summary[el.dataset.count]));
     draw();
-    find('#st-info').textContent=`Все аккаунты в базе, включая ботов и гостей. Рост и регистрации рассчитаны по сохранившимся аккаунтам. Сообщения включают сохранённую историю и новые отправки с ${date(data.started)}. Удалённые ранее записи недоступны. Активность — вход или обращение с авторизацией. DAU, WAU и MAU учитывают последние 24 часа, 7 и 30 дней. До ${date(data.started)} доступны только последние отметки сохранённых сессий, истории активности нет. На графике указано начало интервала, последний интервал ещё не завершён.`;
+    find('#st-info').textContent=`Все аккаунты в базе, включая ботов и гостей. Рост и регистрации рассчитаны по сохранившимся аккаунтам. Сообщения включают сохранённую историю и новые отправки с ${date(data.started)}. Удалённые ранее записи недоступны. Активность — вход или обращение с авторизацией. DAU, WAU и MAU учитывают последние 24 часа, 7 и 30 дней. До ${date(data.started)} доступны только последние отметки сохранённых сессий, истории активности нет. Запросы Cypher считаются с ${date(data.cypherStarted)} UTC. Включены принятые сообщения в чате Cypher и команды на связанный ПК. На графике указано начало интервала, последний интервал ещё не завершён.`;
     find('tbody').innerHTML=data.rows.map(r=>`<tr><td><b>${esc(r.name)}</b><small>${r.username?'@'+esc(r.username):'Без username'}</small></td>
       <td>${date(r.created)}</td><td>${r.online?'<b class="st-live">Онлайн</b>':'Офлайн'}<small>${date(r.last)}</small></td><td>${r.vip?'VIP':'—'}</td></tr>`).join('')||'<tr><td colspan="4">Ничего не найдено</td></tr>';
     find('#st-prev').disabled=!offset;
