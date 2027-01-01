@@ -142,6 +142,7 @@ test('range-reassembled assets are cached and a deployed shell replaces the old 
    const body=path.endsWith('boot.js')?short:full;
    const range=/bytes=(\d+)-(\d+)$/.exec(options.headers?.Range);
    assert.ok(range);
+   assert.equal(options.cache,"no-store");
    const start=Number(range[1]),end=Math.min(Number(range[2]),body.length-1);
    const response=new Response(body.slice(start,end+1-(corrupt&&path.endsWith('bundle.js')&&start>0?1:0)),{status:206,headers:{
      'Cache-Control':'public, max-age=31536000, immutable',
