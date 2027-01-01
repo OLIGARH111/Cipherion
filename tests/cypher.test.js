@@ -1,3 +1,4 @@
+import {DatabaseSync} from 'node:sqlite';
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -72,6 +73,9 @@ test('AI section serves the verified Cypher release and Cypher answers through C
   await req('/me',a.cookie,'PATCH',{settings:{ai:{assistant:'cipherion',enabled:true,direct:true,chatIds:[chat.id]}}});received=[];
   await (await fetch(base+'/api/ai/chat',{method:'POST',headers:{Cookie:a.cookie,'Content-Type':'application/json'},body:JSON.stringify({text:'Привет'})})).text();
   assert.match(received[0].data.messages[0].content,/You are Cipherion AI/);
+  const stats=new DatabaseSync(join(dir,'cipherion.sqlite'),{readOnly:true});
+  try{assert.equal(stats.prepare('SELECT sum(n) n FROM stat_cypher').get().n,1);}
+  finally{stats.close();}
 });
 
 test('Cypher threads isolate context, history and deletion per account',async()=>{

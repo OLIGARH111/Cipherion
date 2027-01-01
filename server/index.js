@@ -6,6 +6,7 @@ import {createCommunities} from './communities.js';
 import {health, logFailure, messageFingerprint} from './release.js';
 import {backupBeforeMigration, migrate} from './migrations.js';
 import {createDelivery} from './delivery.js';
+import {createStatistics} from './statistics.js';
 import {createAdmin} from './admin.js';
 import {createOfficial,OFFICIAL_NAME} from './official.js';
 import {createUpdates} from './updates.js';
@@ -257,7 +258,7 @@ const social=createSocial({db,one,all,run,fail,now,id,membership,requirePermissi
 const usernames=createUsernames({db,one,all,run,fail,now,id,rate,privacy,family,emit,streams});
 const profiles=createProfiles({db,one,all,run,fail,now,id,rate,privacy,family,vip,emit,social,stickers,isAdmin:adminAccess.isAdmin,usernames});
 const music=createMusic({db,one,all,run,fail,now,id,rate,privacy,family,emit});
-const ai=createAI({db,one,all,run,fail,now,id,rate,membership,family,vip,data,storage});
+const ai=createAI({countCypher,db,one,all,run,fail,now,id,rate,membership,family,vip,data,storage});
 const polls=createPolls({db,one,all,run,fail,now,id,rate,membership,requirePermission,family,privacy,broadcast,emit});
 const stories=createStories({db,one,all,run,fail,now,id,rate,privacy,family,vip,emit,broadcast,data,storage});
 const e2e=createE2E({db,one,all,run,fail,now,id,membership,family,isBot:uid=>bots.isBot(uid),unavailableExtra:chat=>antispam.blocksEncryption(chat)});
@@ -271,6 +272,16 @@ const messageViews=createMessageViews({db,one,all,run,fail,now,rate,membership,f
 pacer.every(5000,IDLE_PERIOD,()=>{try{halloween.sweep();chatFeatures.sweep();}catch(error){logFailure('ghost_sweep_failed',error);}});
 const delivery=createDelivery({db,one,all,run,fail,now,id,membership,emit,broadcast,sendReceipt,family,projectMessage:message,messageExtras});
 migrate(db);
+const statistics=createStatistics({db,one,all,run,now,streams});
+function countCypher(){
+  try{statistics.countCypher();}
+  catch(error){logFailure('statistics_cypher',error);}
+}
+function migrateStatistics(){
+  try{if(statistics.backfill())setTimeout(migrateStatistics,100).unref();}
+  catch(error){logFailure('statistics_backfill',error);setTimeout(migrateStatistics,30000).unref();}
+}
+setTimeout(migrateStatistics,500).unref();
 const official=createOfficial({db,one,all,run,fail,now,id,broadcast,emit,isAdmin:adminAccess.isAdmin,audit:adminAccess.audit});
 const updates=createUpdates({db,one,all,run,now,id,official,storage,data});
 // Seasonal events start on their own date, so look for one that has just opened every hour.
@@ -306,7 +317,7 @@ const bots=createBots({db,one,all,run,fail,now,id,clean,rate,family,privacy,broa
 pacer.every(2000,IDLE_PERIOD,()=>bots.tick());
 const miniApps=createMiniApps({db,one,all,run,fail,now,clean,rate,bots,membership,vip:uid=>vip.active(uid)});
 let chessBot=null;try{chessBot=createChessBot({db,one,all,run,now,bots,ownerId:official.botId,emit,broadcast,logFailure});}catch(error){logFailure('chess_bot_setup_failed',error);}
-const cypherLink=createCypherLink({db,one,all,run,fail,now,id,clean,rate,family,bots,vip,broadcast});
+const cypherLink=createCypherLink({countCypher,db,one,all,run,fail,now,id,clean,rate,family,bots,vip,broadcast});
 // Group calls and voice rooms go through the server's SFU when it can be reached (see server/sfu.js).
 const sfuEnabled=()=>process.env.SFU_ENABLED==='1'||(process.env.SFU_ENABLED!=='0'&&(!!process.env.SFU_PUBLIC_IP||rtcConfiguration('sfu').relayConfigured||managedTurnConfigured()));
 const roomSeen=new Map();
@@ -452,6 +463,13 @@ const server = http.createServer(async (req, res) => {
     if(path==='/api/year-review'&&req.method==='GET'){if(!newYear.reviewOpen())fail(404,'Итоги года доступны с 28 декабря по 31 января');rate('year-review:'+user.id,20);return json(newYear.review(user));}
     if(await stories.route({path,req,b,user,json,url}))return;
     if(await polls.route({path,req,b,user,json,url}))return;
+    if(path==='/api/admin/statistics'){
+      if(!adminAccess.isAdmin(user.id))fail(403,'Только владелец');
+      if(req.method!=='GET')fail(405,'Метод не поддерживается');
+      rate('statistics:'+user.id,90);
+      try{return json(statistics.report(url.searchParams));}
+      catch(error){if(error instanceof RangeError&&error.message==='period')fail(400,'Неизвестный период');throw error;}
+    }
     if(await adminAccess.route({path,req,b,user,json}))return;
     if(await official.route({path,req,b,user,json}))return;
     if(path==='/api/admin/traffic'&&req.method==='GET'){if(!adminAccess.isAdmin(user.id))fail(403,'Только администратор');return json(traffic.report());}

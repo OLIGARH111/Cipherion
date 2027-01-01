@@ -27,7 +27,7 @@
     const parts = [first];
     for (let start = first.length; start < total; start += CHUNK) {
       const end = Math.min(total, start + CHUNK) - 1;
-      const response = await fetch(url, {credentials: 'same-origin', headers: {Range: 'bytes=' + start + '-' + end}});
+      const response = await fetch(url, {credentials: 'same-origin', cache: 'no-store', headers: {Range: 'bytes=' + start + '-' + end}});
       if (response.status === 200) return new Uint8Array(await response.arrayBuffer());
       if (response.status !== 206) throw new Error('range');
       parts.push(new Uint8Array(await response.arrayBuffer()));
@@ -51,7 +51,7 @@
   }
 
   async function fetchResilient(url) {
-    const probe = await fetch(url, {credentials: 'same-origin', headers: {Range: 'bytes=0-' + (CHUNK - 1)}});
+    const probe = await fetch(url, {credentials: 'same-origin', cache: 'no-store', headers: {Range: 'bytes=0-' + (CHUNK - 1)}});
     if (probe.status === 206) {
       const first = new Uint8Array(await probe.arrayBuffer());
       const total = totalOf(probe) || first.length;
@@ -63,7 +63,7 @@
       if (!error.stall) throw error;
       const partial = concat(error.parts || []);
       if (partial.length) {
-        const again = await fetch(url, {credentials: 'same-origin', headers: {Range: 'bytes=0-' + (CHUNK - 1)}});
+        const again = await fetch(url, {credentials: 'same-origin', cache: 'no-store', headers: {Range: 'bytes=0-' + (CHUNK - 1)}});
         if (again.status === 206) {
           const first = new Uint8Array(await again.arrayBuffer());
           return fetchRanges(url, first, totalOf(again) || first.length);

@@ -7,7 +7,7 @@ export async function* sseEvents(stream){
   const decoder=new TextDecoder();let buffer='';
   for await(const chunk of stream){buffer+=decoder.decode(chunk,{stream:true}).replace(/\r/g,'');let end;while((end=buffer.indexOf('\n\n'))>=0){const block=buffer.slice(0,end);buffer=buffer.slice(end+2);const raw=block.split('\n').filter(l=>l.startsWith('data:')).map(l=>l.slice(5).trimStart()).join('\n');if(raw&&raw!=='[DONE]')yield JSON.parse(raw);}}
 }
-export function createAI({db,one,all,run,fail,now,id,rate,membership,family,vip,data,storage,cypherRelease=createCypherRelease()}){
+export function createAI({countCypher,db,one,all,run,fail,now,id,rate,membership,family,vip,data,storage,cypherRelease=createCypherRelease()}){
   const active=new Map();
   function abortUser(user){for(const c of active.get(user)||[])c.abort();}
   db.exec(`CREATE TABLE IF NOT EXISTS ai_history(id TEXT PRIMARY KEY,user_id TEXT REFERENCES users(id),role TEXT,body TEXT,created INTEGER);
@@ -188,6 +188,7 @@ export function createAI({db,one,all,run,fail,now,id,rate,membership,family,vip,
     if(s.contacts)instructions+=' Contacts: '+JSON.stringify(all("SELECT DISTINCT u.id,u.name,u.username FROM users u JOIN members m ON m.user_id=u.id JOIN members mine ON mine.chat_id=m.chat_id JOIN chats c ON c.id=m.chat_id WHERE mine.user_id=? AND mine.role!='banned' AND m.role!='banned' AND c.kind='direct' LIMIT 100",user.id));
     const messages=chatStyle()?chatMessages(instructions,input):null,maxTokens=vip.active(user.id)?4000:2000;
     run('INSERT INTO ai_usage VALUES(?,?,1) ON CONFLICT(user_id,day) DO UPDATE SET n=n+1',user.id,day);
+    if(s.assistant!=='cipherion')countCypher?.();
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),120000);res.on('close',()=>controller.abort());
     if(!active.has(user.id))active.set(user.id,new Set());active.get(user.id).add(controller);
     const send=(event,value)=>{if(!res.destroyed)res.write(`event: ${event}\ndata: ${JSON.stringify(value)}\n\n`);};

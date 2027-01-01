@@ -19,7 +19,9 @@ const assetsIn=text=>{
 const CHUNK=16384;
 async function fetchAsset(request){
   const url=typeof request==='string'?request:request.url;
-  const probe=await fetch(url,{credentials:'same-origin',headers:{Range:'bytes=0-'+(CHUNK-1)}});
+  // A browser HTTP cache can slice the compressed boot script and return decoded bytes
+  // with compressed offsets. Read identity ranges from the server, then cache the assembled asset.
+  const probe=await fetch(url,{credentials:'same-origin',cache:'no-store',headers:{Range:'bytes=0-'+(CHUNK-1)}});
   if(probe.status!==206)return probe;
   const contentRange=response=>/^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get('Content-Range')||'')?.slice(1).map(Number);
   const range=contentRange(probe);
@@ -28,7 +30,7 @@ async function fetchAsset(request){
   const total=range[2],parts=[first];
   for(let start=first.length;start<total;start+=CHUNK){
     const end=Math.min(total,start+CHUNK)-1;
-    const slice=await fetch(url,{credentials:'same-origin',headers:{Range:'bytes='+start+'-'+end}});
+    const slice=await fetch(url,{credentials:'same-origin',cache:'no-store',headers:{Range:'bytes='+start+'-'+end}});
     if(slice.status===200)return slice;
     if(slice.status!==206)return fetch(request);
     const next=contentRange(slice),part=new Uint8Array(await slice.arrayBuffer());
