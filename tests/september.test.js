@@ -44,4 +44,20 @@ test('profile appearance persists, unique username, private email and confirmed 
 
 test('administrator identity is never returned in public profile/search/member data',async()=>{const a=account('admin_reader');const p=(await request('/profile?user=september-admin',a.cookie)).data;assert.equal(p.admin,undefined);assert.equal(p.isAdmin,undefined);assert.equal(p.role,undefined);const result=(await request('/users?q=serafim_mironov',a.cookie)).data[0];assert.equal(result.admin,undefined);assert.equal((await request('/admin/access',a.cookie,'POST',{code:'wrong'})).status,403);assert.equal((await request('/admin/vip',a.cookie)).status,403);});
 
-
+test('story sticker replaces a like, survives reopening and is visible to the author',async()=>{
+ const author=vipAccount('stampauthor'),viewer=account('stampviewer');
+ const created=await request('/stories',author.cookie,'POST',{caption:'Hello',audience:'everyone'});
+ assert.equal(created.status,201);
+ const path='/stories/'+created.data.id;
+ const react=reaction=>request(path+'/reaction',viewer.cookie,'POST',{reaction});
+ assert.equal((await react('❤️')).status,200);
+ assert.equal((await react('v4-sifa-15')).status,200);
+ assert.equal((await react('v4-sifa-16')).status,400);
+ assert.equal((await react('https://example.org/sticker.png')).status,400);
+ assert.equal((await request(path,viewer.cookie)).data.reaction,'v4-sifa-15');
+ const stats=(await request(path+'/viewers',author.cookie)).data;
+ assert.equal(stats.stats.reactions,1);
+ assert.equal(stats.viewers[0].reaction,'v4-sifa-15');
+ assert.equal((await react('')).status,200);
+ assert.equal((await request(path+'/viewers',author.cookie)).data.stats.reactions,0);
+});
