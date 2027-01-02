@@ -38,7 +38,10 @@ jobs:
           "$bt/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
           grep -F "package: name='io.cipherion.app' versionCode='14' versionName='1.4'" "$RUNNER_TEMP/badging.txt"
           "$bt/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/signature.txt"
-          grep -Fi 'Signer #1 certificate SHA-256 digest: 75ad6c1b6fea3794373f470ac0e7ef48668f06cc54f2474c4d021b2891eed310' "$RUNNER_TEMP/signature.txt"
+          cat "$RUNNER_TEMP/signature.txt"
+          sha256sum "$apk"
+          grep -Fi '75ad6c1b6fea3794373f470ac0e7ef48668f06cc54f2474c4d021b2891eed310' "$RUNNER_TEMP/signature.txt"
+          echo "3354d442afabf194bb8d3dff7635d9d29de13228cbb3724d1a2186e6c905e2de  $apk" | sha256sum -c -
           (cd "$RUNNER_TEMP"; sha256sum Cipherion-Android-1.4.apk > Cipherion-Android-1.4.apk.sha256)
       - name: Publish explicitly marked preview without replacing stable release
         env:
