@@ -1,0 +1,60 @@
+name: Publish Android 1.4 preview
+on:
+  push:
+    branches:
+      - dot/publish-android-1.4-20270102
+    paths:
+      - .github/workflows/publish-android-1.4-preview.yml
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download exact tested CI artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/OLIGARH111/Cipherion/actions/artifacts/18167277519/zip > "$RUNNER_TEMP/cipherion.zip"
+          echo "e6f9abc6db27c03a251ff4d9590b1441eeb538b3221333cb4df6b22663d6b08e  $RUNNER_TEMP/cipherion.zip" | sha256sum -c -
+          python3 - "$RUNNER_TEMP" <<'PY'
+          import sys, pathlib, zipfile
+          root = pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(root/'cipherion.zip') as archive:
+              names = [name for name in archive.namelist() if name.endswith('.apk')]
+              assert len(names) == 1 and pathlib.PurePosixPath(names[0]).name == 'Cipherion-Android-1.4.apk', names
+              apk = root/'Cipherion-Android-1.4.apk'
+              apk.write_bytes(archive.read(names[0]))
+          with zipfile.ZipFile(apk) as archive:
+              assert any(b'https://cipherion.ru' in archive.read(name) for name in archive.namelist() if name.startswith('classes') and name.endswith('.dex')), 'Expected server missing'
+          PY
+      - name: Verify the APK package and temporary signature
+        run: |
+          set -euo pipefail
+          apk="$RUNNER_TEMP/Cipherion-Android-1.4.apk"
+          bt=$(find "${ANDROID_HOME:?}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$bt/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='io.cipherion.app' versionCode='14' versionName='1.4'" "$RUNNER_TEMP/badging.txt"
+          "$bt/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/signature.txt"
+          grep -Fi 'Signer #1 certificate SHA-256 digest: 75ad6c1b6fea3794373f470ac0e7ef48668f06cc54f2474c4d021b2891eed310' "$RUNNER_TEMP/signature.txt"
+          (cd "$RUNNER_TEMP"; sha256sum Cipherion-Android-1.4.apk > Cipherion-Android-1.4.apk.sha256)
+      - name: Publish explicitly marked preview without replacing stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=android-1.4-preview
+          if gh release view "$tag" --repo OLIGARH111/Cipherion >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite"; exit 1
+          fi
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          Cipherion для Android 1.4, нативное приложение для Android 8 и новее.
+
+          - Подключение к https://cipherion.ru.
+          - Сборка и автоматические тесты прошли: GitHub Actions #52573224728.
+          - APK подписан временным тестовым ключом. Несовместим с обновлением поверх приложений с другой подписью. Не удаляйте установленное приложение без сохранения данных. Для постоянных обновлений потребуется релиз с постоянным ключом подписи.
+          - Вход на физическом Android-устройстве пока не проверен. Предварительный выпуск не участвует в автоматическом обновлении стабильной версии.
+          NOTES
+          gh release create "$tag" "$RUNNER_TEMP/Cipherion-Android-1.4.apk" "$RUNNER_TEMP/Cipherion-Android-1.4.apk.sha256" --repo OLIGARH111/Cipherion --target bff27f9eed907a8d1fab4c1cfd92b8c97b7b776b --title "Cipherion для Android 1.4" --notes-file "$RUNNER_TEMP/notes.md" --prerelease --latest=false
